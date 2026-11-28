@@ -1,0 +1,45 @@
+package com.assistant.domain.learning
+
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Domain port for personal memory, skills, spaced repetition review cards,
+ * and exercise tracking (ARCHITECTURE.md section 11 & docs/SPEC.md F10, F11, F12).
+ * Pure JVM interface with zero Android imports (Hard Rule 9).
+ */
+interface LearningRepository {
+
+    // --- Skills & Observations ---
+    fun getSkillsFlow(): Flow<List<Skill>>
+    fun getSkill(id: String): Flow<Skill?>
+    suspend fun saveSkill(skill: Skill)
+    suspend fun recordObservations(observations: List<SkillObservation>)
+    suspend fun getObservationsForSkill(skillId: String): List<SkillObservation>
+    suspend fun getAllObservations(): List<SkillObservation>
+
+    // --- Personal Memory Items & Evidence ---
+    fun getMemoryItemsFlow(): Flow<List<MemoryItem>>
+    suspend fun getConfirmedMemoryItems(): List<MemoryItem>
+    suspend fun saveMemoryItem(item: MemoryItem): String
+    suspend fun updateMemoryItemStatus(id: String, status: MemoryItemStatus)
+    suspend fun deleteMemoryItem(id: String)
+    suspend fun addMemoryEvidence(evidence: List<MemoryEvidence>)
+    suspend fun getEvidenceForMemoryItem(memoryItemId: String): List<MemoryEvidence>
+
+    // --- Leitner Review Cards ---
+    fun getReviewCardsFlow(): Flow<List<ReviewCard>>
+    suspend fun getDueReviewCards(nowMs: Long): List<ReviewCard>
+    suspend fun saveReviewCard(card: ReviewCard)
+    suspend fun deleteReviewCard(id: String)
+
+    // --- Exercise Attempts ---
+    fun getExerciseAttemptsFlow(): Flow<List<ExerciseAttempt>>
+    suspend fun recordExerciseAttempt(attempt: ExerciseAttempt)
+    suspend fun getExerciseAttempts(): List<ExerciseAttempt>
+
+    // --- Assessment Feedback (Task 7) ---
+    suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality)
+
+    // --- Clear / Wipe (F10.5) ---
+    suspend fun clearAll()
+}

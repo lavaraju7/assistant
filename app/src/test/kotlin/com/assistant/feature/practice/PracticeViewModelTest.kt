@@ -1,0 +1,563 @@
+package com.assistant.feature.practice
+
+import com.assistant.domain.common.DomainResult
+import com.assistant.domain.model.CatalogModel
+import com.assistant.domain.model.InstalledModel
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.model.StorageStats
+import com.assistant.domain.practice.PracticeExercise
+import com.assistant.domain.profile.UserProfile
+import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.speech.AsrCapabilities
+import com.assistant.domain.speech.AsrEngine
+import com.assistant.domain.speech.AsrResult
+import com.assistant.domain.speech.AsrWord
+import com.assistant.domain.speech.AudioFrame
+import com.assistant.domain.speech.AudioPlayer
+import com.assistant.domain.speech.AudioRecorder
+import com.assistant.domain.speech.AudioRetentionPolicy
+import com.assistant.domain.speech.PlaybackState
+import com.assistant.domain.speech.PlaybackStatus
+import com.assistant.domain.speech.RecordingInfo
+import com.assistant.domain.speech.RecordingItem
+import com.assistant.domain.speech.RecordingRepository
+import com.assistant.domain.speech.RecordingTarget
+import com.assistant.domain.speech.SpeechSegment
+import com.assistant.domain.speech.SpeechSettingsRepository
+import com.assistant.domain.speech.VadEngine
+import com.assistant.domain.speech.metrics.FillerLexicon
+import com.assistant.domain.speech.metrics.SpeechReport
+import com.assistant.engine.speech.audio.AudioStorageCipher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.InputStream
+import kotlin.math.abs
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PracticeViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var fakeRecorder: FakeAudioRecorder
+    private lateinit var fakePlayer: FakeAudioPlayer
+    private lateinit var fakeRepo: FakeUserProfileRepository
+    private lateinit var fakeCipher: AudioStorageCipher
+    private lateinit var fakeVad: FakeVadEngine
+    private lateinit var fakeAsr: FakeAsrEngine
+    private lateinit var fakeModelRepo: FakeModelRepository
+    private lateinit var fakeRecRepo: FakeRecordingRepository
+    private lateinit var fakeSpeechSettings: FakeSpeechSettingsRepository
+    private lateinit var tempDir: File
+    private lateinit var viewModel: PracticeViewModel
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+        tempDir = File(System.getProperty("java.io.tmpdir"), "practice_test_${System.currentTimeMillis()}")
+        tempDir.mkdirs()
+        fakeCipher = AudioStorageCipher()
+        fakeRecorder = FakeAudioRecorder(fakeCipher)
+        fakePlayer = FakeAudioPlayer()
+        fakeRepo = FakeUserProfileRepository()
+        fakeVad = FakeVadEngine()
+        fakeAsr = FakeAsrEngine()
+        fakeModelRepo = FakeModelRepository()
+        fakeRecRepo = FakeRecordingRepository()
+        fakeSpeechSettings = FakeSpeechSettingsRepository()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        tempDir.deleteRecursively()
+    }
+
+    private fun createViewModel() = PracticeViewModel(
+        audioRecorder = fakeRecorder,
+        audioPlayer = fakePlayer,
+        profileRepository = fakeRepo,
+        recordingsDir = tempDir,
+        audioCipher = fakeCipher,
+        vadEngine = fakeVad,
+        asrEngine = fakeAsr,
+        modelRepository = fakeModelRepo,
+        recordingRepository = fakeRecRepo,
+        speechSettingsRepository = fakeSpeechSettings
+    ).apply {
+        workDispatcher = testDispatcher
+    }
+
+    @Test
+    fun testInitialStateWithoutConsent() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(RecordingState.IDLE, state.recordingState)
+        assertFalse(state.hasConsent)
+        assertFalse(state.showConsentDialog)
+        assertFalse(state.hasAudioPermission)
+        assertEquals(0L, state.elapsedSeconds)
+        assertEquals(PracticeExercise.BUILT_IN_EXERCISES.first(), state.selectedExercise)
+    }
+
+    @Test
+    fun testRecordTappedWithoutConsentOpensDialog() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        var permissionRequested = false
+        viewModel.onRecordTapped(onRequestPermission = { permissionRequested = true })
+
+        val state = viewModel.uiState.value
+        assertTrue("Consent dialog should be shown", state.showConsentDialog)
+        assertFalse("Permission should not be requested before consent", permissionRequested)
+        assertEquals(RecordingState.IDLE, state.recordingState)
+    }
+
+    @Test
+    fun testGrantConsentUpdatesStateAndPersists() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        var permissionRequested = false
+        viewModel.grantConsent(andStartRecording = true, onRequestPermission = { permissionRequested = true })
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.hasConsent)
+        assertFalse(state.showConsentDialog)
+        assertTrue("Permission should be requested after consent granted", permissionRequested)
+
+        val profile = fakeRepo.getProfile()
+        assertNotNull(profile)
+        assertTrue(profile!!.preferencesJson.contains("\"recordingConsent\": true"))
+    }
+
+    @Test
+    fun testStartRecordingUpdatesStateAndStreamsAudio() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+
+        viewModel.startRecording()
+        advanceUntilIdle()
+
+        assertEquals(RecordingState.RECORDING, viewModel.uiState.value.recordingState)
+        assertNotNull(fakeRecorder.activeTarget)
+
+        // Stream audio frames and verify level meter
+        val samples = ShortArray(1600) { 8000 }
+        fakeRecorder.frameFlow.emit(AudioFrame(samples = samples, sampleRate = 16000, timestampMs = 1500L))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(1L, state.elapsedSeconds)
+        assertTrue("RMS dBFS should be measured", state.liveRmsDbfs > -100.0)
+        assertTrue("Normalized level should be above 0", state.normalizedLevel > 0.0f)
+        assertEquals(1, state.recentAmplitudes.size)
+    }
+
+    @Test
+    fun testPauseAndResumeFlow() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+
+        viewModel.pauseRecording()
+        advanceUntilIdle()
+        assertEquals(RecordingState.PAUSED, viewModel.uiState.value.recordingState)
+        assertTrue(fakeRecorder.isPaused)
+
+        viewModel.resumeRecording()
+        advanceUntilIdle()
+        assertEquals(RecordingState.RECORDING, viewModel.uiState.value.recordingState)
+        assertFalse(fakeRecorder.isPaused)
+    }
+
+    @Test
+    fun testStopRecordingPreparesPlayback() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(RecordingState.STOPPED, state.recordingState)
+        assertTrue(fakeRecorder.isStopped)
+        assertNotNull(state.lastRecordingUri)
+        assertEquals(3000L, state.lastRecordingDurationMs)
+        assertEquals(state.lastRecordingUri, fakePlayer.preparedUri)
+    }
+
+    @Test
+    fun testPlaybackControls() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        viewModel.playAudio()
+        advanceUntilIdle()
+        assertTrue(fakePlayer.isPlaying)
+
+        viewModel.pauseAudio()
+        advanceUntilIdle()
+        assertFalse(fakePlayer.isPlaying)
+
+        viewModel.seekAudio(2500L)
+        advanceUntilIdle()
+        assertEquals(2500L, fakePlayer.seekPositionMs)
+
+        viewModel.stopAudio()
+        advanceUntilIdle()
+        assertFalse(fakePlayer.isPlaying)
+    }
+
+    @Test
+    fun testResetRecordingReleasesPlayerAndResetsState() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        viewModel.resetRecording()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(RecordingState.IDLE, state.recordingState)
+        assertEquals(0L, state.elapsedSeconds)
+        assertTrue(fakePlayer.isReleased)
+    }
+
+    @Test
+    fun testAnalyzeRecordingCompletesAndNavigates() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        var navigatedRecordingId: String? = null
+        viewModel.analyzeRecording(onNavigateToAnalytics = { id -> navigatedRecordingId = id })
+        advanceUntilIdle()
+
+        assertNotNull("Must navigate to analytics with valid recording id", navigatedRecordingId)
+        val state = viewModel.uiState.value
+        assertFalse(state.isAnalyzing)
+        assertEquals(navigatedRecordingId, state.analyzedRecordingId)
+
+        // Verify saved in repository
+        val saved = fakeRecRepo.getRecording(navigatedRecordingId!!)
+        assertNotNull(saved)
+        val report = fakeRecRepo.getSpeechReport(navigatedRecordingId!!)
+        assertNotNull(report)
+        assertTrue((report?.pace?.value?.overallWpm ?: 0.0) >= 0.0)
+    }
+
+    private fun whisper(status: ModelStatus) = InstalledModel(
+        id = "sherpa-onnx-whisper-base-en-int8", role = ModelRole.ASR, runtime = "sherpa-onnx",
+        displayName = "Whisper Base English", fileName = "whisper-base.en", path = "/models/whisper-base.en",
+        sizeBytes = 1L, sha256 = "", status = status, license = "MIT"
+    )
+
+    private suspend fun kotlinx.coroutines.test.TestScope.recordAndAnalyze(): String? {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+        var recordingId: String? = null
+        viewModel.analyzeRecording(onNavigateToAnalytics = { id -> recordingId = id })
+        advanceUntilIdle()
+        return recordingId
+    }
+
+    @Test
+    fun testAnalysisTranscribesWithTheInstalledSpeechModel() = runTest(testDispatcher) {
+        val installed = whisper(ModelStatus.INSTALLED)
+        fakeModelRepo.asrModels = listOf(installed)
+
+        val recordingId = recordAndAnalyze()
+
+        assertEquals(listOf(installed), fakeAsr.loadedModels)
+        assertNotNull(recordingId)
+    }
+
+    @Test
+    fun testAnalysisSkipsASpeechModelThatFailedItsInstallCheck() = runTest(testDispatcher) {
+        fakeModelRepo.asrModels = listOf(whisper(ModelStatus.INCOMPATIBLE))
+
+        val recordingId = recordAndAnalyze()
+
+        assertTrue(fakeAsr.loadedModels.isEmpty())
+        assertNotNull("Analysis still completes with acoustic metrics only", recordingId)
+    }
+
+    private class FakeAudioRecorder(private val cipher: AudioStorageCipher) : AudioRecorder {
+        val frameFlow = MutableSharedFlow<AudioFrame>()
+        var activeTarget: RecordingTarget? = null
+        var isPaused = false
+        var isStopped = false
+
+        override fun start(target: RecordingTarget): Flow<AudioFrame> {
+            activeTarget = target
+            isPaused = false
+            isStopped = false
+
+            // Create encrypted WAV file on start
+            val targetFile = File(target.outputUri)
+            val writer = cipher.createEncryptedWriter(targetFile)
+            val samples = ShortArray(16000 * 3) { 1000 }
+            writer.writeChunk(samples)
+            writer.close()
+
+            return frameFlow
+        }
+
+        override suspend fun pause() {
+            isPaused = true
+        }
+
+        override suspend fun resume() {
+            isPaused = false
+        }
+
+        override suspend fun stop(): RecordingInfo {
+            isStopped = true
+            val targetUri = activeTarget?.outputUri ?: File(System.getProperty("java.io.tmpdir"), "fake_${System.currentTimeMillis()}.encwav").absolutePath
+            val targetFile = File(targetUri)
+            if (!targetFile.exists()) {
+                targetFile.parentFile?.mkdirs()
+                val writer = cipher.createEncryptedWriter(targetFile)
+                writer.use { w: com.assistant.engine.speech.audio.EncryptedWavWriter ->
+                    w.writeChunk(ShortArray(48000) { 1000 })
+                }
+            }
+            return RecordingInfo(
+                id = activeTarget?.id ?: "fake_id",
+                durationMs = 3000L,
+                sampleCount = 48000L,
+                uri = targetFile.absolutePath
+            )
+        }
+    }
+
+    private class FakeUserProfileRepository : UserProfileRepository {
+        private val state = MutableStateFlow<UserProfile?>(UserProfile(name = "Tester", goals = "Interview prep"))
+
+        override fun getProfileFlow(): Flow<UserProfile?> = state
+
+        override suspend fun getProfile(): UserProfile? = state.value
+
+        override suspend fun saveProfile(profile: UserProfile) {
+            state.value = profile
+        }
+
+        override suspend fun clearAll() {
+            state.value = null
+        }
+    }
+
+    private class FakeAudioPlayer : AudioPlayer {
+        private val _state = MutableStateFlow(PlaybackState())
+        override val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+        var preparedUri: String? = null
+        var isPlaying = false
+        var isReleased = false
+        var seekPositionMs: Long? = null
+
+        override suspend fun prepare(sourceUri: String) {
+            preparedUri = sourceUri
+            _state.value = PlaybackState(
+                status = PlaybackStatus.PAUSED,
+                currentPositionMs = 0L,
+                durationMs = 5000L
+            )
+        }
+
+        override suspend fun play() {
+            isPlaying = true
+            _state.value = _state.value.copy(status = PlaybackStatus.PLAYING)
+        }
+
+        override suspend fun pause() {
+            isPlaying = false
+            _state.value = _state.value.copy(status = PlaybackStatus.PAUSED)
+        }
+
+        override suspend fun seekTo(positionMs: Long) {
+            seekPositionMs = positionMs
+            _state.value = _state.value.copy(currentPositionMs = positionMs)
+        }
+
+        override suspend fun stop() {
+            isPlaying = false
+            _state.value = _state.value.copy(status = PlaybackStatus.PAUSED, currentPositionMs = 0L)
+        }
+
+        override suspend fun release() {
+            isReleased = true
+            isPlaying = false
+            _state.value = PlaybackState(status = PlaybackStatus.IDLE)
+        }
+    }
+
+    private class FakeVadEngine : VadEngine {
+        override fun segments(pcm: Flow<AudioFrame>): Flow<SpeechSegment> = flow {
+            emit(SpeechSegment(startMs = 0L, endMs = 2500L, isSpeech = true))
+        }
+    }
+
+    private class FakeAsrEngine : AsrEngine {
+        override val capabilities = AsrCapabilities(
+            wordTimestamps = true,
+            confidence = true,
+            punctuation = true,
+            keepsFillers = true
+        )
+        var isLoadedState = false
+        val loadedModels = mutableListOf<InstalledModel>()
+
+        override val isLoaded: Boolean get() = isLoadedState
+
+        override suspend fun load(model: InstalledModel): com.assistant.domain.llm.LoadResult {
+            loadedModels += model
+            isLoadedState = true
+            return com.assistant.domain.llm.LoadResult.Success(model.id)
+        }
+
+        override suspend fun transcribe(pcm: ShortArray, offsetMs: Long): AsrResult {
+            return AsrResult(
+                text = "Hello world this is a practice test",
+                words = listOf(
+                    AsrWord("Hello", 0L, 400L, 0.99f),
+                    AsrWord("world", 450L, 850L, 0.98f),
+                    AsrWord("this", 900L, 1200L, 0.97f),
+                    AsrWord("is", 1250L, 1450L, 0.99f),
+                    AsrWord("a", 1500L, 1600L, 0.99f),
+                    AsrWord("practice", 1650L, 2100L, 0.98f),
+                    AsrWord("test", 2150L, 2500L, 0.99f)
+                )
+            )
+        }
+
+        override suspend fun unload() {
+            isLoadedState = false
+        }
+    }
+
+    private class FakeModelRepository : ModelRepository {
+        var asrModels: List<InstalledModel> = emptyList()
+
+        override fun getInstalledModels(): Flow<List<InstalledModel>> = flow { emit(emptyList()) }
+        override suspend fun getInstalledModel(id: String): InstalledModel? = null
+        override suspend fun getInstalledModelsByRole(role: ModelRole): List<InstalledModel> =
+            if (role == ModelRole.ASR) asrModels else emptyList()
+        override fun getCatalog(): Flow<List<CatalogModel>> = flow { emit(emptyList()) }
+        override suspend fun deleteModel(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun importModel(fileName: String, inputStream: InputStream, expectedSha256: String?, onProgress: (bytesCopied: Long) -> Unit): DomainResult<InstalledModel> =
+            DomainResult.Failure("Not implemented")
+        override suspend fun registerDownloadedModel(catalogModel: CatalogModel, downloadedFile: File): DomainResult<InstalledModel> =
+            DomainResult.Failure("Not implemented")
+        override suspend fun getStorageStats(): StorageStats = StorageStats(0L, 0L, 0L)
+    }
+
+    private class FakeRecordingRepository : RecordingRepository {
+        val items = mutableMapOf<String, RecordingItem>()
+        val reports = mutableMapOf<String, SpeechReport>()
+
+        override suspend fun saveRecording(recording: RecordingItem, words: List<AsrWord>, report: SpeechReport, asrModelId: String, sessionId: String?): String {
+            items[recording.id] = recording
+            reports[recording.id] = report
+            return "rep_${recording.id}"
+        }
+
+        override suspend fun getRecording(id: String): RecordingItem? = items[id]
+        override fun observeAllRecordings(): Flow<List<RecordingItem>> = flow { emit(items.values.toList()) }
+        override suspend fun getAllRecordings(): List<RecordingItem> = items.values.toList()
+        override suspend fun getTranscriptWords(recordingId: String): List<AsrWord> = emptyList()
+        override suspend fun getSpeechReport(recordingId: String): SpeechReport? = reports[recordingId]
+        override fun observeSpeechReport(recordingId: String): Flow<SpeechReport?> = flow { emit(reports[recordingId]) }
+        override suspend fun deleteRecording(id: String) { items.remove(id) }
+        override suspend fun deleteAllRecordings() { items.clear() }
+        override suspend fun enforceRetentionPolicy(currentTimeMs: Long): Int = 0
+    }
+
+    private class FakeSpeechSettingsRepository : SpeechSettingsRepository {
+        override val fillerLexicon: Flow<FillerLexicon> = flow { emit(FillerLexicon.DEFAULT) }
+        override suspend fun getFillerLexicon(): FillerLexicon = FillerLexicon.DEFAULT
+        override suspend fun addUnambiguousFiller(word: String) {}
+        override suspend fun addContextDependentFiller(phrase: String) {}
+        override suspend fun removeFiller(phrase: String) {}
+        override suspend fun resetFillerLexicon() {}
+        override val audioRetentionPolicy: Flow<AudioRetentionPolicy> = flow { emit(AudioRetentionPolicy.KEEP_FOREVER) }
+        override suspend fun getAudioRetentionPolicy(): AudioRetentionPolicy = AudioRetentionPolicy.KEEP_FOREVER
+        override suspend fun setAudioRetentionPolicy(policy: AudioRetentionPolicy) {}
+        override val pauseThresholdMs: Flow<Long> = flow { emit(250L) }
+        override suspend fun getPauseThresholdMs(): Long = 250L
+        override suspend fun setPauseThresholdMs(ms: Long) {}
+        override val extendedSilenceThresholdMs: Flow<Long> = flow { emit(2000L) }
+        override suspend fun getExtendedSilenceThresholdMs(): Long = 2000L
+        override suspend fun setExtendedSilenceThresholdMs(ms: Long) {}
+    }
+}

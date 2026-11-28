@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window colours show before Compose draws (launch splash), so they use the plum brand. -->
+    <style name="Theme.Assistant" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#9C2F6B</item>
+        <item name="android:colorPrimaryDark">#3B1740</item>
+        <item name="android:windowBackground">#3B1740</item>
+        <item name="android:statusBarColor">#3B1740</item>
+    </style>
+</resources>

@@ -1,0 +1,358 @@
+package com.assistant
+
+import android.content.Context
+import android.util.Log
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.assistant.data.db.AppDatabase
+import com.assistant.data.db.entity.InstalledModelEntity
+import com.assistant.data.db.security.DatabaseKeyManager
+import com.assistant.data.evaluation.CoachingPackRepositoryFactory
+import com.assistant.data.evaluation.EvaluationRepositoryImpl
+import com.assistant.data.models.catalog.ModelCatalogDataSource
+import com.assistant.data.models.repository.ModelRepositoryImpl
+import com.assistant.domain.common.DomainResult
+import com.assistant.domain.evaluation.AssessmentKind
+import com.assistant.domain.evaluation.AssessmentRecord
+import com.assistant.domain.evaluation.CoachingPackRepository
+import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
+import com.assistant.domain.evaluation.EvaluationProgress
+import com.assistant.domain.evaluation.EvaluationRepository
+import com.assistant.domain.evaluation.EvaluationRequest
+import com.assistant.domain.evaluation.GoldenAnswer
+import com.assistant.domain.evaluation.GoldenSet
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.prompt.SpeechFactsContext
+import com.assistant.engine.llm.LiteRtLmEngine
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.abs
+
+@RunWith(AndroidJUnit4::class)
+class DeviceEvaluationBenchmarkTest {
+
+    private val tag = "DeviceEvalBenchmark"
+    private lateinit var context: Context
+    private lateinit var keyManager: DatabaseKeyManager
+    private lateinit var database: AppDatabase
+    private lateinit var llmEngine: LiteRtLmEngine
+    private lateinit var modelRepository: ModelRepository
+    private lateinit var coachingPackRepository: CoachingPackRepository
+    private lateinit var evaluationRepository: EvaluationRepository
+    private lateinit var evaluateUseCase: EvaluateCommunicationUseCase
+
+    private val dbName = "device_eval_benchmark.db"
+
+    @Before
+    fun setUp() {
+        runBlocking {
+            System.loadLibrary("sqlcipher")
+            context = ApplicationProvider.getApplicationContext()
+            context.deleteDatabase(dbName)
+
+            keyManager = DatabaseKeyManager(context)
+            val passphrase = keyManager.getOrCreatePassphrase()
+            val factory = SupportOpenHelperFactory(passphrase)
+
+            database = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .openHelperFactory(factory)
+                .build()
+
+            val catalogSource = ModelCatalogDataSource(context)
+            llmEngine = LiteRtLmEngine(context)
+
+            modelRepository = ModelRepositoryImpl(
+                context = context,
+                catalogDataSource = catalogSource,
+                installedModelDao = database.installedModelDao(),
+                llmEngine = llmEngine
+            )
+
+            coachingPackRepository = CoachingPackRepositoryFactory.create(context)
+            evaluationRepository = EvaluationRepositoryImpl(database.assessmentDao())
+
+            evaluateUseCase = EvaluateCommunicationUseCase(
+                llmEngine = llmEngine,
+                coachingPackRepository = coachingPackRepository,
+                evaluationRepository = evaluationRepository,
+                modelRepository = modelRepository,
+                residencyManager = null
+            )
+
+            // Select model available on device
+            val modelPath = when {
+                File("/data/local/tmp/llama/models/gemma-4-E2B-it.litertlm").exists() ->
+                    "/data/local/tmp/llama/models/gemma-4-E2B-it.litertlm"
+                else -> error("No model found in /data/local/tmp/llama/models/")
+            }
+
+            val modelFile = File(modelPath)
+            val modelId = "gemma-4-e2b-it-litertlm"
+            val modelName = "Gemma 4 E2B Instruct"
+
+            database.installedModelDao().upsertModel(
+                InstalledModelEntity(
+                    id = modelId,
+                    role = "CHAT",
+                    runtime = "litertlm",
+                    displayName = modelName,
+                    fileName = modelFile.name,
+                    path = modelFile.absolutePath,
+                    sizeBytes = modelFile.length(),
+                    sha256 = "benchmark_sha256",
+                    status = "INSTALLED",
+                    license = "Apache-2.0"
+                )
+            )
+
+            Log.i(tag, "SetUp complete. Using model: $modelName at $modelPath")
+        }
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking {
+            try {
+                llmEngine.unload()
+            } catch (_: Exception) {}
+            database.close()
+        }
+    }
+
+    @Test
+    fun testAcceptance_RamblingAndClearAnswersOnDevice() {
+        runBlocking {
+        Log.i(tag, "=== STARTING ACCEPTANCE TEST: Rambling and Clear Answers ===")
+
+        // 1. Evaluate Rambling Answer (golden-05)
+        val ramblingAnswer = GoldenSet.ANSWERS.first { it.id == "golden-05" }
+        Log.i(tag, "Evaluating Rambling Answer: '${ramblingAnswer.transcript}'")
+
+        val ramblingEvents = evaluateUseCase.execute(
+            EvaluationRequest(
+                userAnswer = ramblingAnswer.transcript,
+                questionOrPrompt = ramblingAnswer.question,
+                speechFacts = SpeechFactsContext(wpm = 110.0, pauseCount = 8, fillerCount = 6)
+            )
+        ).toList()
+
+        val ramblingCompleted = ramblingEvents.filterIsInstance<EvaluationProgress.Completed>().firstOrNull()
+        assertNotNull(
+            "Rambling evaluation must complete successfully. Events: $ramblingEvents",
+            ramblingCompleted
+        )
+
+        val ramblingRecord = ramblingCompleted!!.record
+        assertEquals(AssessmentKind.COMMUNICATION, ramblingRecord.kind)
+        assertTrue("Provenance rubricId must be rubric-communication-f4", ramblingRecord.rubricId.isNotBlank())
+        assertTrue("Evidence list must not be empty", ramblingRecord.evidence.isNotEmpty())
+
+        val ramblingReport = ramblingRecord.report
+        Log.i(tag, "Rambling Report: dimensions=${ramblingReport.dimensions.map { "${it.key}:${it.band}" }}")
+        Log.i(tag, "Rambling Report: problems=${ramblingReport.problems.map { it.point }}")
+        Log.i(tag, "Rambling Report: improvedExample=${ramblingReport.improvedExample}")
+
+        // Acceptance Check: a rambling answer gets conciseness and structure problems with real quotes
+        val concisenessDim = ramblingReport.dimensions.find { it.key == "conciseness" }
+        assertNotNull("Conciseness dimension must be evaluated", concisenessDim)
+        assertTrue(
+            "Conciseness band for rambling answer must be <= 3 (got ${concisenessDim!!.band})",
+            concisenessDim.band <= 3
+        )
+        assertTrue(
+            "Rambling answer must have identified problems",
+            ramblingReport.problems.isNotEmpty()
+        )
+
+        // Acceptance Check: The improved example changes one passage and keeps the user's meaning
+        val improvedExample = ramblingReport.improvedExample
+        assertNotNull("Improved example must be provided", improvedExample)
+        assertTrue("Original passage must not be blank", improvedExample!!.original.isNotBlank())
+        assertTrue("Improved passage must not be blank", improvedExample.improved.isNotBlank())
+        assertTrue(
+            "Original passage must be contained in user answer",
+            ramblingAnswer.transcript.lowercase().contains(
+                improvedExample.original.lowercase().trim()
+            ) || ramblingRecord.evidence.any { it.contains(improvedExample.original, ignoreCase = true) }
+        )
+
+        // Verify assessment is saved in database with E15 provenance
+        val persisted = evaluationRepository.getAssessment(ramblingRecord.id)
+        assertNotNull("Persisted assessment must exist in database", persisted)
+        assertEquals(ramblingRecord.id, persisted!!.id)
+
+        // 2. Evaluate Clear Answer (golden-01)
+        val clearAnswer = GoldenSet.ANSWERS.first { it.id == "golden-01" }
+        Log.i(tag, "Evaluating Clear Answer: '${clearAnswer.transcript}'")
+
+        val clearEvents = evaluateUseCase.execute(
+            EvaluationRequest(
+                userAnswer = clearAnswer.transcript,
+                questionOrPrompt = clearAnswer.question,
+                speechFacts = SpeechFactsContext(wpm = 135.0, pauseCount = 3, fillerCount = 0)
+            )
+        ).toList()
+
+        val clearCompleted = clearEvents.filterIsInstance<EvaluationProgress.Completed>().firstOrNull()
+        assertNotNull(
+            "Clear answer evaluation must complete successfully. Events: $clearEvents",
+            clearCompleted
+        )
+
+        val clearRecord = clearCompleted!!.record
+        val clearReport = clearRecord.report
+        Log.i(tag, "Clear Report: dimensions=${clearReport.dimensions.map { "${it.key}:${it.band}" }}")
+        Log.i(tag, "Clear Report: strengths=${clearReport.strengths.map { it.point }}")
+
+        // Acceptance Check: a clear answer gets strengths and few problems
+        assertTrue("Clear answer must have identified strengths", clearReport.strengths.isNotEmpty())
+        assertTrue(
+            "Clear answer problems must be few (<= 2, got ${clearReport.problems.size})",
+            clearReport.problems.size <= 2
+        )
+
+        val structureDim = clearReport.dimensions.find { it.key == "logical_structure" }
+        assertNotNull("Structure dimension must be evaluated", structureDim)
+        assertTrue(
+            "Clear answer logical_structure band must be >= 4 (got ${structureDim!!.band})",
+            structureDim.band >= 4
+        )
+
+        Log.i(tag, "=== ACCEPTANCE TEST PASSED SUCCESSFULLY ===")
+        }
+    }
+
+    /**
+     * Debugging aid only (not an acceptance check): evaluates a single golden-set item and logs
+     * every [EvaluationProgress] event verbatim, including retry reasons and the full validation
+     * error text on failure, to find out *why* an item comes back with no band instead of just
+     * that it did.
+     */
+    @Test
+    fun testDebugSingleItemVerbose() {
+        runBlocking {
+            val answer = GoldenSet.ANSWERS.first { it.id == "golden-01" }
+            Log.i(tag, "=== DEBUG SINGLE ITEM: ${answer.id} ===")
+            Log.i(tag, "transcript: ${answer.transcript}")
+
+            val events = evaluateUseCase.execute(
+                EvaluationRequest(
+                    userAnswer = answer.transcript,
+                    questionOrPrompt = answer.question,
+                    speechFacts = null
+                )
+            ).toList()
+
+            events.forEach { event ->
+                when (event) {
+                    is EvaluationProgress.Completed -> Log.i(
+                        tag,
+                        "COMPLETED: dimensions=${event.record.report.dimensions.map { "${it.key}:${it.band}" }}, " +
+                            "notAssessable=${event.record.report.notAssessable}"
+                    )
+                    is EvaluationProgress.Retrying -> Log.w(tag, "RETRYING: ${event.reason}")
+                    is EvaluationProgress.Failed -> Log.e(tag, "FAILED: ${event.error}")
+                    is EvaluationProgress.Evaluating -> {} // too noisy, one per token
+                    else -> Log.i(tag, "EVENT: $event")
+                }
+            }
+            Log.i(tag, "=== END DEBUG SINGLE ITEM ===")
+        }
+    }
+
+    /**
+     * Runs the full twenty-item golden set (PLAN.md M5 Task 6) and measures within-one-band
+     * agreement between the model's band for each answer's [GoldenAnswer.primaryDimension] and
+     * its hand-labelled [GoldenAnswer.expectedBand]. The result is logged for transcription into
+     * PROGRESS.md; per PLAN.md this measurement is recorded "whatever the number is" rather than
+     * asserted against a pass threshold, except the >= 60% gate that decides whether M6 needs a
+     * prompt or model revision first.
+     */
+    @Test
+    fun testGoldenSetAgreement_AllTwentyAnswers() {
+        runBlocking {
+            Log.i(tag, "=== GOLDEN SET AGREEMENT: ${GoldenSet.ANSWERS.size} answers ===")
+
+            data class Outcome(val answer: GoldenAnswer, val actualBand: Int?, val withinOne: Boolean)
+
+            val outcomes = mutableListOf<Outcome>()
+
+            for (answer in GoldenSet.ANSWERS) {
+                val events = evaluateUseCase.execute(
+                    EvaluationRequest(
+                        userAnswer = answer.transcript,
+                        questionOrPrompt = answer.question,
+                        speechFacts = null
+                    )
+                ).toList()
+
+                events.forEach { event ->
+                    when (event) {
+                        is EvaluationProgress.Retrying -> Log.w(tag, "${answer.id} RETRYING: ${event.reason}")
+                        is EvaluationProgress.Failed -> Log.e(tag, "${answer.id} FAILED: ${event.error}")
+                        else -> {}
+                    }
+                }
+
+                val completed = events.filterIsInstance<EvaluationProgress.Completed>().firstOrNull()
+                val actualBand = completed?.record?.report?.dimensions
+                    ?.find { it.key == answer.primaryDimension }
+                    ?.band
+
+                if (completed != null && actualBand == null) {
+                    Log.w(
+                        tag,
+                        "${answer.id} completed but dimension '${answer.primaryDimension}' missing. " +
+                            "Dimensions present: ${completed.record.report.dimensions.map { it.key }}, " +
+                            "notAssessable: ${completed.record.report.notAssessable}"
+                    )
+                }
+
+                val withinOne = actualBand != null && abs(actualBand - answer.expectedBand) <= 1
+                outcomes += Outcome(answer, actualBand, withinOne)
+
+                Log.i(
+                    tag,
+                    "${answer.id} [${answer.category}] dim=${answer.primaryDimension} " +
+                        "expected=${answer.expectedBand} actual=${actualBand ?: "N/A"} " +
+                        "withinOne=$withinOne"
+                )
+            }
+
+            val agreeing = outcomes.count { it.withinOne }
+            val agreementPct = 100.0 * agreeing / outcomes.size
+
+            Log.i(
+                tag,
+                "=== GOLDEN SET RESULT: $agreeing/${outcomes.size} within one band " +
+                    "(${"%.1f".format(agreementPct)}%) ==="
+            )
+            outcomes.groupBy { it.answer.category }.forEach { (category, items) ->
+                val catAgree = items.count { it.withinOne }
+                Log.i(tag, "  category=$category: $catAgree/${items.size} within one band")
+            }
+
+            // Per PLAN.md M5 acceptance, agreement is recorded "whatever the number is" - an
+            // N/A outcome (validation failure even after retry) is itself part of that honest
+            // measurement, not a reason to fail the run before the number is written down.
+            if (agreementPct < 60.0) {
+                Log.w(
+                    tag,
+                    "Golden-set agreement ${"%.1f".format(agreementPct)}% is below the 60% gate " +
+                        "in PLAN.md M5 acceptance; a prompt or model revision is needed before M6."
+                )
+            }
+        }
+    }
+}

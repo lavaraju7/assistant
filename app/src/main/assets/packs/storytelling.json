@@ -1,0 +1,118 @@
+{
+  "id": "pack-storytelling",
+  "version": "1.0.0",
+  "name": "Storytelling",
+  "description": "Master the craft of narrative persuasion, dramatic conflict, emotional stakes, sensory immersion, and memorable takeaways.",
+  "instructions": "Evaluate the speaker's narrative technique. Focus on how effectively the speaker hooks the listener, builds tension, describes stakes and sensory details, and extracts an authentic resolution. Never evaluate psychological confidence or personality.",
+  "questionGuidance": "Prompt the user for personal stories of technical breakthroughs, leadership challenges, unexpected crises, or transformative lessons learned.",
+  "rubrics": [
+    {
+      "id": "rubric-storytelling",
+      "version": "1.0.0",
+      "dimensions": [
+        {
+          "key": "hook_and_opening",
+          "name": "Hook & Opening",
+          "bandDescriptors": [
+            "No discernible hook; begins in confusion or flat abstraction.",
+            "Generic or sluggish opening that fails to capture attention.",
+            "Clear opening establishing context and topic promptly.",
+            "Compelling hook that raises immediate curiosity or stakes.",
+            "Unforgettable opening that immediately grips the audience and establishes the core theme."
+          ]
+        },
+        {
+          "key": "narrative_arc",
+          "name": "Narrative Arc",
+          "bandDescriptors": [
+            "Rambling collection of anecdotes without beginning, middle, or end.",
+            "Incomplete arc; missing clear climax or ending abruptly without resolution.",
+            "Standard narrative progression with setup, event, and outcome.",
+            "Well-paced arc with intentional tension, turning point, and satisfying release.",
+            "Masterfully orchestrated dramatic tension, pacing, and transformative climax."
+          ]
+        },
+        {
+          "key": "conflict_and_stakes",
+          "name": "Conflict & Stakes",
+          "bandDescriptors": [
+            "Zero conflict or stakes; event feels trivial or unmotivated.",
+            "Vague obstacle described without clear consequences or difficulty.",
+            "Clear problem or challenge with identifiable consequences.",
+            "Vividly articulated stakes; difficulty and personal or team risk are tangible.",
+            "High-stakes drama with nuanced competing pressures and critical turning decisions."
+          ]
+        },
+        {
+          "key": "sensory_and_detail",
+          "name": "Sensory & Detail",
+          "bandDescriptors": [
+            "Wholly abstract statements with no concrete details or specifics.",
+            "Sparse detail; generic descriptions without sensory grounding.",
+            "Concrete nouns and specifics that anchor the story in reality.",
+            "Evocative details and dialogue that bring scenes to life.",
+            "Masterful imagery and precise micro-details that make the experience palpable."
+          ]
+        },
+        {
+          "key": "resolution_and_takeaway",
+          "name": "Resolution & Takeaway",
+          "bandDescriptors": [
+            "Story ends abruptly with no point, moral, or lesson learned.",
+            "Cliché takeaway appended without real connection to the story.",
+            "Clear takeaway or reflection connected to the experience.",
+            "Insightful takeaway that extracts broader wisdom or professional insight.",
+            "Profound reflection that illuminates human or organizational nature with enduring impact."
+          ]
+        }
+      ]
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ex-story-hook",
+      "title": "The 15-Second Hook",
+      "prompt": "Open a narrative about a production outage or critical deadline with an immediate, gripping first sentence that creates instant tension.",
+      "durationSec": 30,
+      "targetSkills": [
+        "hook_and_opening",
+        "conciseness"
+      ]
+    },
+    {
+      "id": "ex-story-stakes",
+      "title": "High Stakes Turning Point",
+      "prompt": "Narrate the exact moment when everything was on the line during a launch or critical decision. Describe the pressure, the sensory details, and the choice you had to make.",
+      "durationSec": 90,
+      "targetSkills": [
+        "conflict_and_stakes",
+        "sensory_and_detail"
+      ]
+    },
+    {
+      "id": "ex-story-resolution",
+      "title": "Insightful Resolution & Takeaway",
+      "prompt": "Describe how a team conflict or setback was finally resolved, ending with the single most important lesson that changed how you operate.",
+      "durationSec": 90,
+      "targetSkills": [
+        "resolution_and_takeaway",
+        "narrative_arc"
+      ]
+    },
+    {
+      "id": "ex-story-full",
+      "title": "Complete Three-Minute Story",
+      "prompt": "Tell a complete 3-minute story about a failure that taught you a vital professional lesson. Include a hook, rising tension, stakes, turning point, and reflection.",
+      "durationSec": 180,
+      "targetSkills": [
+        "narrative_arc",
+        "hook_and_opening",
+        "resolution_and_takeaway"
+      ]
+    }
+  ],
+  "references": [
+    "ref-narrative-arc",
+    "ref-storytelling-stakes"
+  ]
+}

@@ -1,0 +1,678 @@
+package com.assistant.feature.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.assistant.R
+import com.assistant.domain.speech.AudioRetentionPolicy
+import com.assistant.ui.components.readableContentWidth
+
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+    onNavigateToModels: () -> Unit,
+    onNavigateToRecordings: () -> Unit = {},
+    onNavigateToPacks: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {},
+    onNavigateToProgress: () -> Unit = {},
+    onResetCompleted: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportAllData { context.contentResolver.openOutputStream(uri) }
+        }
+    }
+
+    SettingsContent(
+        uiState = uiState,
+        onNameChanged = viewModel::onNameChanged,
+        onGoalsChanged = viewModel::onGoalsChanged,
+        onTemperatureChanged = viewModel::onTemperatureChanged,
+        onContextLengthChanged = viewModel::onContextLengthChanged,
+        onSetAudioRetentionPolicy = viewModel::setAudioRetentionPolicy,
+        onAddUnambiguousFiller = viewModel::addUnambiguousFiller,
+        onAddContextDependentFiller = viewModel::addContextDependentFiller,
+        onRemoveFiller = viewModel::removeFiller,
+        onResetFillerLexicon = viewModel::resetFillerLexicon,
+        onSaveProfile = viewModel::saveProfile,
+        onExportAllData = {
+            exportLauncher.launch("assistant_export_${System.currentTimeMillis()}.zip")
+        },
+        onResetAllData = { viewModel.resetAllData(onResetCompleted) },
+        onNavigateBack = onNavigateBack,
+        onNavigateToModels = onNavigateToModels,
+        onNavigateToRecordings = onNavigateToRecordings,
+        onNavigateToPacks = onNavigateToPacks,
+        onNavigateToProfile = onNavigateToProfile,
+        onNavigateToProgress = onNavigateToProgress,
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsContent(
+    uiState: SettingsUiState,
+    onNameChanged: (String) -> Unit,
+    onGoalsChanged: (String) -> Unit,
+    onTemperatureChanged: (Float) -> Unit,
+    onContextLengthChanged: (Int) -> Unit,
+    onSetAudioRetentionPolicy: (AudioRetentionPolicy) -> Unit = {},
+    onAddUnambiguousFiller: (String) -> Unit = {},
+    onAddContextDependentFiller: (String) -> Unit = {},
+    onRemoveFiller: (String) -> Unit = {},
+    onResetFillerLexicon: () -> Unit = {},
+    onSaveProfile: () -> Unit,
+    onExportAllData: () -> Unit = {},
+    onResetAllData: () -> Unit,
+    onNavigateBack: () -> Unit,
+    onNavigateToModels: () -> Unit,
+    onNavigateToRecordings: () -> Unit = {},
+    onNavigateToPacks: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {},
+    onNavigateToProgress: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var showResetDialog by remember { mutableStateOf(false) }
+    var showAddFillerDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            com.assistant.ui.components.GradientTopBar(
+                title = stringResource(R.string.settings_title),
+                onBack = onNavigateBack,
+            )
+        },
+        modifier = modifier.fillMaxSize()
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .readableContentWidth()
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Profile Section
+            Text(
+                text = stringResource(R.string.settings_profile_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = uiState.name,
+                        onValueChange = onNameChanged,
+                        label = { Text(stringResource(R.string.onboarding_name_label)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = uiState.goals,
+                        onValueChange = onGoalsChanged,
+                        label = { Text(stringResource(R.string.onboarding_goals_label)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (uiState.isSaved) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Saved", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+                        Button(onClick = onSaveProfile) {
+                            Text("Save Changes")
+                        }
+                    }
+                }
+            }
+
+            // AI Generation Settings Section (M3 Task 3)
+            Text(
+                text = stringResource(R.string.settings_generation_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_temperature_label, uiState.temperature),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Controls randomness: lower is more deterministic, higher is more creative.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = uiState.temperature,
+                        onValueChange = { onTemperatureChanged(Math.round(it * 100f) / 100f) },
+                        valueRange = 0.1f..1.5f,
+                        steps = 13,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.settings_context_label, uiState.contextLength),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Maximum prompt context memory allocated in RAM.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(2048, 4096, 8192).forEach { ctx ->
+                            FilterChip(
+                                selected = uiState.contextLength == ctx,
+                                onClick = { onContextLengthChanged(ctx) },
+                                label = { Text("$ctx") }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Speech Intelligence & Analytics Section (M4 Tasks 5 & 8)
+            Text(
+                text = stringResource(R.string.settings_speech_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Retention
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_retention_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_retention_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.KEEP_FOREVER,
+                            onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER) },
+                            label = { Text(stringResource(R.string.settings_retention_forever)) }
+                        )
+                        FilterChip(
+                            selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.THIRTY_DAYS,
+                            onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.THIRTY_DAYS) },
+                            label = { Text(stringResource(R.string.settings_retention_30_days)) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FilterChip(
+                        selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.DELETE_AFTER_ANALYSIS,
+                        onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.DELETE_AFTER_ANALYSIS) },
+                        label = { Text(stringResource(R.string.settings_retention_delete_after)) }
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Filler Lexicon
+                    Text(
+                        text = stringResource(R.string.settings_fillers_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_fillers_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.settings_fillers_unambiguous),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        uiState.fillerLexicon.unambiguous.sorted().forEach { word ->
+                            InputChip(
+                                selected = false,
+                                onClick = { },
+                                label = { Text(word) },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { onRemoveFiller(word) },
+                                        modifier = Modifier.size(16.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Remove $word", modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.settings_fillers_context),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        uiState.fillerLexicon.contextDependent.sorted().forEach { phrase ->
+                            InputChip(
+                                selected = false,
+                                onClick = { },
+                                label = { Text(phrase) },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { onRemoveFiller(phrase) },
+                                        modifier = Modifier.size(16.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Remove $phrase", modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddFillerDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Filler")
+                        }
+                        OutlinedButton(
+                            onClick = onResetFillerLexicon,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reset")
+                        }
+                    }
+                }
+            }
+
+            // Privacy & Security Section
+            Text(
+                text = stringResource(R.string.settings_privacy_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.privacy_architecture_title),
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.privacy_architecture_desc),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.privacy_encryption_title),
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.privacy_encryption_desc),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            // Quick link to models
+            OutlinedButton(
+                onClick = onNavigateToModels,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Storage, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Manage Models & Storage")
+            }
+
+            // Quick link to recording storage (M4 Task 8)
+            OutlinedButton(
+                onClick = onNavigateToRecordings,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_btn_manage_recordings))
+            }
+
+            // Quick link to coaching packs (M7 Task 8)
+            OutlinedButton(
+                onClick = onNavigateToPacks,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_btn_manage_packs))
+            }
+
+            // Quick link to profile and memory (M8 Task 4)
+            OutlinedButton(
+                onClick = onNavigateToProfile,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Profile & Coaching Memory")
+            }
+
+            // Quick link to progress dashboard (M8 Task 6)
+            OutlinedButton(
+                onClick = onNavigateToProgress,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Progress Dashboard")
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Export personal data to ZIP (D19, M9 Task 1)
+            OutlinedButton(
+                onClick = onExportAllData,
+                enabled = !uiState.isExporting,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(if (uiState.isExporting) "Exporting ZIP…" else "Export Personal Data (ZIP)")
+            }
+
+            if (uiState.exportStatusMessage != null) {
+                Text(
+                    text = uiState.exportStatusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            // Danger zone: Reset Data
+            Button(
+                onClick = { showResetDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.btn_clear_data))
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
+        if (showAddFillerDialog) {
+            AddFillerWordDialog(
+                onDismiss = { showAddFillerDialog = false },
+                onAddUnambiguous = {
+                    onAddUnambiguousFiller(it)
+                    showAddFillerDialog = false
+                },
+                onAddContextDependent = {
+                    onAddContextDependentFiller(it)
+                    showAddFillerDialog = false
+                }
+            )
+        }
+
+        if (showResetDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetDialog = false },
+                icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                title = { Text("Delete Everything?") },
+                text = { Text("This will permanently wipe all personal data: profile, sessions, assessments, speech reports, encrypted audio recordings and keys, coaching memory, skills, knowledge library documents, and custom packs. Installed model weights will be preserved.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showResetDialog = false
+                            onResetAllData()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Reset Everything")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun AddFillerWordDialog(
+    onDismiss: () -> Unit,
+    onAddUnambiguous: (String) -> Unit,
+    onAddContextDependent: (String) -> Unit
+) {
+    var text by remember { mutableStateOf("") }
+    var isUnambiguous by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_add_filler_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.settings_filler_input_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = isUnambiguous,
+                                onClick = { isUnambiguous = true },
+                                role = Role.RadioButton
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isUnambiguous,
+                            onClick = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_filler_type_unambiguous),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = !isUnambiguous,
+                                onClick = { isUnambiguous = false },
+                                role = Role.RadioButton
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = !isUnambiguous,
+                            onClick = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_filler_type_context),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = text.trim()
+                    if (trimmed.isNotBlank()) {
+                        if (isUnambiguous) {
+                            onAddUnambiguous(trimmed)
+                        } else {
+                            onAddContextDependent(trimmed)
+                        }
+                    }
+                },
+                enabled = text.trim().isNotBlank()
+            ) {
+                Text("Add")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}

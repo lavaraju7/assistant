@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Assistant</string>
+    <string name="offline_badge">100% Offline</string>
+    <string name="network_isolated">Network Isolated</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Private &amp; Offline Assistant</string>
+    <string name="onboarding_privacy_promise">Your voice, messages, and personal data never leave this device. No servers, no tracking, no cloud dependencies. Everything runs locally.</string>
+    <string name="onboarding_profile_title">Personalize Your Experience</string>
+    <string name="onboarding_name_label">Your Name</string>
+    <string name="onboarding_goals_label">Primary Goal (e.g., Tech interview prep, concise speaking)</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_get_started">Get Started</string>
+
+    <!-- Home -->
+    <string name="home_title">Offline Assistant</string>
+    <string name="home_status_ready">System Ready: Local models available</string>
+    <string name="home_status_no_model">No chat model installed. Download or import a model to start.</string>
+    <string name="quick_start_title">Activities</string>
+    <string name="action_chat">AI Conversation</string>
+    <string name="action_chat_desc">Interactive offline discussion and guidance</string>
+    <string name="action_chat_disabled">Requires installed chat model</string>
+    <string name="action_speaking">Speaking Practice</string>
+    <string name="action_speaking_desc">Speech analytics and fluency measurement</string>
+    <string name="action_interview">Mock Interview</string>
+    <string name="action_interview_desc">Technical and behavioural interview practice</string>
+    <string name="action_models">Model Management</string>
+    <string name="action_models_desc">Download, import, and manage on-device weights</string>
+    <string name="action_history">Session History</string>
+    <string name="action_history_desc">Review previous conversations and practice sessions</string>
+
+    <!-- Model Management -->
+    <string name="models_title">Models &amp; Storage</string>
+    <string name="models_no_installed">No models installed yet.</string>
+    <string name="btn_download">Download</string>
+    <string name="btn_import">Import File</string>
+    <string name="btn_delete">Delete</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_confirm_download">Start Download</string>
+    <string name="download_confirm_title">Download Model</string>
+    <string name="download_host_label">Host: %s</string>
+    <string name="download_size_label">Size: %s</string>
+    <string name="download_license_label">Licence: %s</string>
+    <string name="download_wifi_only">Download over Wi-Fi only</string>
+    <string name="storage_title">Storage</string>
+    <string name="storage_models_total">Models use %s</string>
+    <string name="storage_device_summary">%1$s free of %2$s on this device</string>
+    <string name="models_on_device_section">On this device</string>
+    <string name="models_available_section">Available to download</string>
+    <string name="models_import_hint">Have a .gguf or .litertlm file already? Import it instead of downloading.</string>
+    <string name="model_meta_size_ram">%1$s · needs %2$s RAM</string>
+    <string name="model_meta_license">Licence: %s</string>
+    <string name="model_meta_installed">%1$s · %2$s</string>
+    <string name="model_status_installed">Installed</string>
+    <string name="model_status_incompatible">Failed its test load on this device. Delete it, or download it again.</string>
+    <string name="model_role_chat">Chat</string>
+    <string name="model_role_chat_fallback">Chat (fallback)</string>
+    <string name="model_role_asr">Speech recognition</string>
+    <string name="model_role_embedding">Search embeddings</string>
+    <string name="model_role_vad">Voice detection</string>
+    <string name="model_role_tts">Text to speech</string>
+    <string name="download_progress">%1$d%% · %2$s of %3$s</string>
+    <string name="download_progress_unknown_total">%s downloaded</string>
+    <string name="download_starting">Starting download…</string>
+    <string name="download_waiting_wifi">Waiting for Wi-Fi. Connect to Wi-Fi, or cancel and download again with Wi-Fi only turned off.</string>
+    <string name="download_waiting_network">Waiting for a network connection…</string>
+    <string name="download_waiting_retry">Connection dropped. Retrying…</string>
+    <string name="download_waiting_other">Download paused by the system…</string>
+    <string name="download_verifying">Checking the file and test-loading the model. This can take a minute or two; you can leave this screen.</string>
+    <string name="download_failed_title">Download failed</string>
+    <string name="btn_retry">Try again</string>
+    <string name="btn_dismiss">Dismiss</string>
+    <string name="delete_confirm_title">Delete %s?</string>
+    <string name="delete_confirm_message">This frees %s. You can download it again later.</string>
+    <string name="import_progress">Importing and checking the file: %s copied</string>
+    <string name="import_failed_title">Import failed</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_profile_section">User Profile</string>
+    <string name="settings_privacy_section">Privacy &amp; Security</string>
+    <string name="privacy_architecture_title">Zero-Network Confinement</string>
+    <string name="privacy_architecture_desc">All AI inference runs strictly on-device using local weights. Network access is restricted solely to user-initiated model downloads.</string>
+    <string name="privacy_encryption_title">Database Encryption</string>
+    <string name="privacy_encryption_desc">All session history, metrics, and profiles are encrypted at rest using SQLCipher with an AndroidKeyStore hardware-wrapped AES-256 GCM key.</string>
+    <string name="btn_clear_data">Reset Application Data</string>
+
+    <!-- History -->
+    <string name="history_title">Session History</string>
+    <string name="history_empty">No sessions recorded yet. Start a chat or practice session to review it here.</string>
+
+    <!-- Generation Settings -->
+    <string name="settings_generation_section">AI Generation Parameters</string>
+    <string name="settings_temperature_label">Temperature: %1$.2f</string>
+    <string name="settings_context_label">Context Window: %1$d tokens</string>
+
+    <!-- Conversation -->
+    <string name="chat_title">AI Conversation</string>
+    <string name="chat_input_placeholder">Type a message...</string>
+    <string name="chat_source_model_knowledge">Model knowledge</string>
+    <string name="chat_generating">Generating response...</string>
+    <string name="chat_stopped">Generation stopped</string>
+    <string name="chat_btn_stop">Stop</string>
+    <string name="chat_btn_retry">Retry</string>
+    <string name="chat_btn_new">New Chat</string>
+    <string name="chat_debug_prompt">Debug Prompt</string>
+    <string name="chat_no_model_title">No Chat Model Installed</string>
+    <string name="chat_no_model_desc">An AI chat model is required to generate responses. Please download or import a model to begin.</string>
+    <string name="chat_btn_manage_models">Manage Models</string>
+
+    <!-- Speaking Practice & Recording (M4) -->
+    <string name="practice_title">Speaking Practice</string>
+    <string name="practice_consent_title">Audio &amp; Voice Privacy</string>
+    <string name="practice_consent_message">Your speech is recorded and analysed entirely on your device using on-device models.\n\n• 100% Offline: No voice data, transcripts, or metrics ever leave your phone.\n• Hardware Encrypted: Audio is encrypted with AES-256-GCM via Android KeyStore.\n• Full Control: Recordings can be deleted at any time from storage settings.</string>
+    <string name="practice_consent_agree">I Consent</string>
+    <string name="practice_consent_dismiss">Not Now</string>
+    <string name="practice_permission_title">Microphone Permission Required</string>
+    <string name="practice_permission_desc">Speaking practice requires microphone access to record audio offline on this device. Please grant the permission to continue.</string>
+    <string name="practice_permission_grant">Grant Permission</string>
+    <string name="practice_permission_settings">Open Settings</string>
+    <string name="practice_btn_record">Record</string>
+    <string name="practice_btn_pause">Pause</string>
+    <string name="practice_btn_resume">Resume</string>
+    <string name="practice_btn_stop">Done</string>
+    <string name="practice_btn_reset">Record Again</string>
+    <string name="practice_status_ready">Ready to record</string>
+    <string name="practice_status_recording">Recording</string>
+    <string name="practice_status_paused">Paused</string>
+    <string name="practice_status_stopped">Recording complete</string>
+    <string name="practice_target_duration">Target: %1$d s</string>
+    <string name="practice_recorded_summary">%1$d seconds recorded • Encrypted at rest</string>
+    <string name="practice_change_exercise">Change Exercise</string>
+    <string name="practice_select_exercise_title">Choose an Exercise</string>
+
+    <!-- Audio Playback (M4 Task 3) -->
+    <string name="playback_card_title">Recording Playback</string>
+    <string name="playback_btn_play">Play</string>
+    <string name="playback_btn_pause">Pause</string>
+    <string name="playback_btn_stop">Stop</string>
+    <string name="playback_status_idle">Ready to play</string>
+    <string name="playback_status_playing">Playing</string>
+    <string name="playback_status_paused">Paused</string>
+    <string name="playback_status_completed">Playback finished</string>
+    <string name="playback_security_note">Encrypted at rest • decrypted to transient cache for playback</string>
+
+    <!-- Speech & Voice Intelligence Settings (M4 Task 5) -->
+    <string name="settings_speech_section">Speech Intelligence &amp; Analytics</string>
+    <string name="settings_retention_label">Audio File Retention</string>
+    <string name="settings_retention_desc">Control how long encrypted audio recordings remain stored on your device. Transcripts and speech metrics are always kept.</string>
+    <string name="settings_retention_forever">Keep forever</string>
+    <string name="settings_retention_30_days">30 days</string>
+    <string name="settings_retention_delete_after">Delete audio after analysis</string>
+    <string name="settings_fillers_label">Filler Words Lexicon</string>
+    <string name="settings_fillers_desc">Configurable dictionary used to identify disfluencies during speech analysis.</string>
+    <string name="settings_fillers_unambiguous">Always Disfluent (Unambiguous)</string>
+    <string name="settings_fillers_context">Context-Dependent (Initial or set off by pauses)</string>
+    <string name="settings_btn_add_filler">Add Word / Phrase</string>
+    <string name="settings_btn_reset_lexicon">Reset Lexicon to Defaults</string>
+    <string name="settings_add_filler_title">Add Filler Word or Phrase</string>
+    <string name="settings_filler_input_label">Word or phrase (e.g. \"actually\", \"you know\")</string>
+    <string name="settings_filler_type_unambiguous">Always a filler (unambiguous)</string>
+    <string name="settings_filler_type_context">Context-dependent (requires pauses)</string>
+
+    <!-- Recording Storage Screen (M4 Task 8) -->
+    <string name="recordings_title">Recording Storage</string>
+    <string name="recordings_empty_title">No Recordings Found</string>
+    <string name="recordings_empty_desc">Completed voice practice sessions and audio recordings will appear here.</string>
+    <string name="recordings_total_storage">Total Audio Storage: %1$s</string>
+    <string name="recordings_total_count">%1$d recordings stored</string>
+    <string name="recordings_btn_delete_all">Delete All Recordings</string>
+    <string name="recordings_delete_all_dialog_title">Delete All Recordings?</string>
+    <string name="recordings_delete_all_dialog_desc">This will permanently delete all encrypted audio files and speech analysis records from this device.</string>
+    <string name="recordings_delete_single_dialog_title">Delete Recording?</string>
+    <string name="recordings_delete_single_dialog_desc">This will permanently delete this audio file and its speech metrics.</string>
+    <string name="settings_btn_manage_recordings">Manage Audio Recordings</string>
+
+    <!-- Speech Analytics Screen (M4 Task 6) -->
+    <string name="analytics_title">Speech Analytics</string>
+    <string name="analytics_tab_pace">Pace</string>
+    <string name="analytics_tab_pauses">Pauses</string>
+    <string name="analytics_tab_fluency">Fluency</string>
+    <string name="analytics_tab_acoustics">Acoustics</string>
+    <string name="analytics_tab_observations">Observations</string>
+    <string name="analytics_card_pace_title">Speaking Pace</string>
+    <string name="analytics_pace_overall">Overall Rate</string>
+    <string name="analytics_pace_articulation">Articulation Rate</string>
+    <string name="analytics_pace_wpm">%1$.0f WPM</string>
+    <string name="analytics_pace_consistency">Consistency</string>
+    <string name="analytics_card_pauses_title">Pause Analysis</string>
+    <string name="analytics_pause_count">%1$d pauses</string>
+    <string name="analytics_pause_mean">Mean duration: %1$.0f ms</string>
+    <string name="analytics_pause_max">Longest pause: %1$d ms</string>
+    <string name="analytics_pause_ratio">Pause ratio: %1$.1f%%</string>
+    <string name="analytics_pause_rate">%1$.1f pauses/min</string>
+    <string name="analytics_pause_timeline">Pause Timeline &amp; Likely Intent</string>
+    <string name="analytics_card_fluency_title">Fluency &amp; Disfluency</string>
+    <string name="analytics_fillers_count">%1$d fillers</string>
+    <string name="analytics_possible_fillers_count">%1$d possible fillers</string>
+    <string name="analytics_repetitions_count">%1$d repetitions</string>
+    <string name="analytics_restarts_count">%1$d restarts</string>
+    <string name="analytics_fillers_per_100_words">%1$.1f per 100 words</string>
+    <string name="analytics_transcript_title">Transcript with Highlights</string>
+    <string name="analytics_card_acoustics_title">Acoustic Measurements</string>
+    <string name="analytics_pitch_median">Median Pitch: %1$.0f Hz</string>
+    <string name="analytics_pitch_spread">Pitch Spread: ±%1$.1f st</string>
+    <string name="analytics_loudness_mean">Mean Loudness: %1$.1f dBFS</string>
+    <string name="analytics_loudness_disclosure">Phone microphones are uncalibrated; loudness is only comparable within a session and against your own history on this device.</string>
+    <string name="analytics_rhythm_cv">Rhythm variability: %1$.2f CV</string>
+    <string name="analytics_card_observations_title">Observations &amp; Feedback</string>
+    <string name="analytics_positives_title">Strengths</string>
+    <string name="analytics_improvements_title">Areas for Focus</string>
+    <string name="analytics_confidence_dialog_title">Metric Confidence &amp; Limitations</string>
+    <string name="analytics_btn_view_analytics">View Analytics</string>
+    <string name="analytics_analyzing_status">Analysing speech and computing deterministic metrics...</string>
+
+    <!-- Communication Evaluation (M5 Tasks 3 & 4) -->
+    <string name="evaluation_title">Communication Feedback</string>
+    <string name="evaluation_ai_opinion_badge">AI Opinion</string>
+    <string name="evaluation_provenance_title">Evaluation Provenance (E15)</string>
+    <string name="evaluation_model_label">Model: %s</string>
+    <string name="evaluation_rubric_label">Rubric: %1$s (v%2$s)</string>
+    <string name="evaluation_pack_label">Coaching Pack: %s</string>
+    <string name="evaluation_confidence_label">Assessment Confidence: %s</string>
+    <string name="evaluation_confidence_low_explanation">Low confidence: the answer is under 40 words, transcript confidence is limited, or more than one third of dimensions were not assessable.</string>
+    <string name="evaluation_confidence_medium_explanation">Medium confidence: verified verbatim quotes ground all reported dimension scores.</string>
+    <string name="evaluation_dimensions_title">Dimension Bands</string>
+    <string name="evaluation_band_score">Band %1$d / 5</string>
+    <string name="evaluation_evidence_label">Quoted Evidence: \"%s\"</string>
+    <string name="evaluation_strengths_title">What Went Well</string>
+    <string name="evaluation_problems_title">Focus Areas &amp; Impact</string>
+    <string name="evaluation_impact_label">Why this matters: %s</string>
+    <string name="evaluation_suggestion_label">How to improve: %s</string>
+    <string name="evaluation_improved_example_title">Targeted Passage Rewrite</string>
+    <string name="evaluation_original_passage">Original Passage</string>
+    <string name="evaluation_improved_passage">Rewritten Alternative</string>
+    <string name="evaluation_exercise_title">Recommended Practice Drill</string>
+    <string name="evaluation_exercise_duration">Target Duration: %d seconds</string>
+    <string name="evaluation_not_assessable_title">Not Assessable</string>
+    <string name="evaluation_not_assessable_desc">The response provided insufficient material to evaluate:</string>
+    <string name="evaluation_btn_start">Evaluate Communication</string>
+    <string name="evaluation_btn_evaluating">Evaluating...</string>
+    <string name="evaluation_btn_retry">Retry Evaluation</string>
+    <string name="evaluation_evaluating_status">Evaluating response against communication rubric...</string>
+    <string name="evaluation_validating_status">Verifying verbatim evidence and schema adherence...</string>
+    <string name="evaluation_retrying_status">Output failed validation; retrying with corrective prompt...</string>
+    <string name="conversation_action_evaluate">Evaluate this message</string>
+
+    <!-- Coaching Packs (M7 Task 8) -->
+    <string name="packs_title">Coaching Packs</string>
+    <string name="action_packs">Coaching Packs</string>
+    <string name="action_packs_desc">Evaluation rubrics, coaching guidance, and exercises</string>
+    <string name="packs_empty">No coaching packs installed.</string>
+    <string name="packs_btn_import">Import Pack</string>
+    <string name="packs_active_badge">Active</string>
+    <string name="packs_builtin_badge">Built-in</string>
+    <string name="packs_custom_badge">Custom</string>
+    <string name="packs_btn_activate">Activate</string>
+    <string name="packs_btn_details">Details</string>
+    <string name="packs_btn_versions">Versions</string>
+    <string name="packs_btn_rollback">Roll back</string>
+    <string name="packs_version_history_title">Version History</string>
+    <string name="packs_details_title">Pack Details</string>
+    <string name="settings_btn_manage_packs">Manage Coaching Packs</string>
+</resources>

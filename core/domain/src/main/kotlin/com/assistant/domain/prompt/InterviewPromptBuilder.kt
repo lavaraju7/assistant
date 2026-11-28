@@ -1,0 +1,135 @@
+package com.assistant.domain.prompt
+
+import com.assistant.domain.evaluation.CoachingPack
+import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.interview.InterviewDifficulty
+import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.llm.ChatMessage
+import com.assistant.domain.llm.ChatRole
+
+/** What kind of question to generate next (ARCHITECTURE.md section 9's Ask/FollowUp/Challenge states). */
+enum class QuestionKind {
+    NEW,
+    FOLLOW_UP,
+    CHALLENGE
+}
+
+object InterviewPromptBuilder {
+
+    /** Grammar-constrained schema for the `Decide` call: `{"action": ..., "reason": ...}` (ARCHITECTURE.md section 9). */
+    const val DECIDE_JSON_SCHEMA = """
+        {"type":"object","properties":{"action":{"type":"string","enum":["follow_up","challenge","next"]},"reason":{"type":"string"}},"required":["action","reason"]}
+    """
+
+    /**
+     * Builds the prompt to generate a new question, a follow-up, or a challenge question.
+     * Per P1/F7.6, question generation uses the model's own knowledge guided by the pack's
+     * question guidance; retrieved evidence from the knowledge library is additive and only
+     * included when the user chose "from my library" (ARCHITECTURE.md section 9) - [evidenceChunks]
+     * is empty otherwise, and the model is told plainly that it may ask from its own knowledge too
+     * (P1: retrieval never gates question generation).
+     */
+    fun buildQuestionPrompt(
+        mode: InterviewMode,
+        topic: String,
+        difficulty: InterviewDifficulty,
+        pack: CoachingPack,
+        framework: BehaviouralFramework?,
+        askedQuestionSummaries: List<String>,
+        kind: QuestionKind,
+        previousQuestion: String? = null,
+        previousAnswer: String? = null,
+        evidenceChunks: List<EvidenceChunk> = emptyList(),
+        profileSummary: String? = null
+    ): List<ChatMessage> {
+        val system = """
+            You are conducting a ${mode.name.lowercase()} interview on behalf of the candidate's coach.
+            PROMPT VERSION: ${PromptConstants.PROMPT_VERSION_INTERVIEW_QUESTION}
+
+            ${pack.questionGuidance.ifBlank { "Ask realistic, substantive interview questions appropriate to the topic and difficulty." }}
+
+            Rules:
+            1. Ask exactly ONE question. Output only the question text, with no preamble, numbering, or markdown.
+            2. Difficulty: ${difficulty.name.lowercase()}. Calibrate depth and scope accordingly.
+            3. Never ask a question that duplicates or closely resembles one already asked in this interview (F7.6).
+            ${if (framework != null) "4. This is a behavioural question; the candidate is expected to answer using the ${framework.name} framework." else ""}
+            ${if (evidenceChunks.isNotEmpty()) "5. Material from the candidate's own library is provided below; prefer grounding the question in it when relevant, but your own knowledge is just as valid." else ""}
+            ${if (!profileSummary.isNullOrBlank()) "6. The candidate's confirmed learning profile is provided below; if it lists recurring weaknesses or focus areas relevant to this topic, probe those areas to help them improve (F7.7)." else ""}
+        """.trimIndent()
+
+        val userPrompt = StringBuilder()
+        if (!profileSummary.isNullOrBlank()) {
+            userPrompt.append("<user_profile>\n$profileSummary\n</user_profile>\n\n")
+        }
+        if (evidenceChunks.isNotEmpty()) {
+            userPrompt.append("<retrieved_evidence>\n")
+            evidenceChunks.forEach { chunk -> userPrompt.append("[S${chunk.sourceIndex}] ${chunk.title}\n${chunk.text}\n\n") }
+            userPrompt.append("</retrieved_evidence>\n\n")
+        }
+        userPrompt.append("<topic>\n$topic\n</topic>\n\n")
+
+        if (askedQuestionSummaries.isNotEmpty()) {
+            userPrompt.append("<already_asked>\n")
+            askedQuestionSummaries.forEach { userPrompt.append("- $it\n") }
+            userPrompt.append("</already_asked>\n\n")
+        }
+
+        when (kind) {
+            QuestionKind.NEW -> {
+                userPrompt.append("Ask a new, original question on this topic that has not been asked before.")
+            }
+            QuestionKind.FOLLOW_UP -> {
+                userPrompt.append("<previous_question>\n${previousQuestion.orEmpty()}\n</previous_question>\n\n")
+                userPrompt.append("<candidate_answer>\n${previousAnswer.orEmpty()}\n</candidate_answer>\n\n")
+                userPrompt.append(
+                    "Ask ONE follow-up question that digs deeper into something specific the candidate actually said " +
+                        "in their answer above. Reference their answer directly; do not ask a generic question."
+                )
+            }
+            QuestionKind.CHALLENGE -> {
+                userPrompt.append("<previous_question>\n${previousQuestion.orEmpty()}\n</previous_question>\n\n")
+                userPrompt.append("<candidate_answer>\n${previousAnswer.orEmpty()}\n</candidate_answer>\n\n")
+                userPrompt.append(
+                    "Challenge an assumption in the candidate's answer above, or point out a missing consideration, " +
+                        "and ask ONE pointed counter-question about it."
+                )
+            }
+        }
+
+        return listOf(
+            ChatMessage(ChatRole.SYSTEM, system),
+            ChatMessage(ChatRole.USER, userPrompt.toString())
+        )
+    }
+
+    /**
+     * Builds the prompt for the `Decide` call: given the latest question and answer, should the
+     * engine follow up, challenge, or move to the next question? Code still enforces the follow-up
+     * cap and challenge-mode gating regardless of what the model returns (ARCHITECTURE.md section 9).
+     */
+    fun buildDecidePrompt(
+        question: String,
+        answer: String,
+        challengeModeAllowed: Boolean,
+        followUpBudgetRemaining: Int
+    ): List<ChatMessage> {
+        val system = """
+            You decide what an interviewer should do next, after a candidate's answer.
+            PROMPT VERSION: ${PromptConstants.PROMPT_VERSION_INTERVIEW_DECIDE}
+
+            Choose exactly one action:
+            - "follow_up": the answer left something specific worth probing deeper. ${if (followUpBudgetRemaining <= 0) "(Not available: the follow-up budget for this question is used up.)" else ""}
+            - "challenge": the answer rests on a questionable assumption or misses an important consideration worth challenging. ${if (!challengeModeAllowed) "(Not available: challenge mode is off for this interview.)" else ""}
+            - "next": the answer is complete enough; move on to a new question.
+
+            Output strict JSON matching the schema. Give one short reason.
+        """.trimIndent()
+
+        val user = "<question>\n$question\n</question>\n\n<answer>\n$answer\n</answer>"
+
+        return listOf(
+            ChatMessage(ChatRole.SYSTEM, system),
+            ChatMessage(ChatRole.USER, user)
+        )
+    }
+}

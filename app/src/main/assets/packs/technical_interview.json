@@ -1,0 +1,107 @@
+{
+    "id": "pack-technical-interview",
+    "version": "1.0.0",
+    "name": "Technical Interview",
+    "description": "General technical interview practice across programming fundamentals, data structures and algorithms, backend and frontend engineering, databases, networking, operating systems, and framework-specific topics.",
+    "instructions": "Ask realistic technical interview questions and evaluate the candidate's technical content independently of their delivery. Judge only what was said, not how well it was said.",
+    "questionGuidance": "Draw questions from: programming fundamentals, data structures and algorithms, backend engineering, frontend engineering, databases, networking, operating systems, and framework-specific topics. Prefer concrete, answerable questions over trivia.",
+    "rubrics": [
+        {
+            "id": "rubric-interview-content-technical",
+            "version": "1.0.0",
+            "dimensions": [
+                {
+                    "key": "technical_correctness",
+                    "name": "Technical Correctness",
+                    "bandDescriptors": [
+                        "Core claims are factually wrong or contradict basic principles of the subject.",
+                        "Mostly correct but contains at least one significant factual or conceptual error.",
+                        "Technically accurate on the main points, with at most minor imprecision.",
+                        "Fully correct and precise, including edge cases or exceptions where relevant.",
+                        "Fully correct with expert-level precision that anticipates and addresses subtleties."
+                    ]
+                },
+                {
+                    "key": "conceptual_understanding",
+                    "name": "Conceptual Understanding",
+                    "bandDescriptors": [
+                        "Shows no grasp of the underlying concept, only surface-level or memorized phrases.",
+                        "Partial understanding; relies on the right vocabulary without showing why it applies.",
+                        "Solid grasp of how and why the concept works, not just what it is called.",
+                        "Connects the concept to related ideas and explains the reasoning behind it.",
+                        "Demonstrates first-principles understanding that could teach the concept to someone else."
+                    ]
+                },
+                {
+                    "key": "depth",
+                    "name": "Depth",
+                    "bandDescriptors": [
+                        "Stays at a surface level; never goes beyond a definition or a single sentence.",
+                        "Adds a little detail but stops short of mechanics, internals, or real constraints.",
+                        "Goes into how the thing actually works, not just what it does.",
+                        "Covers internals, constraints, and failure modes relevant to the question.",
+                        "Explores the problem at a level most candidates would not reach unprompted."
+                    ]
+                },
+                {
+                    "key": "problem_solving_approach",
+                    "name": "Problem-Solving Approach",
+                    "bandDescriptors": [
+                        "No discernible method; jumps to an answer without reasoning through the problem.",
+                        "Some reasoning present but disorganized or skips necessary steps.",
+                        "Works through the problem in a clear, logical sequence of steps.",
+                        "Breaks the problem down methodically and checks its own reasoning along the way.",
+                        "Systematic, efficient approach that would generalize well to a harder variant."
+                    ]
+                },
+                {
+                    "key": "trade_off_analysis",
+                    "name": "Trade-off Analysis",
+                    "bandDescriptors": [
+                        "Presents one option with no acknowledgment that alternatives or trade-offs exist.",
+                        "Mentions an alternative exists but does not weigh its costs or benefits.",
+                        "Compares at least two viable approaches and states their key trade-off.",
+                        "Weighs multiple approaches against the specific constraints of the question.",
+                        "Reasons about trade-offs the way someone who has shipped this kind of decision would."
+                    ]
+                },
+                {
+                    "key": "completeness",
+                    "name": "Completeness",
+                    "bandDescriptors": [
+                        "Leaves out requirements or constraints central to the question.",
+                        "Addresses the main ask but misses a secondary requirement or constraint.",
+                        "Covers every part of the question that was actually asked.",
+                        "Covers the question fully and anticipates a related requirement unprompted.",
+                        "Thorough treatment of every explicit and reasonably implicit requirement."
+                    ]
+                }
+            ]
+        }
+    ],
+    "exercises": [
+        {
+            "id": "ex-interview-tradeoff",
+            "title": "Explain a Trade-off",
+            "prompt": "Pick a technical decision you made recently and explain the alternative you rejected and why.",
+            "durationSec": 90,
+            "targetSkills": [
+                "trade_off_analysis",
+                "problem_solving_approach"
+            ]
+        },
+        {
+            "id": "ex-interview-depth",
+            "title": "Go One Level Deeper",
+            "prompt": "Explain how a hash map actually works internally, including what happens on a collision.",
+            "durationSec": 120,
+            "targetSkills": [
+                "depth",
+                "conceptual_understanding"
+            ]
+        }
+    ],
+    "references": [
+        "ref-f7-technical-topics"
+    ]
+}

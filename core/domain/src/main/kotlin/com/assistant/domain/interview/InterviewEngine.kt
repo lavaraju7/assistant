@@ -1,0 +1,501 @@
+package com.assistant.domain.interview
+
+import com.assistant.domain.common.DomainResult
+import com.assistant.domain.evaluation.CoachingPack
+import com.assistant.domain.knowledge.RetrieveEvidenceUseCase
+import com.assistant.domain.learning.LearningEngine
+import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.llm.EngineState
+import com.assistant.domain.llm.GenerationRequest
+import com.assistant.domain.llm.LlmEngine
+import com.assistant.domain.llm.LoadResult
+import com.assistant.domain.llm.Sampling
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.prompt.InterviewPromptBuilder
+import com.assistant.domain.prompt.QuestionKind
+import com.assistant.domain.residency.ModelResidencyManager
+import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionRepository
+import com.assistant.domain.session.SessionType
+import com.assistant.domain.session.Turn
+import com.assistant.domain.session.TurnRole
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.util.UUID
+
+/**
+ * A session paired with its decoded interview state, returned after every transition.
+ *
+ * @property justClosedQuestion Set only by [InterviewEngine.submitAnswer] when this transition
+ *   moved past a question (action NEXT, or completion) - the full record for that question,
+ *   including every follow-up/challenge answer given to it. Callers use this to run content and
+ *   communication evaluation on a question once it is fully answered, then feed the content band
+ *   back through [InterviewEngine.applyContentBand] (ARCHITECTURE.md section 7, F7.7, decision 12).
+ */
+data class InterviewSnapshot(
+    val session: Session,
+    val state: InterviewState,
+    val justClosedQuestion: InterviewQuestionRecord? = null
+)
+
+@Serializable
+private data class DecideResponse(val action: String, val reason: String)
+
+/**
+ * Drives the interview state machine from ARCHITECTURE.md section 9:
+ * Configure -> Ask -> AwaitAnswer -> Decide -> {FollowUp, Challenge, NextQuestion} -> ... -> Report.
+ *
+ * Covers F7.1-F7.7, PLAN.md M6 Task 1. State is persisted via [SessionRepository] after every
+ * transition (N3), so [resume] can continue a killed interview at the same question. Follow-up
+ * and challenge limits are enforced here in code regardless of what the model's `Decide` call
+ * returns, never left to the model alone (ARCHITECTURE.md section 9, Hard Rule 4).
+ */
+class InterviewEngine(
+    private val sessionRepository: SessionRepository,
+    private val llmEngine: LlmEngine,
+    private val modelRepository: ModelRepository,
+    private val residencyManager: ModelResidencyManager? = null,
+    private val retrieveEvidenceUseCase: RetrieveEvidenceUseCase? = null,
+    private val learningRepository: LearningRepository? = null
+) {
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    private val questionSampling = Sampling(temperature = 0.8f, topP = 0.9f, topK = 40, repeatPenalty = 1.1f)
+    private val decideSampling = Sampling(temperature = 0.1f, topP = 0.9f, topK = 40, repeatPenalty = 1.1f)
+
+    /** Configure + first Ask. */
+    suspend fun start(
+        mode: InterviewMode,
+        topic: String,
+        pack: CoachingPack,
+        difficulty: InterviewDifficulty = InterviewDifficulty.MEDIUM,
+        challengeModeEnabled: Boolean = false,
+        useLibrary: Boolean = false,
+        framework: BehaviouralFramework? = null,
+        targetQuestionCount: Int = 5
+    ): DomainResult<InterviewSnapshot> {
+        val model = resolveChatModel()
+            ?: return DomainResult.Failure("No installed chat model available for the interview")
+
+        val state = InterviewState(
+            mode = mode,
+            topic = topic,
+            packId = pack.id,
+            packVersion = pack.version,
+            challengeModeEnabled = challengeModeEnabled,
+            useLibrary = useLibrary,
+            framework = framework,
+            targetQuestionCount = targetQuestionCount,
+            difficulty = difficulty
+        )
+
+        val session = Session(
+            id = UUID.randomUUID().toString(),
+            type = SessionType.INTERVIEW,
+            mode = mode.name.lowercase(),
+            packId = pack.id,
+            packVersion = pack.version
+        )
+        // Persist the session row first: Turn has a foreign key on session_id, so the session
+        // must exist before the first question's Turn can be inserted (found via device testing -
+        // the in-memory fakes used in unit tests don't enforce foreign keys, so this was missed).
+        sessionRepository.saveSession(session)
+
+        val questionText = try {
+            generateQuestion(model, state, pack, QuestionKind.NEW, null, null)
+        } catch (e: Exception) {
+            return DomainResult.Failure("Failed to generate the first question: ${e.message}")
+        }
+
+        val questionTurn = Turn(
+            id = UUID.randomUUID().toString(),
+            sessionId = session.id,
+            turnIndex = 0,
+            role = TurnRole.ASSISTANT,
+            text = questionText,
+            sourceLabel = "Interview question"
+        )
+        sessionRepository.saveTurn(questionTurn)
+
+        val record = InterviewQuestionRecord(
+            index = 0,
+            questionText = questionText,
+            questionTurnId = questionTurn.id
+        )
+        val newState = state.copy(questions = listOf(record))
+        val persistedSession = session.copy(stateJson = json.encodeToString(InterviewState.serializer(), newState))
+        sessionRepository.saveSession(persistedSession)
+
+        return DomainResult.Success(InterviewSnapshot(persistedSession, newState))
+    }
+
+    /** AwaitAnswer -> Decide -> {FollowUp, Challenge, NextQuestion}, persisting after each step. */
+    suspend fun submitAnswer(sessionId: String, pack: CoachingPack, answerText: String): DomainResult<InterviewSnapshot> {
+        if (answerText.isBlank()) {
+            return DomainResult.Failure("Answer is empty")
+        }
+
+        val session = sessionRepository.getSession(sessionId)
+            ?: return DomainResult.Failure("Interview session not found")
+        val state = decodeState(session.stateJson)
+            ?: return DomainResult.Failure("Interview state is missing or corrupt")
+        if (state.phase == InterviewPhase.COMPLETED) {
+            return DomainResult.Failure("This interview has already completed")
+        }
+        val currentRecord = state.currentQuestion
+            ?: return DomainResult.Failure("No active question to answer")
+
+        val model = resolveChatModel()
+            ?: return DomainResult.Failure("No installed chat model available for the interview")
+
+        // 1. Persist the answer turn immediately.
+        val existingTurns = sessionRepository.getTurnsForSession(sessionId).first()
+        val answerTurn = Turn(
+            id = UUID.randomUUID().toString(),
+            sessionId = sessionId,
+            turnIndex = existingTurns.size,
+            role = TurnRole.USER,
+            text = answerText.trim()
+        )
+        sessionRepository.saveTurn(answerTurn)
+
+        val updatedRecord = currentRecord.copy(
+            answerTurnIds = currentRecord.answerTurnIds + answerTurn.id,
+            answerTexts = currentRecord.answerTexts + answerTurn.text
+        )
+        var workingState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
+        sessionRepository.saveSession(session.copy(stateJson = encodeState(workingState)))
+
+        // 2. Decide, with code-enforced limits (ARCHITECTURE.md section 9).
+        val followUpBudgetRemaining = InterviewState.MAX_FOLLOW_UPS_PER_QUESTION - updatedRecord.followUpCount
+        val challengeAllowed = workingState.challengeModeEnabled && !updatedRecord.challengeUsed
+
+        val requestedAction = try {
+            decide(model, updatedRecord.questionText, answerText, challengeAllowed, followUpBudgetRemaining)
+        } catch (e: Exception) {
+            DecideAction.NEXT // Decide failures fall back to moving on rather than stalling the interview.
+        }
+
+        val effectiveAction = when {
+            requestedAction == DecideAction.FOLLOW_UP && followUpBudgetRemaining <= 0 -> DecideAction.NEXT
+            requestedAction == DecideAction.CHALLENGE && !challengeAllowed ->
+                if (followUpBudgetRemaining > 0) DecideAction.FOLLOW_UP else DecideAction.NEXT
+            else -> requestedAction
+        }
+
+        return when (effectiveAction) {
+            DecideAction.FOLLOW_UP -> advanceWithFollowUp(session, workingState, pack, updatedRecord, answerText, model)
+            DecideAction.CHALLENGE -> advanceWithChallenge(session, workingState, pack, updatedRecord, answerText, model)
+            DecideAction.NEXT -> advanceToNextOrComplete(session, workingState, pack, model)
+        }
+    }
+
+    /** Ends the interview early (Task 6 "end early"), without generating another question. */
+    suspend fun endEarly(sessionId: String): DomainResult<InterviewSnapshot> {
+        val session = sessionRepository.getSession(sessionId)
+            ?: return DomainResult.Failure("Interview session not found")
+        val state = decodeState(session.stateJson)
+            ?: return DomainResult.Failure("Interview state is missing or corrupt")
+        if (state.phase == InterviewPhase.COMPLETED) {
+            return DomainResult.Success(InterviewSnapshot(session, state))
+        }
+        val completedState = state.copy(phase = InterviewPhase.COMPLETED)
+        val completedSession = session.copy(endedAt = System.currentTimeMillis())
+        return persistAndReturn(completedSession, completedState, state.currentQuestion)
+    }
+
+    /** Loads the persisted session and state so a killed interview can continue (N3). */
+    suspend fun resume(sessionId: String): DomainResult<InterviewSnapshot> {
+        val session = sessionRepository.getSession(sessionId)
+            ?: return DomainResult.Failure("Interview session not found")
+        val state = decodeState(session.stateJson)
+            ?: return DomainResult.Failure("Interview state is missing or corrupt")
+        return DomainResult.Success(InterviewSnapshot(session, state))
+    }
+
+    /**
+     * Pure difficulty-adaptation rule (F7.7): one step up after two consecutive content bands
+     * of 4+, one step down after two consecutive bands of 2 or less. Called by the content
+     * evaluation wiring (M6 Task 4) once a band is known; has no LLM or I/O dependency itself.
+     */
+    fun recordContentBand(state: InterviewState, band: Int): InterviewState {
+        val isHigh = band >= 4
+        val isLow = band <= 2
+
+        var consecutiveHigh = if (isHigh) state.consecutiveHighBands + 1 else 0
+        var consecutiveLow = if (isLow) state.consecutiveLowBands + 1 else 0
+        var difficulty = state.difficulty
+
+        if (consecutiveHigh >= 2) {
+            difficulty = stepUp(difficulty)
+            consecutiveHigh = 0
+        } else if (consecutiveLow >= 2) {
+            difficulty = stepDown(difficulty)
+            consecutiveLow = 0
+        }
+
+        return state.copy(
+            difficulty = difficulty,
+            consecutiveHighBands = consecutiveHigh,
+            consecutiveLowBands = consecutiveLow
+        )
+    }
+
+    private fun stepUp(difficulty: InterviewDifficulty): InterviewDifficulty = when (difficulty) {
+        InterviewDifficulty.EASY -> InterviewDifficulty.MEDIUM
+        InterviewDifficulty.MEDIUM -> InterviewDifficulty.HARD
+        InterviewDifficulty.HARD -> InterviewDifficulty.HARD
+    }
+
+    private fun stepDown(difficulty: InterviewDifficulty): InterviewDifficulty = when (difficulty) {
+        InterviewDifficulty.HARD -> InterviewDifficulty.MEDIUM
+        InterviewDifficulty.MEDIUM -> InterviewDifficulty.EASY
+        InterviewDifficulty.EASY -> InterviewDifficulty.EASY
+    }
+
+    private suspend fun advanceWithFollowUp(
+        session: Session,
+        state: InterviewState,
+        pack: CoachingPack,
+        currentRecord: InterviewQuestionRecord,
+        previousAnswer: String,
+        model: com.assistant.domain.model.InstalledModel
+    ): DomainResult<InterviewSnapshot> {
+        val followUpText = generateQuestion(model, state, pack, QuestionKind.FOLLOW_UP, currentRecord.questionText, previousAnswer)
+        val followUpTurn = appendQuestionTurn(session.id, followUpText)
+
+        val updatedRecord = currentRecord.copy(
+            followUpCount = currentRecord.followUpCount + 1,
+            questionTurnId = followUpTurn.id,
+            questionText = followUpText
+        )
+        val newState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
+        return persistAndReturn(session, newState)
+    }
+
+    private suspend fun advanceWithChallenge(
+        session: Session,
+        state: InterviewState,
+        pack: CoachingPack,
+        currentRecord: InterviewQuestionRecord,
+        previousAnswer: String,
+        model: com.assistant.domain.model.InstalledModel
+    ): DomainResult<InterviewSnapshot> {
+        val challengeText = generateQuestion(model, state, pack, QuestionKind.CHALLENGE, currentRecord.questionText, previousAnswer)
+        val challengeTurn = appendQuestionTurn(session.id, challengeText)
+
+        val updatedRecord = currentRecord.copy(
+            challengeUsed = true,
+            questionTurnId = challengeTurn.id,
+            questionText = challengeText
+        )
+        val newState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
+        return persistAndReturn(session, newState)
+    }
+
+    private suspend fun advanceToNextOrComplete(
+        session: Session,
+        state: InterviewState,
+        pack: CoachingPack,
+        model: com.assistant.domain.model.InstalledModel
+    ): DomainResult<InterviewSnapshot> {
+        val closingRecord = state.questions.last()
+        val askedSummaries = state.askedQuestionSummaries + summarize(closingRecord.originalQuestionText)
+
+        if (state.questions.size >= state.targetQuestionCount) {
+            val completedState = state.copy(phase = InterviewPhase.COMPLETED, askedQuestionSummaries = askedSummaries)
+            val completedSession = session.copy(endedAt = System.currentTimeMillis())
+            return persistAndReturn(completedSession, completedState, closingRecord)
+        }
+
+        val stateForNextQuestion = state.copy(askedQuestionSummaries = askedSummaries)
+        val nextQuestionText = generateQuestion(model, stateForNextQuestion, pack, QuestionKind.NEW, null, null)
+        val nextQuestionTurn = appendQuestionTurn(session.id, nextQuestionText)
+
+        val nextRecord = InterviewQuestionRecord(
+            index = state.questions.size,
+            questionText = nextQuestionText,
+            originalQuestionText = nextQuestionText,
+            questionTurnId = nextQuestionTurn.id
+        )
+        val newState = stateForNextQuestion.copy(questions = state.questions + nextRecord)
+        return persistAndReturn(session, newState, closingRecord)
+    }
+
+    /**
+     * Applies the F7.7 difficulty-adaptation rule and persists the result. Called by the UI/
+     * orchestration layer once content evaluation of [InterviewSnapshot.justClosedQuestion]
+     * produces a band (decision 12) - [InterviewEngine] itself has no evaluation dependency.
+     */
+    suspend fun applyContentBand(sessionId: String, band: Int): DomainResult<InterviewSnapshot> {
+        val session = sessionRepository.getSession(sessionId)
+            ?: return DomainResult.Failure("Interview session not found")
+        val state = decodeState(session.stateJson)
+            ?: return DomainResult.Failure("Interview state is missing or corrupt")
+        val newState = recordContentBand(state, band)
+        return persistAndReturn(session, newState)
+    }
+
+    private suspend fun appendQuestionTurn(sessionId: String, text: String): Turn {
+        val existingTurns = sessionRepository.getTurnsForSession(sessionId).first()
+        val turn = Turn(
+            id = UUID.randomUUID().toString(),
+            sessionId = sessionId,
+            turnIndex = existingTurns.size,
+            role = TurnRole.ASSISTANT,
+            text = text,
+            sourceLabel = "Interview question"
+        )
+        sessionRepository.saveTurn(turn)
+        return turn
+    }
+
+    private suspend fun persistAndReturn(
+        session: Session,
+        state: InterviewState,
+        justClosedQuestion: InterviewQuestionRecord? = null
+    ): DomainResult<InterviewSnapshot> {
+        val persistedSession = session.copy(stateJson = encodeState(state))
+        sessionRepository.saveSession(persistedSession)
+        return DomainResult.Success(InterviewSnapshot(persistedSession, state, justClosedQuestion))
+    }
+
+    private fun summarize(questionText: String): String =
+        questionText.lineSequence().firstOrNull()?.take(140) ?: questionText.take(140)
+
+    /**
+     * Recommends interview topics weighted toward due review cards and weakest skills (F7.7).
+     */
+    suspend fun suggestAdaptiveTopics(): List<String> {
+        if (learningRepository == null) return emptyList()
+        val now = System.currentTimeMillis()
+        val dueCards = learningRepository.getDueReviewCards(now)
+        val skills = learningRepository.getSkillsFlow().firstOrNull() ?: emptyList()
+        val weakSkills = skills.filter { !it.isProvisional && it.level != null }.sortedBy { it.level }
+
+        val topics = mutableListOf<String>()
+        dueCards.forEach { card ->
+            card.topic?.let { if (it.isNotBlank() && it !in topics) topics.add(it) }
+            val skillName = card.skillId.replace('_', ' ')
+            if (skillName !in topics) topics.add(skillName)
+        }
+        weakSkills.forEach { skill ->
+            val name = skill.name.ifBlank { skill.id.replace('_', ' ') }
+            if (name !in topics) topics.add(name)
+        }
+        return topics
+    }
+
+    private suspend fun generateQuestion(
+        model: com.assistant.domain.model.InstalledModel,
+        state: InterviewState,
+        pack: CoachingPack,
+        kind: QuestionKind,
+        previousQuestion: String?,
+        previousAnswer: String?
+    ): String {
+        val evidenceChunks = if (state.useLibrary && retrieveEvidenceUseCase != null) {
+            retrieveEvidenceUseCase.execute(query = previousAnswer ?: state.topic).evidenceChunks
+        } else {
+            emptyList()
+        }
+
+        val profileSummary = if (learningRepository != null) {
+            val confirmedItems = learningRepository.getConfirmedMemoryItems()
+            val skills = learningRepository.getSkillsFlow().firstOrNull() ?: emptyList()
+            LearningEngine.buildUserProfilePromptSection(confirmedItems, skills, maxTokens = 250).takeIf { it.isNotBlank() }
+        } else null
+
+        val messages = InterviewPromptBuilder.buildQuestionPrompt(
+            mode = state.mode,
+            topic = state.topic,
+            difficulty = state.difficulty,
+            pack = pack,
+            framework = state.framework,
+            askedQuestionSummaries = state.askedQuestionSummaries,
+            kind = kind,
+            previousQuestion = previousQuestion,
+            previousAnswer = previousAnswer,
+            evidenceChunks = evidenceChunks,
+            profileSummary = profileSummary
+        )
+        val request = GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 256)
+        return runGeneration(model, request).trim()
+    }
+
+    private suspend fun decide(
+        model: com.assistant.domain.model.InstalledModel,
+        question: String,
+        answer: String,
+        challengeAllowed: Boolean,
+        followUpBudgetRemaining: Int
+    ): DecideAction {
+        val messages = InterviewPromptBuilder.buildDecidePrompt(question, answer, challengeAllowed, followUpBudgetRemaining)
+        val request = GenerationRequest(
+            messages = messages,
+            sampling = decideSampling,
+            maxTokens = 128,
+            jsonSchema = InterviewPromptBuilder.DECIDE_JSON_SCHEMA
+        )
+        val raw = runGeneration(model, request)
+        val parsed = try {
+            json.decodeFromString(DecideResponse.serializer(), raw)
+        } catch (e: Exception) {
+            return DecideAction.NEXT // Unparseable Decide output defaults to moving on, never stalls the interview.
+        }
+        return when (parsed.action.lowercase()) {
+            "follow_up" -> DecideAction.FOLLOW_UP
+            "challenge" -> DecideAction.CHALLENGE
+            else -> DecideAction.NEXT
+        }
+    }
+
+    private suspend fun runGeneration(model: com.assistant.domain.model.InstalledModel, request: GenerationRequest): String {
+        ensureModelLoaded(model)
+        val accumulator = StringBuilder()
+        val block: suspend () -> Unit = {
+            llmEngine.generate(request).collect { token -> accumulator.append(token.text) }
+        }
+        if (residencyManager != null) {
+            residencyManager.withModel(model) { block() }
+        } else {
+            block()
+        }
+        return accumulator.toString()
+    }
+
+    private suspend fun ensureModelLoaded(model: com.assistant.domain.model.InstalledModel) {
+        if (residencyManager != null) return // residency manager owns load/unload (ARCHITECTURE.md section 4)
+        val currentState = llmEngine.state.value
+        val alreadyReady = (currentState is EngineState.Ready && currentState.modelId == model.id) ||
+            (currentState is EngineState.Generating && currentState.modelId == model.id)
+        if (!alreadyReady) {
+            val result = llmEngine.load(model)
+            if (result !is LoadResult.Success) {
+                val reason = (result as? LoadResult.Failed)?.reason ?: "Unknown load error"
+                throw IllegalStateException("Failed to load model ${model.id}: $reason")
+            }
+        }
+    }
+
+    private suspend fun resolveChatModel(): com.assistant.domain.model.InstalledModel? {
+        val installed = modelRepository.getInstalledModelsByRole(ModelRole.CHAT)
+        return installed.firstOrNull { it.status == ModelStatus.INSTALLED } ?: installed.firstOrNull()
+    }
+
+    private fun encodeState(state: InterviewState): String = json.encodeToString(InterviewState.serializer(), state)
+
+    private fun decodeState(stateJson: String?): InterviewState? {
+        if (stateJson.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString(InterviewState.serializer(), stateJson)
+        } catch (e: Exception) {
+            null
+        }
+    }
+}

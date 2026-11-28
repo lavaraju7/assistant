@@ -1,0 +1,33 @@
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+/.idea
+.DS_Store
+build/
+captures/
+.externalNativeBuild
+.cxx
+*.hprof
+*.log
+
+# OS/editor cruft
+Thumbs.db
+*.swp
+
+# Never commit a real signing key or its passwords.
+*.jks
+*.keystore
+*.keystore.properties
+
+# M1 spike scratch work: downloaded model weights and vendored llama.cpp/sherpa-onnx
+# source+build trees (~8GB). Reproducible from the spike scripts; not needed to continue
+# app development on another machine.
+/spikes/
+/scratch/
+
+# Test APKs built for side-loading; rebuild with ./gradlew :app:assembleRelease
+/dist/
+
+# Claude Code's local, machine-specific session settings (never shared project config).
+.claude/settings.local.json

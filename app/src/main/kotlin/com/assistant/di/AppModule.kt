@@ -1,0 +1,193 @@
+package com.assistant.di
+
+import android.app.ActivityManager
+import android.content.Context
+import com.assistant.domain.evaluation.CoachingPackRepository
+import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
+import com.assistant.domain.evaluation.EvaluateInterviewContentUseCase
+import com.assistant.domain.evaluation.EvaluationRepository
+import com.assistant.domain.interview.InterviewEngine
+import com.assistant.domain.knowledge.IndexDocumentUseCase
+import com.assistant.domain.knowledge.KnowledgeRepository
+import com.assistant.domain.knowledge.RetrieveEvidenceUseCase
+import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.llm.EmbeddingEngine
+import com.assistant.domain.llm.LlmEngine
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.prompt.PromptBuilder
+import com.assistant.domain.residency.DeviceProfile
+import com.assistant.domain.residency.ManagedEngine
+import com.assistant.domain.residency.ModelResidencyManager
+import com.assistant.domain.residency.ModelResolver
+import com.assistant.domain.retrieval.KeywordSearch
+import com.assistant.domain.session.SessionOrchestrator
+import com.assistant.domain.session.SessionRepository
+import com.assistant.engine.llm.LlamaEmbeddingEngine
+import com.assistant.engine.llm.LiteRtLmEngine
+import com.assistant.engine.speech.asr.SherpaAsrEngine
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import java.io.File
+import javax.inject.Named
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides
+    @Singleton
+    @Named("recordingsDir")
+    fun provideRecordingsDirectory(@ApplicationContext context: Context): File {
+        val dir = File(context.filesDir, "recordings")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    @Provides
+    @Singleton
+    fun provideModelResidencyManager(
+        @ApplicationContext context: Context,
+        modelResolver: ModelResolver,
+        liteRtLmEngine: LiteRtLmEngine,
+        sherpaAsrEngine: SherpaAsrEngine,
+        llamaEmbeddingEngine: LlamaEmbeddingEngine
+    ): ModelResidencyManager {
+        val actMan = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        actMan?.getMemoryInfo(memInfo)
+        val totalRamMb = (memInfo.totalMem / (1024L * 1024L)).toInt()
+        val deviceProfile = DeviceProfile(totalRamMb)
+
+        val engines = mapOf<ModelRole, ManagedEngine>(
+            ModelRole.CHAT to liteRtLmEngine,
+            ModelRole.CHAT_FALLBACK to liteRtLmEngine,
+            ModelRole.ASR to sherpaAsrEngine,
+            ModelRole.EMBEDDING to llamaEmbeddingEngine
+        )
+
+        return ModelResidencyManager(
+            deviceProfile = deviceProfile,
+            modelResolver = modelResolver,
+            engines = engines
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideIndexDocumentUseCase(
+        knowledgeRepository: KnowledgeRepository,
+        embeddingEngine: EmbeddingEngine,
+        modelRepository: ModelRepository,
+        residencyManager: ModelResidencyManager
+    ): IndexDocumentUseCase {
+        return IndexDocumentUseCase(
+            knowledgeRepository = knowledgeRepository,
+            embeddingEngine = embeddingEngine,
+            modelRepository = modelRepository,
+            residencyManager = residencyManager
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideRetrieveEvidenceUseCase(
+        knowledgeRepository: KnowledgeRepository,
+        embeddingEngine: EmbeddingEngine,
+        modelRepository: ModelRepository,
+        keywordSearch: KeywordSearch,
+        residencyManager: ModelResidencyManager
+    ): RetrieveEvidenceUseCase {
+        return RetrieveEvidenceUseCase(
+            knowledgeRepository = knowledgeRepository,
+            embeddingEngine = embeddingEngine,
+            modelRepository = modelRepository,
+            keywordSearch = keywordSearch,
+            residencyManager = residencyManager
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideSessionOrchestrator(
+        sessionRepository: SessionRepository,
+        profileRepository: UserProfileRepository,
+        residencyManager: ModelResidencyManager,
+        llmEngine: LlmEngine,
+        retrieveEvidenceUseCase: RetrieveEvidenceUseCase,
+        coachingPackRepository: CoachingPackRepository,
+        learningRepository: LearningRepository
+    ): SessionOrchestrator {
+        return SessionOrchestrator(
+            sessionRepository = sessionRepository,
+            profileRepository = profileRepository,
+            residencyManager = residencyManager,
+            llmEngine = llmEngine,
+            promptBuilder = PromptBuilder(),
+            retrieveEvidenceUseCase = retrieveEvidenceUseCase,
+            coachingPackRepository = coachingPackRepository,
+            learningRepository = learningRepository
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideEvaluateCommunicationUseCase(
+        llmEngine: LlmEngine,
+        coachingPackRepository: CoachingPackRepository,
+        evaluationRepository: EvaluationRepository,
+        modelRepository: ModelRepository,
+        residencyManager: ModelResidencyManager
+    ): EvaluateCommunicationUseCase {
+        return EvaluateCommunicationUseCase(
+            llmEngine = llmEngine,
+            coachingPackRepository = coachingPackRepository,
+            evaluationRepository = evaluationRepository,
+            modelRepository = modelRepository,
+            residencyManager = residencyManager
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideInterviewEngine(
+        sessionRepository: SessionRepository,
+        llmEngine: LlmEngine,
+        modelRepository: ModelRepository,
+        residencyManager: ModelResidencyManager,
+        retrieveEvidenceUseCase: RetrieveEvidenceUseCase,
+        learningRepository: LearningRepository
+    ): InterviewEngine {
+        return InterviewEngine(
+            sessionRepository = sessionRepository,
+            llmEngine = llmEngine,
+            modelRepository = modelRepository,
+            residencyManager = residencyManager,
+            retrieveEvidenceUseCase = retrieveEvidenceUseCase,
+            learningRepository = learningRepository
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideEvaluateInterviewContentUseCase(
+        llmEngine: LlmEngine,
+        evaluationRepository: EvaluationRepository,
+        modelRepository: ModelRepository,
+        residencyManager: ModelResidencyManager
+    ): EvaluateInterviewContentUseCase {
+        return EvaluateInterviewContentUseCase(
+            llmEngine = llmEngine,
+            evaluationRepository = evaluationRepository,
+            modelRepository = modelRepository,
+            residencyManager = residencyManager
+        )
+    }
+}

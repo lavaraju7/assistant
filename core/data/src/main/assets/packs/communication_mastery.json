@@ -1,0 +1,188 @@
+{
+  "id": "pack-communication-mastery",
+  "version": "1.0.0",
+  "name": "Communication Mastery",
+  "description": "Core communication coaching covering ten dimensions: articulation, structure, clarity, conciseness, storytelling, sentence construction, vocabulary, grammar, transitions, and explanation quality.",
+  "instructions": "Evaluate the speaker's response across the ten core communication dimensions. Focus on structural coherence, conciseness, and clarity. Ground all feedback in verbatim evidence from the response. Never evaluate or speculate on the speaker's personality, confidence, or intelligence.",
+  "questionGuidance": "Prompt the user with open-ended scenarios, professional explanations, conceptual challenges, or impromptu thought experiments that elicit sustained verbal explanations.",
+  "rubrics": [
+    {
+      "id": "rubric-communication-f4",
+      "version": "1.0.0",
+      "dimensions": [
+        {
+          "key": "articulation",
+          "name": "Articulation",
+          "bandDescriptors": [
+            "Muffled or slurred speech; words frequently lost, dropped, or unintelligible.",
+            "Uneven articulation; frequent dropped word endings, mumbling, or clipped syllables.",
+            "Clear enunciation throughout; speech easily understood without listener strain.",
+            "Crisp, precise diction with dynamic vocal modulation and deliberate pacing.",
+            "Exemplary vocal polish; effortless diction, resonant cadence, and impeccable clarity."
+          ]
+        },
+        {
+          "key": "logical_structure",
+          "name": "Logical Structure",
+          "bandDescriptors": [
+            "Disjointed thoughts with no identifiable progression, outline, or coherence.",
+            "Fragmented points, abrupt topic jumps, or confusing ordering.",
+            "Discernible flow with beginning, middle, and logical conclusion.",
+            "Clear signposted progression following a top-down premise-evidence-synthesis framework.",
+            "Masterful structure (e.g. Pyramid Principle); seamless thematic hierarchy and inevitable conclusion."
+          ]
+        },
+        {
+          "key": "clarity",
+          "name": "Clarity",
+          "bandDescriptors": [
+            "Vague and convoluted; leaves the listener confused about the core message.",
+            "Ambiguous phrasing with points requiring listener interpretation or inference.",
+            "Main message stated clearly; uncomplicated language with little ambiguity.",
+            "Exceptionally transparent explanations; complex ideas distilled without loss of substance.",
+            "Crystal-clear precision; eliminates all ambiguity with memorable, lucid phrasing."
+          ]
+        },
+        {
+          "key": "conciseness",
+          "name": "Conciseness",
+          "bandDescriptors": [
+            "Excessive rambling, circular repetition, and irrelevant filler.",
+            "Overly wordy with repetitive tangents that obscure the central message.",
+            "Appropriately paced; delivers key points without excessive digression.",
+            "Lean and crisp; high density of substance with minimal unnecessary words.",
+            "Maximum impact with minimum words; razor-sharp brevity without loss of nuance."
+          ]
+        },
+        {
+          "key": "storytelling",
+          "name": "Storytelling",
+          "bandDescriptors": [
+            "Dry listing of facts or abstract statements with zero narrative context.",
+            "Attempted storytelling but lacks narrative tension, stakes, or resolution.",
+            "Includes relevant examples or scenarios with basic context and outcome.",
+            "Engaging narrative with clear setup, obstacle/action, and demonstrable result.",
+            "Compelling storytelling that illustrates principles, creates resonance, and inspires action."
+          ]
+        },
+        {
+          "key": "sentence_construction",
+          "name": "Sentence Construction",
+          "bandDescriptors": [
+            "Severely broken sentence fragments or incomprehensible run-ons.",
+            "Monotonous sentence patterns; frequent awkward run-ons or fragments.",
+            "Well-formed sentences with standard grammatical structure and basic variety.",
+            "Strong variety of simple, compound, and complex sentences with natural cadence.",
+            "Sophisticated rhetorical control, balanced parallelisms, and rhythmic elegance."
+          ]
+        },
+        {
+          "key": "vocabulary",
+          "name": "Vocabulary",
+          "bandDescriptors": [
+            "Extremely limited, inaccurate, or misuse of common terms.",
+            "Repetitive, generic vocabulary with occasional imprecise terms.",
+            "Accurate and appropriate vocabulary for professional communication.",
+            "Rich, precise word choice that conveys nuanced meaning without jargon.",
+            "Masterful lexical range; words selected for exact nuance and evocative power."
+          ]
+        },
+        {
+          "key": "grammar",
+          "name": "Grammar",
+          "bandDescriptors": [
+            "Frequent severe grammatical errors that impede understanding.",
+            "Noticeable grammatical mistakes (tense inconsistency, subject-verb disagreement).",
+            "Sound grammatical foundation with only rare minor slips.",
+            "Consistently correct grammar with natural, idiomatic fluency.",
+            "Flawless grammatical control across complex sentence structures."
+          ]
+        },
+        {
+          "key": "transitions",
+          "name": "Transitions",
+          "bandDescriptors": [
+            "Jarring disconnects between ideas with zero bridges or signposts.",
+            "Clunky, formulaic transitions (e.g., 'and then', 'next thing').",
+            "Logical connective words that guide listener between points.",
+            "Smooth thematic bridges that link context, evidence, and conclusions.",
+            "Elegant, organic pivots where each point naturally introduces the next."
+          ]
+        },
+        {
+          "key": "explanation_quality",
+          "name": "Explanation Quality",
+          "bandDescriptors": [
+            "Fails to explain concept or produces misleading, incoherent explanations.",
+            "Superficial explanation leaving critical steps or terms unexplained.",
+            "Adequate explanation covering core mechanics and key definitions.",
+            "Thorough explanation using intuitive analogies and concrete examples.",
+            "World-class explanation that demystifies complexity and illuminates first principles."
+          ]
+        }
+      ]
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ex-concise-pitch",
+      "title": "The 60-Second Executive Summary",
+      "prompt": "Explain a complex project or technical system you worked on in under 60 seconds. State what it is, why it was needed, your key approach, and the measured outcome.",
+      "durationSec": 60,
+      "targetSkills": [
+        "conciseness",
+        "clarity",
+        "logical_structure"
+      ]
+    },
+    {
+      "id": "ex-explain-simple",
+      "title": "Explain to a Non-Expert",
+      "prompt": "Explain how distributed caching works to a 10-year-old using a real-world kitchen or library analogy. Avoid technical buzzwords.",
+      "durationSec": 120,
+      "targetSkills": [
+        "explanation_quality",
+        "clarity",
+        "vocabulary"
+      ]
+    },
+    {
+      "id": "ex-star-narrative",
+      "title": "STAR Method Response",
+      "prompt": "Describe a situation where a project fell behind schedule. Clearly outline the Situation, Task, your specific Action, and the quantifiable Result.",
+      "durationSec": 180,
+      "targetSkills": [
+        "storytelling",
+        "logical_structure",
+        "transitions"
+      ]
+    },
+    {
+      "id": "ex-technical-breakdown",
+      "title": "First-Principles Breakdown",
+      "prompt": "Take a foundational technology (such as DNS, TLS handshakes, or indexing in B-Trees) and walk through its mechanics step-by-step from fundamental physical principles.",
+      "durationSec": 150,
+      "targetSkills": [
+        "explanation_quality",
+        "articulation",
+        "vocabulary"
+      ]
+    },
+    {
+      "id": "ex-persuasive-transition",
+      "title": "Connect Contradictory Ideas",
+      "prompt": "Deliver a short argument balancing two competing priorities: moving fast to ship features versus maintaining zero-defect software reliability. Focus on fluid transitions.",
+      "durationSec": 90,
+      "targetSkills": [
+        "transitions",
+        "sentence_construction",
+        "logical_structure"
+      ]
+    }
+  ],
+  "references": [
+    "ref-f4-rubric-spec",
+    "ref-pyramid-principle",
+    "ref-star-framework"
+  ]
+}

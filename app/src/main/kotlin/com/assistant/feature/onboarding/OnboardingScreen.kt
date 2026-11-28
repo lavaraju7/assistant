@@ -1,0 +1,207 @@
+package com.assistant.feature.onboarding
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.assistant.R
+import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.IconBadge
+import com.assistant.ui.components.readableContentWidth
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OnboardingScreen(
+    viewModel: OnboardingViewModel,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    Scaffold(
+        topBar = {
+            GradientTopBar(
+                title = stringResource(R.string.app_name),
+                onBack = if (uiState.step > 1) ({ viewModel.previousStep() }) else null,
+            )
+        },
+        modifier = modifier.fillMaxSize()
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .readableContentWidth()
+                .padding(horizontal = 24.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                LinearProgressIndicator(
+                    progress = { uiState.step / 3f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                )
+
+                AnimatedContent(targetState = uiState.step, label = "OnboardingStep") { step ->
+                    when (step) {
+                        1 -> WelcomeStep()
+                        2 -> ProfileStep(
+                            name = uiState.name,
+                            goals = uiState.goals,
+                            onNameChanged = viewModel::onNameChanged,
+                            onGoalsChanged = viewModel::onGoalsChanged
+                        )
+                        else -> ModelGuideStep()
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                if (uiState.step < 3) {
+                    Button(
+                        onClick = { viewModel.nextStep() },
+                        enabled = if (uiState.step == 2) uiState.canProceed else true,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.onboarding_continue))
+                    }
+                } else {
+                    Button(
+                        onClick = { viewModel.completeOnboarding(onFinished) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.onboarding_get_started))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeStep() {
+    Column(
+        modifier = Modifier.padding(top = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        IconBadge(icon = Icons.Default.Security, size = 72.dp)
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.onboarding_welcome_title),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.network_isolated),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.onboarding_privacy_promise),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileStep(
+    name: String,
+    goals: String,
+    onNameChanged: (String) -> Unit,
+    onGoalsChanged: (String) -> Unit
+) {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Text(
+            text = stringResource(R.string.onboarding_profile_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChanged,
+            label = { Text(stringResource(R.string.onboarding_name_label)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        OutlinedTextField(
+            value = goals,
+            onValueChange = onGoalsChanged,
+            label = { Text(stringResource(R.string.onboarding_goals_label)) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 5
+        )
+    }
+}
+
+@Composable
+private fun ModelGuideStep() {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        IconBadge(icon = Icons.Default.CheckCircle, size = 56.dp)
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "You Are Ready",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "To preserve your complete privacy, this assistant uses open-weight models executed directly on your phone's processor.\n\nAfter entering the app, you can download a verified model from our catalog over Wi-Fi, or import GGUF model files directly from local storage.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}

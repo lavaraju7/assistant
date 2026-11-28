@@ -1,0 +1,165 @@
+# Product Specification
+
+Offline AI Interview Assistant & Personal Communication Coach (Android).
+
+This is the requirements source of truth. Every requirement has an ID; PLAN.md tasks and tests refer to these IDs.
+Where this file and ARCHITECTURE.md disagree on *what* to build, this file wins. On *how* to build it, ARCHITECTURE.md wins.
+
+## 1. Product
+
+A personal coach, not a generic chatbot. It builds an understanding of how one user thinks, communicates, explains concepts and performs in interviews, and helps them improve: verbal communication, articulation, storytelling, technical explanation, professional communication, technical and behavioural interview performance, presentation skills, and delivery (pace, pauses, fluency, voice).
+
+Everything runs on the device. After installation and model provisioning, no internet connection is needed or used.
+
+## 2. Principles
+
+| ID | Principle |
+|----|-----------|
+| P1 | **The AI is not limited to its knowledge repository.** The model uses its pretrained knowledge to ask questions, generate original and hypothetical questions, follow up, challenge assumptions, evaluate answers on any topic, find reasoning gaps, explain concepts, and hold open discussions. The repository adds context, evidence, frameworks and references. |
+| P2 | **Intelligence is separate from memory.** Six sources stay distinct and are never merged into one store: foundation model knowledge, imported knowledge, personal user memory, session history, coaching policies, evaluation rubrics. |
+| P3 | **Learning without retraining.** Improvement comes from profiles, history, recurring-weakness detection, feedback, adaptive policies, exercise recommendations, retrieval and spaced repetition. Fine-tuning is an optional future capability. |
+| P4 | **Communication and knowledge are evaluated independently.** A correct answer explained badly and a fluent wrong answer must both be visible as such. |
+| P5 | **Privacy by design.** Recordings, transcripts, assessments, memory and documents stay on the device. Nothing is uploaded. |
+
+## 3. Phase 1 requirements
+
+### F1 Core application
+F1.1 first-launch onboarding · F1.2 local user profile · F1.3 goals and preferences · F1.4 model installation and management · F1.5 model availability checks · F1.6 storage management · F1.7 offline indicator · F1.8 settings · F1.9 session history · F1.10 data export and deletion · F1.11 error handling · F1.12 model load/unload · F1.13 memory-usage management · F1.14 battery-conscious inference · F1.15 all essential features work in airplane mode.
+
+### F2 Local LLM engine
+F2.1 load quantized instruction-tuned models · F2.2 local generation · F2.3 multi-turn · F2.4 configurable context length · F2.5 streaming tokens · F2.6 cancellation · F2.7 structured JSON output · F2.8 temperature and sampling parameters · F2.9 inference memory management · F2.10 conversations persisted · F2.11 graceful load failure · F2.12 model registry, no hardcoded model · F2.13 benchmark 2B–4B quantized models · F2.14 never run several large models at once unless the device justifies it.
+
+### F3 General AI conversation
+F3.1 discuss technical and non-technical topics · F3.2 explain concepts · F3.3 ask questions · F3.4 challenge the user's ideas · F3.5 help the user express thoughts · F3.6 identify unclear explanations · F3.7 suggest better sentence structures · F3.8 open-ended conversation · F3.9 questions need not exist in the repository · F3.10 clearly distinguish model knowledge, retrieved evidence, and uncertainty.
+
+### F4 Communication coaching engine
+F4.1 Evaluate ten dimensions: articulation, logical structure, clarity, conciseness, storytelling, sentence construction, vocabulary, grammar, transitions, explanation quality.
+F4.2 Each evaluation gives: what went well, specific problems, why each problem hurts communication, suggested improvements, one improved example, one practical exercise.
+F4.3 Do not rewrite every response automatically; preserve the user's meaning and speaking style.
+F4.4 Output is structured.
+
+### F5 Speech recognition and audio capture
+F5.1 recording · F5.2 playback · F5.3 pause/resume · F5.4 offline speech-to-text · F5.5 timestamped transcription · F5.6 speech segmentation · F5.7 microphone permission handling · F5.8 audio format validation · F5.9 recording storage management · F5.10 audio deletion · F5.11 transcription confidence where available · F5.12 incremental processing where possible · F5.13 no remote speech API.
+
+### F6 Speech intelligence engine (first-class; analyses audio, not only transcripts)
+F6.1 **Pace:** overall words per minute, articulation rate, pace consistency, pace variation, total duration, actual speech duration.
+F6.2 **Pauses:** count, average duration, maximum duration, frequency, pause ratio, locations, between-sentence pauses, within-sentence pauses, extended silence.
+F6.3 Differentiate natural, thinking, hesitation, emphasis and potentially unnecessary pauses. Silence is not automatically penalized.
+F6.4 **Fluency:** filler words, repeated words, unnecessary restarts, hesitations, incomplete phrases where detectable.
+F6.5 Default fillers: um, uh, hmm, basically, actually, you know, like, so. The filler vocabulary is user-configurable.
+F6.6 **Acoustics:** pitch / fundamental frequency, pitch variability, loudness / intensity, speech energy, voice activity, speech rhythm, basic intonation.
+F6.7 Every session produces: speech metrics, transcript, timestamped observations, improvement areas, positive observations, suggested exercises.
+F6.8 Every metric carries measurement confidence and limitations.
+F6.9 Never infer personality, intelligence or psychological confidence from acoustics.
+F6.10 Use personalized baselines, not universal speaking-rate or voice norms.
+
+### F7 Interview intelligence engine
+F7.1 **Technical:** programming fundamentals, data structures and algorithms, backend, frontend, databases, distributed systems, networking, operating systems, system design, low-level design, architecture, framework-specific.
+F7.2 **Behavioural:** leadership, ownership, conflict resolution, decision-making, problem-solving, failure and learning, collaboration, project ownership, communication. Supports STAR, CAR, SOAR and similar frameworks.
+F7.3 **Scenario-based:** generate realistic situations and evaluate reasoning.
+F7.4 **Follow-ups** based on the user's answer.
+F7.5 **Challenge mode:** challenge assumptions, counter-question, find missing considerations.
+F7.6 **Unseen questions:** concepts and situations the user has not practised.
+F7.7 **Adaptive:** difficulty and topic chosen from previous performance.
+F7.8 **Evaluation**, each scored independently: technical correctness, conceptual understanding, depth, problem-solving approach, trade-off analysis, completeness, communication, structure, conciseness.
+F7.9 Good speaking style never compensates for incorrect technical content.
+
+### F8 Knowledge repository
+F8.1 Formats: PDF, EPUB, TXT, Markdown, JSON.
+F8.2 import · F8.3 metadata extraction · F8.4 categorization · F8.5 chunking · F8.6 local embeddings · F8.7 keyword search · F8.8 semantic search · F8.9 hybrid retrieval · F8.10 document references · F8.11 source attribution · F8.12 deletion · F8.13 re-indexing.
+F8.14 Categories: technical knowledge, interview preparation, communication techniques, evaluation rubrics, coaching methodologies, user notes.
+F8.15 The repository never restricts general question generation or reasoning (P1).
+
+### F9 Coaching policies and packs
+F9.1 Configurable packs, e.g. Communication Mastery, Technical Interview, Senior Engineer Interview, System Design Interview, Storytelling, Leadership Communication.
+F9.2 A pack may contain: coaching instructions, evaluation criteria, exercises, question-generation guidance, assessment rubrics, reference documents.
+F9.3 Packs are versioned, validated, reversible and stored locally.
+F9.4 Imported content can never override the app's core safety and privacy instructions.
+
+### F10 Personal memory and learning engine
+F10.1 Track: strengths, weaknesses, communication preferences, technical knowledge gaps, interview performance, recurring mistakes, speech patterns, attempted exercises, improvements, regressions, learning goals.
+F10.2 Implement: skill profiles, historical assessments, recurring-pattern detection, confidence tracking, adaptive exercise recommendations, spaced repetition, difficulty adaptation.
+F10.3 One isolated response never changes a skill score.
+F10.4 Supporting evidence is retained for every assessment.
+F10.5 The user can inspect, correct, export and delete personal memory.
+
+### F11 Daily practice and exercises
+F11.1 Exercises: explain a concept in 60 seconds; the same concept in two minutes; describe a project with STAR; summarize a complex idea; answer an unexpected interview question; explain a trade-off; speak without filler words; practise structured explanation; practise transitions.
+F11.2 Recommendations are driven by weaknesses.
+
+### F12 Progress dashboard
+F12.1 Shows: communication progress, interview performance, pace trends, pause trends, filler trends, articulation and clarity assessments, technical correctness, recurring weaknesses, exercise completion, historical comparison.
+F12.2 Clear visualizations.
+F12.3 Subjective AI scores are never presented as objectively measured facts.
+
+### F13 Screens
+Home dashboard · AI conversation · Speaking practice · Communication evaluation · Technical interview · Behavioural interview · Scenario interview · Interview report · Speech analytics · Knowledge library · Coaching packs · Progress dashboard · Exercise recommendations · Personal profile · Model management · Settings and privacy.
+F13.1 Navigation is simple; a speaking exercise or mock interview starts within two taps from Home.
+
+## 4. Non-functional requirements
+
+| ID | Requirement |
+|----|-------------|
+| N1 Offline | No cloud inference, remote speech processing, authentication server, remote analytics, mandatory connection, or hidden network request. |
+| N2 Performance | Optimized model loading, streaming generation, managed inference memory, no unnecessary simultaneous models, cancellation, efficient recording processing, no excessive background CPU. |
+| N3 Reliability | Interrupted sessions handled, restart recovery, persisted session state, no database corruption, imported resources validated, incompatible models handled gracefully. |
+| N4 Privacy | Encrypted local storage for sensitive data, explicit recording consent, user-controlled retention, recording deletion, memory deletion, data export, transparent permissions. |
+| N5 Extensibility | Model-runtime, ASR and TTS abstractions; pluggable rubrics; versioned policies; versioned database migrations. |
+
+## 5. Engineering standards
+
+E1 Clean Architecture where it adds real separation · E2 domain logic independent of Android UI · E3 strongly typed domain models · E4 JSON schemas for LLM evaluation output · E5 validate every LLM output before storing · E6 the LLM never mutates application state directly · E7 deterministic metrics kept separate from model judgments · E8 unit tests for evaluation logic · E9 integration tests for model and speech pipelines · E10 offline acceptance tests · E11 all model dependencies and licenses documented · E12 no unnecessary abstraction or premature optimization · E13 no placeholder screens presented as finished · E14 no engine is claimed to work until tested on a real device · E15 every AI assessment stores rubric version, model version, evidence and confidence.
+
+## 6. Phase 1 Definition of Done
+
+Phase 1 is complete only when a user can do all of the following on a real device, with none of it mocked:
+
+| # | Workflow |
+|---|----------|
+| D1 | Install the application and its model assets |
+| D2 | Use the AI without internet connectivity |
+| D3 | Have a meaningful text conversation |
+| D4 | Ask questions outside imported knowledge |
+| D5 | Conduct a mock technical interview |
+| D6 | Conduct a behavioural interview |
+| D7 | Answer dynamically generated follow-up questions |
+| D8 | Practise speaking through the microphone |
+| D9 | Receive offline speech transcription |
+| D10 | View speaking pace and pause analysis |
+| D11 | Identify filler words and repetitions |
+| D12 | Receive communication feedback |
+| D13 | Import personal knowledge resources |
+| D14 | Ask questions grounded in those resources |
+| D15 | Receive assessments based on personal history |
+| D16 | See progress across multiple sessions |
+| D17 | Receive recommended exercises |
+| D18 | Close and reopen the app without losing history |
+| D19 | Manage personal data locally |
+| D20 | Use all essential features in airplane mode |
+
+## 7. Phase 2 requirements (extends Phase 1; still fully offline)
+
+G1 **Adaptive learning:** persistent weaknesses, context-specific weaknesses, regression, topic-level knowledge gaps, difficulty tolerance, exercise effectiveness; learning plan personalized from historical evidence.
+G2 **Advanced speech:** better word-level alignment, advanced pause classification, better hesitation detection, prosody, detailed pitch and intonation, pronunciation assessment, phoneme-level analysis where suitable, breath groups, context-aware delivery assessment, speaking-style comparison. Delivery replay with synchronized transcript, waveform, pause markers and filler highlights.
+G3 **Live coach:** detect excessive pauses, prolonged hesitation and excessive speed; discreet feedback; configurable interruption; never constant interruption; detailed feedback still available afterwards.
+G4 **Advanced interviews:** multi-stage simulations, interviewer personalities and difficulty profiles, follow-up trees, system-design whiteboard exercises, coding-problem discussion, project deep-dives, senior-level interviews, leadership and management scenarios; interviewer adapts to earlier answers.
+G5 **Knowledge intelligence:** pack import/export, versioned bundles, knowledge-graph relationships, cross-document reasoning, resource quality assessment, conflicting-source detection, stronger hybrid retrieval; packs updated through local files.
+G6 **Optional model personalization (LoRA or similar):** user-approved data, example curation, privacy-preserving export, external training workflow, adapter compatibility checks, evaluation before installation, versioning and rollback. Never train automatically on every interaction; unreviewed feedback is never treated as correct training data.
+G7 **Coaching styles:** strict interviewer, patient mentor, direct communication coach, technical reviewer, presentation coach; preferences learned but always configurable.
+
+## 8. Amendments to the original brief
+
+The original brief was reviewed before this file was written. These changes were made and are binding:
+
+| ID | Amendment | Why |
+|----|-----------|-----|
+| A1 | **The network is used for one thing only: downloading model files when the user taps Download.** Nothing else in the app may touch the network, no user data is ever sent, and manual import from a local file remains available. (Owner decision, 2026-11-17.) | The brief allows "initial model provisioning"; confining network code to one class keeps N1 checkable by an automated test. |
+| A2 | **Five Gradle modules**, not eighteen; the suggested modules become packages. | Eighteen modules before any code exists is cost with no benefit (E12). |
+| A3 | **Two native runtimes only:** llama.cpp (chat and embeddings) and sherpa-onnx (ASR, VAD, optionally TTS). | Each native dependency is an ABI, size and maintenance burden. |
+| A4 | **One heavy model resident at a time**, enforced by a residency manager. | A 3–4B model, an ASR model and an embedding model do not fit together in a phone's RAM budget. |
+| A5 | **LLM scores are 1–5 bands with mandatory quoted evidence**, not 0–100. | Small models cannot produce stable fine-grained scores; false precision violates F12.3. |
+| A6 | **Deterministic speech metrics appear immediately; LLM feedback streams in afterwards.** | On-device generation takes tens of seconds; the user should not wait on it to see pace and pauses. |
+| A7 | **Filler detection is a named technical risk with a go/no-go gate**, not an assumption. | Common ASR models silently drop "um" and "uh". See ARCHITECTURE.md risk R1. |
+| A8 | **Technical and behavioural and scenario interviews are one screen with three modes** and three Home entry points. | Same state machine; three copies would triple the bugs. F13 is still satisfied from the user's view. |
+| A9 | **Target device: arm64-v8a, Android 10 (API 29) or later, 8 GB RAM.** All benchmarks and performance targets are for 8 GB. 6 GB devices are supported with a smaller model on a best-effort basis. (Owner decision, 2026-11-17.) | The brief named no device; benchmarks need a target. |
+| A10 | **English only in Phase 1.** (Owner decision, 2026-11-17.) | Filler lexicons, sentence segmentation and ASR choice are language-specific. Other languages are a later, explicit decision. |

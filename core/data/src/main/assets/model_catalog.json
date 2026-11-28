@@ -1,0 +1,82 @@
+[
+  {
+    "id": "gemma-4-e2b-it-litertlm",
+    "role": "chat",
+    "runtime": "litertlm",
+    "displayName": "Gemma 4 E2B Instruct",
+    "license": "Gemma Terms of Use",
+    "licenseUrl": "https://ai.google.dev/gemma/terms",
+    "fileName": "gemma-4-E2B-it.litertlm",
+    "sizeBytes": 2588147712,
+    "sha256": "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+    "downloadUrl": "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+    "minRamMb": 3200,
+    "recommendedContext": 4096,
+    "capabilities": {
+      "jsonGrammar": true
+    }
+  },
+  {
+    "id": "bge-small-en-v1.5-q80",
+    "role": "embedding",
+    "runtime": "llama.cpp",
+    "displayName": "BGE Small En v1.5",
+    "license": "MIT",
+    "licenseUrl": "https://huggingface.co/BAAI/bge-small-en-v1.5/blob/main/LICENSE",
+    "fileName": "bge-small-en-v1.5-q8_0.gguf",
+    "sizeBytes": 36806944,
+    "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514",
+    "downloadUrl": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/main/bge-small-en-v1.5-q8_0.gguf",
+    "minRamMb": 2000,
+    "recommendedContext": 512,
+    "capabilities": {}
+  },
+  {
+    "id": "sherpa-onnx-whisper-base-en-int8",
+    "role": "asr",
+    "runtime": "sherpa-onnx",
+    "displayName": "Whisper Base English",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/openai/whisper/blob/main/LICENSE",
+    "fileName": "whisper-base.en",
+    "sizeBytes": 160626066,
+    "minRamMb": 1024,
+    "recommendedContext": 0,
+    "capabilities": {},
+    "files": [
+      {
+        "fileName": "base.en-encoder.int8.onnx",
+        "downloadUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main/base.en-encoder.int8.onnx",
+        "sha256": "ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823",
+        "sizeBytes": 29120534
+      },
+      {
+        "fileName": "base.en-decoder.int8.onnx",
+        "downloadUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main/base.en-decoder.int8.onnx",
+        "sha256": "f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41",
+        "sizeBytes": 130669978
+      },
+      {
+        "fileName": "base.en-tokens.txt",
+        "downloadUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main/base.en-tokens.txt",
+        "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930",
+        "sizeBytes": 835554
+      }
+    ]
+  },
+  {
+    "id": "silero-vad-v4",
+    "role": "vad",
+    "runtime": "sherpa-onnx",
+    "displayName": "Silero VAD",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
+    "fileName": "silero_vad.onnx",
+    "sizeBytes": 643854,
+    "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+    "downloadUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+    "minRamMb": 256,
+    "recommendedContext": 0,
+    "capabilities": {}
+  }
+]

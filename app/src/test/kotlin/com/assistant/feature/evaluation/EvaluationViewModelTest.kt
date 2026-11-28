@@ -1,0 +1,401 @@
+package com.assistant.feature.evaluation
+
+import androidx.lifecycle.SavedStateHandle
+import com.assistant.domain.common.DomainResult
+import com.assistant.domain.evaluation.AssessmentConfidence
+import com.assistant.domain.evaluation.AssessmentKind
+import com.assistant.domain.evaluation.AssessmentRecord
+import com.assistant.domain.evaluation.BuiltInPacks
+import com.assistant.domain.evaluation.CoachingPack
+import com.assistant.domain.evaluation.CoachingPackRepository
+import com.assistant.domain.evaluation.DimensionScore
+import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
+import com.assistant.domain.evaluation.EvaluationProgress
+import com.assistant.domain.evaluation.EvaluationReport
+import com.assistant.domain.evaluation.EvaluationRepository
+import com.assistant.domain.evaluation.EvaluationRequest
+import com.assistant.domain.evaluation.StrengthItem
+import com.assistant.domain.learning.EvidenceQuality
+import com.assistant.domain.learning.ExerciseAttempt
+import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.learning.MemoryEvidence
+import com.assistant.domain.learning.MemoryItem
+import com.assistant.domain.learning.MemoryItemStatus
+import com.assistant.domain.learning.ReviewCard
+import com.assistant.domain.learning.Skill
+import com.assistant.domain.learning.SkillObservation
+import com.assistant.domain.llm.EngineState
+import com.assistant.domain.llm.GenerationRequest
+import com.assistant.domain.llm.LlmConfig
+import com.assistant.domain.llm.LlmEngine
+import com.assistant.domain.llm.LoadResult
+import com.assistant.domain.llm.Token
+import com.assistant.domain.model.CatalogModel
+import com.assistant.domain.model.InstalledModel
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.model.StorageStats
+import com.assistant.domain.speech.AsrWord
+import com.assistant.domain.speech.RecordingItem
+import com.assistant.domain.speech.RecordingRepository
+import com.assistant.domain.speech.metrics.SpeechReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.InputStream
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class EvaluationViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    private class FakeLlmEngine : LlmEngine {
+        var output: String = "{}"
+        private val _state = MutableStateFlow<EngineState>(EngineState.Unloaded)
+        override val state: StateFlow<EngineState> = _state.asStateFlow()
+
+        override suspend fun load(model: InstalledModel, config: LlmConfig): LoadResult {
+            _state.value = EngineState.Ready(model.id)
+            return LoadResult.Success(model.id)
+        }
+
+        override fun generate(request: GenerationRequest): Flow<Token> = flow {
+            output.chunked(10).forEachIndexed { idx, chunk ->
+                emit(Token(text = chunk, index = idx))
+            }
+        }
+
+        override suspend fun unload() {
+            _state.value = EngineState.Unloaded
+        }
+    }
+
+    private class FakeCoachingPackRepository : CoachingPackRepository {
+        override fun getInstalledPacks(): Flow<List<CoachingPack>> = flowOf(listOf(BuiltInPacks.COMMUNICATION_MASTERY_PACK))
+        override suspend fun getPack(id: String, version: String?): CoachingPack? = BuiltInPacks.COMMUNICATION_MASTERY_PACK
+        override fun getActivePack(): Flow<CoachingPack?> = flowOf(BuiltInPacks.COMMUNICATION_MASTERY_PACK)
+        override suspend fun setActivePack(id: String, version: String): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun installPack(jsonContent: String): DomainResult<CoachingPack> = DomainResult.Success(BuiltInPacks.COMMUNICATION_MASTERY_PACK)
+        override suspend fun deletePack(id: String, version: String): DomainResult<Unit> = DomainResult.Success(Unit)
+    }
+
+    private class FakeEvaluationRepository : EvaluationRepository {
+        val saved = mutableListOf<AssessmentRecord>()
+
+        override suspend fun saveAssessment(record: AssessmentRecord, recordingId: String?, sessionId: String?): DomainResult<Unit> {
+            saved.add(record)
+            return DomainResult.Success(Unit)
+        }
+
+        override suspend fun getAssessment(id: String): AssessmentRecord? = saved.find { it.id == id }
+        override suspend fun getAssessmentsForRecording(recordingId: String): List<AssessmentRecord> = saved
+        override fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>> = flowOf(saved)
+        override suspend fun getAssessmentsForTurn(turnId: String): List<AssessmentRecord> = saved
+        override fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>> = flowOf(saved)
+        override suspend fun deleteAssessment(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
+    }
+
+    private class FakeModelRepository : ModelRepository {
+        val model = InstalledModel(
+            id = "test-chat-model",
+            role = ModelRole.CHAT,
+            runtime = "llama.cpp",
+            displayName = "Test Model",
+            fileName = "test.gguf",
+            path = "/data/models/test.gguf",
+            sizeBytes = 1000L,
+            sha256 = "dummy",
+            status = ModelStatus.INSTALLED,
+            license = "MIT"
+        )
+        override fun getInstalledModels(): Flow<List<InstalledModel>> = flowOf(listOf(model))
+        override suspend fun getInstalledModel(id: String): InstalledModel? = model
+        override suspend fun getInstalledModelsByRole(role: ModelRole): List<InstalledModel> = listOf(model)
+        override fun getCatalog(): Flow<List<CatalogModel>> = flowOf(emptyList())
+        override suspend fun deleteModel(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun importModel(fileName: String, inputStream: InputStream, expectedSha256: String?, onProgress: (Long) -> Unit): DomainResult<InstalledModel> = DomainResult.Failure("unused")
+        override suspend fun registerDownloadedModel(catalogModel: CatalogModel, downloadedFile: File): DomainResult<InstalledModel> = DomainResult.Failure("unused")
+        override suspend fun getStorageStats(): StorageStats = StorageStats(0, 0, 0)
+    }
+
+    private class FakeRecordingRepository : RecordingRepository {
+        var recording: RecordingItem? = null
+        var words: List<AsrWord> = emptyList()
+        var report: SpeechReport? = null
+
+        override suspend fun saveRecording(recording: RecordingItem, words: List<AsrWord>, report: SpeechReport, asrModelId: String, sessionId: String?): String = "rec_001"
+        override suspend fun getRecording(id: String): RecordingItem? = recording
+        override suspend fun getAllRecordings(): List<RecordingItem> = listOfNotNull(recording)
+        override fun observeAllRecordings(): Flow<List<RecordingItem>> = flowOf(listOfNotNull(recording))
+        override suspend fun getTranscriptWords(recordingId: String): List<AsrWord> = words
+        override suspend fun getSpeechReport(recordingId: String): SpeechReport? = report
+        override fun observeSpeechReport(recordingId: String): Flow<SpeechReport?> = flowOf(report)
+        override suspend fun deleteRecording(id: String) {}
+        override suspend fun deleteAllRecordings() {}
+        override suspend fun enforceRetentionPolicy(currentTimeMs: Long): Int = 0
+    }
+
+    private lateinit var fakeLlmEngine: FakeLlmEngine
+    private lateinit var fakeCoachingPackRepo: FakeCoachingPackRepository
+    private lateinit var fakeEvaluationRepo: FakeEvaluationRepository
+    private lateinit var fakeModelRepo: FakeModelRepository
+    private lateinit var fakeRecordingRepo: FakeRecordingRepository
+    private lateinit var useCase: EvaluateCommunicationUseCase
+
+    private val sampleAnswer = "When building our offline first mobile architecture, we encountered severe memory pressure during ASR model loading. To resolve this, we implemented an explicit residency manager that unloads conflicting models."
+
+    private val sampleJson = """
+        {
+          "dimensions": [
+            {
+              "key": "logical_structure",
+              "band": 4,
+              "evidence": ["To resolve this, we implemented an explicit residency manager that unloads conflicting models"],
+              "rationale": "Clear progression."
+            }
+          ],
+          "strengths": [
+            {
+              "point": "Clear architectural context.",
+              "evidence": "When building our offline first mobile architecture"
+            }
+          ],
+          "problems": [],
+          "improved_example": {
+            "original": "When building our offline first mobile architecture",
+            "improved": "In our offline mobile architecture"
+          },
+          "exercise_id": "ex-concise-pitch",
+          "not_assessable": ["storytelling", "clarity", "conciseness", "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality", "articulation"]
+        }
+    """.trimIndent()
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+        fakeLlmEngine = FakeLlmEngine()
+        fakeCoachingPackRepo = FakeCoachingPackRepository()
+        fakeEvaluationRepo = FakeEvaluationRepository()
+        fakeModelRepo = FakeModelRepository()
+        fakeRecordingRepo = FakeRecordingRepository()
+
+        useCase = EvaluateCommunicationUseCase(
+            llmEngine = fakeLlmEngine,
+            coachingPackRepository = fakeCoachingPackRepo,
+            evaluationRepository = fakeEvaluationRepo,
+            modelRepository = fakeModelRepo
+        )
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun testExistingAssessmentLoadedImmediately() = runTest(testDispatcher) {
+        val existingRecord = AssessmentRecord(
+            id = "assess_existing",
+            turnId = "turn_001",
+            kind = AssessmentKind.COMMUNICATION,
+            rubricId = "rubric-communication-f4",
+            rubricVersion = "1.0.0",
+            packId = "pack-communication-mastery",
+            packVersion = "1.0.0",
+            promptVersion = "1.0.0",
+            modelId = "qwen2.5-3b-instruct",
+            samplingParameters = "{}",
+            evidence = listOf("evidence quote"),
+            confidence = AssessmentConfidence.MEDIUM,
+            report = EvaluationReport(
+                dimensions = listOf(DimensionScore("clarity", 4, listOf("evidence quote"), "Clear")),
+                exerciseId = "ex-concise-pitch"
+            ),
+            createdAtMs = 1000L
+        )
+        fakeEvaluationRepo.saved.add(existingRecord)
+
+        val handle = SavedStateHandle(mapOf("recordingId" to "rec_001"))
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = handle,
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo
+        )
+
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+        assertNotNull(state.assessment)
+        assertEquals("assess_existing", state.assessment?.id)
+        assertEquals("ex-concise-pitch", state.recommendedExercise?.id)
+    }
+
+    @Test
+    fun testAutoStartEvaluationWhenAnswerProvided() = runTest(testDispatcher) {
+        fakeLlmEngine.output = sampleJson
+
+        val handle = SavedStateHandle(mapOf("answerText" to sampleAnswer))
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = handle,
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo
+        )
+
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+        assertNotNull(state.assessment)
+        assertEquals(1, state.assessment?.report?.dimensions?.size)
+        assertEquals(4, state.assessment?.report?.dimensions?.first()?.band)
+        assertNull(state.errorMessage)
+    }
+
+    @Test
+    fun testEvaluationErrorState() = runTest(testDispatcher) {
+        // Output with invalid schema
+        fakeLlmEngine.output = "{ invalid json"
+
+        val handle = SavedStateHandle(mapOf("answerText" to sampleAnswer))
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = handle,
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo
+        )
+
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+        assertNull(state.assessment)
+        assertNotNull(state.errorMessage)
+    }
+
+    @Test
+    fun testCancelEvaluation() = runTest(testDispatcher) {
+        val handle = SavedStateHandle(mapOf("answerText" to sampleAnswer))
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = handle,
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo
+        )
+
+        viewModel.cancelEvaluation()
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+    }
+
+    private class FakeLearningRepo : LearningRepository {
+        var lastFeedback: Pair<String, EvidenceQuality>? = null
+
+        override fun getSkillsFlow(): Flow<List<Skill>> = MutableStateFlow(emptyList())
+        override fun getSkill(id: String): Flow<Skill?> = MutableStateFlow(null)
+        override suspend fun saveSkill(skill: Skill) {}
+        override suspend fun recordObservations(observations: List<SkillObservation>) {}
+        override suspend fun getObservationsForSkill(skillId: String): List<SkillObservation> = emptyList()
+        override suspend fun getAllObservations(): List<SkillObservation> = emptyList()
+        override fun getMemoryItemsFlow(): Flow<List<MemoryItem>> = MutableStateFlow(emptyList())
+        override suspend fun getConfirmedMemoryItems(): List<MemoryItem> = emptyList()
+        override suspend fun saveMemoryItem(item: MemoryItem): String = item.id
+        override suspend fun updateMemoryItemStatus(id: String, status: MemoryItemStatus) {}
+        override suspend fun deleteMemoryItem(id: String) {}
+        override suspend fun addMemoryEvidence(evidence: List<MemoryEvidence>) {}
+        override suspend fun getEvidenceForMemoryItem(memoryItemId: String): List<MemoryEvidence> = emptyList()
+        override fun getReviewCardsFlow(): Flow<List<ReviewCard>> = MutableStateFlow(emptyList())
+        override suspend fun getDueReviewCards(nowMs: Long): List<ReviewCard> = emptyList()
+        override suspend fun saveReviewCard(card: ReviewCard) {}
+        override suspend fun deleteReviewCard(id: String) {}
+        override fun getExerciseAttemptsFlow(): Flow<List<ExerciseAttempt>> = MutableStateFlow(emptyList())
+        override suspend fun recordExerciseAttempt(attempt: ExerciseAttempt) {}
+        override suspend fun getExerciseAttempts(): List<ExerciseAttempt> = emptyList()
+        override suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality) {
+            lastFeedback = Pair(assessmentId, quality)
+        }
+        override suspend fun clearAll() {}
+    }
+
+    @Test
+    fun testSubmitAssessmentFeedback() = runTest(testDispatcher) {
+        val existingRecord = AssessmentRecord(
+            id = "assess_feedback_001",
+            turnId = "turn_001",
+            kind = AssessmentKind.COMMUNICATION,
+            rubricId = "rubric-communication-f4",
+            rubricVersion = "1.0.0",
+            packId = "pack-communication",
+            packVersion = "1.0.0",
+            promptVersion = "1.0.0",
+            modelId = "smollm2-1.7b",
+            samplingParameters = "{}",
+            evidence = listOf("evidence"),
+            confidence = AssessmentConfidence.MEDIUM,
+            report = EvaluationReport(
+                dimensions = listOf(DimensionScore("logical_structure", 4, listOf("evidence"), "rationale")),
+                strengths = emptyList(),
+                problems = emptyList(),
+                exerciseId = "ex-concise-pitch",
+                notAssessable = emptyList()
+            ),
+            createdAtMs = 1000L
+        )
+        fakeEvaluationRepo.saved.add(existingRecord)
+
+        val fakeLearningRepo = FakeLearningRepo()
+        val handle = SavedStateHandle(mapOf("recordingId" to "rec_001"))
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = handle,
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo,
+            learningRepository = fakeLearningRepo
+        )
+        advanceUntilIdle()
+
+        assertEquals("assess_feedback_001", viewModel.uiState.value.assessment?.id)
+        assertEquals(EvidenceQuality.UNRATED, viewModel.uiState.value.feedbackQuality)
+
+        viewModel.submitFeedback(EvidenceQuality.POSITIVE)
+        advanceUntilIdle()
+
+        assertEquals(EvidenceQuality.POSITIVE, viewModel.uiState.value.feedbackQuality)
+        assertEquals(Pair("assess_feedback_001", EvidenceQuality.POSITIVE), fakeLearningRepo.lastFeedback)
+
+        // Toggle to negative
+        viewModel.submitFeedback(EvidenceQuality.NEGATIVE)
+        advanceUntilIdle()
+
+        assertEquals(EvidenceQuality.NEGATIVE, viewModel.uiState.value.feedbackQuality)
+        assertEquals(Pair("assess_feedback_001", EvidenceQuality.NEGATIVE), fakeLearningRepo.lastFeedback)
+    }
+}

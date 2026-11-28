@@ -1,0 +1,97 @@
+{
+    "id": "pack-leadership-communication",
+    "version": "1.0.0",
+    "name": "Leadership Communication",
+    "description": "Behavioural interview practice on leadership, ownership, conflict resolution, decision-making, problem-solving, failure and learning, collaboration, and project ownership, using STAR, CAR, or SOAR.",
+    "instructions": "Ask behavioural questions about real situations the candidate has faced. Evaluate what the candidate actually did and decided, independently of how well the story was told (the Communication Mastery pack's rubric and the active framework's elements cover delivery).",
+    "questionGuidance": "Draw questions from: leadership, ownership, conflict resolution, decision-making, problem-solving, failure and learning, collaboration, and project ownership. Ask for a specific past situation, not a hypothetical.",
+    "rubrics": [
+        {
+            "id": "rubric-interview-content-behavioural",
+            "version": "1.0.0",
+            "dimensions": [
+                {
+                    "key": "situation_framing",
+                    "name": "Situation Framing",
+                    "bandDescriptors": [
+                        "No real situation is described; stays abstract or hypothetical.",
+                        "Situation is named but lacks the context needed to judge what happened.",
+                        "Gives enough concrete context to understand the situation and its stakes.",
+                        "Context makes clear why the situation mattered and what was at risk.",
+                        "Precisely scoped context that makes the difficulty and stakes immediately clear."
+                    ]
+                },
+                {
+                    "key": "ownership_and_action",
+                    "name": "Ownership & Action",
+                    "bandDescriptors": [
+                        "Describes only what 'the team' did; the candidate's own role is unclear.",
+                        "Some personal action described, but mixed with team-level generalities.",
+                        "Clearly states what the candidate personally decided or did.",
+                        "Specific, personal actions with the reasoning behind each decision.",
+                        "Demonstrates clear personal accountability for a decision with real consequences."
+                    ]
+                },
+                {
+                    "key": "outcome_and_impact",
+                    "name": "Outcome & Impact",
+                    "bandDescriptors": [
+                        "No outcome is given, or the story ends before any result is known.",
+                        "An outcome is mentioned but is vague or not clearly tied to the action.",
+                        "States a concrete outcome that resulted from the action taken.",
+                        "States a measurable or verifiable outcome tied directly to the action.",
+                        "Quantified outcome with its broader significance to the team or business made clear."
+                    ]
+                },
+                {
+                    "key": "reflection_and_learning",
+                    "name": "Reflection & Learning",
+                    "bandDescriptors": [
+                        "No reflection; the story just stops after the outcome.",
+                        "A generic lesson is stated that could follow from almost any story.",
+                        "States a specific lesson that follows directly from this situation.",
+                        "Explains how the lesson changed later decisions or behaviour.",
+                        "Reflection reveals real self-awareness about trade-offs made and what they would change."
+                    ]
+                },
+                {
+                    "key": "collaboration_and_influence",
+                    "name": "Collaboration & Influence",
+                    "bandDescriptors": [
+                        "Describes working in isolation from, or in conflict with, everyone else involved.",
+                        "Others are mentioned but their perspective or role is not addressed.",
+                        "Shows awareness of other people's perspectives and how the candidate worked with them.",
+                        "Shows how the candidate influenced or aligned others without formal authority.",
+                        "Demonstrates building genuine buy-in across differing or competing perspectives."
+                    ]
+                }
+            ]
+        }
+    ],
+    "exercises": [
+        {
+            "id": "ex-behavioural-ownership",
+            "title": "Own a Decision",
+            "prompt": "Describe a decision you made that you were personally accountable for, using STAR: Situation, Task, Action, Result.",
+            "durationSec": 180,
+            "targetSkills": [
+                "ownership_and_action",
+                "outcome_and_impact"
+            ]
+        },
+        {
+            "id": "ex-behavioural-conflict",
+            "title": "Resolve a Conflict",
+            "prompt": "Describe a time you disagreed with a teammate or manager and how you resolved it.",
+            "durationSec": 150,
+            "targetSkills": [
+                "collaboration_and_influence",
+                "reflection_and_learning"
+            ]
+        }
+    ],
+    "references": [
+        "ref-f7-behavioural-topics",
+        "ref-star-framework"
+    ]
+}

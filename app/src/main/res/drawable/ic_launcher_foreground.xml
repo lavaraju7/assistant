@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Plum mark: a quote mark ("your words") sending out sound ripples ("spoken").
+    Drawn on a 108 grid and scaled about the centre so it stays inside the adaptive-icon
+    safe zone (the inner 66 dp circle), which launchers never crop.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.66"
+        android:scaleY="0.66"
+        android:translateX="-4">
+        <path
+            android:fillColor="#FFB49A"
+            android:pathData="M24,58a13,13 0,1 1,15 12.5c-2,6.5 -7.5,11 -14,13 4.5,-5.5 5.5,-9.5 4.5,-14a13,13 0,0 1,-5.5 -11.5z" />
+        <path
+            android:fillColor="#FFB49A"
+            android:pathData="M51,58a13,13 0,1 1,15 12.5c-2,6.5 -7.5,11 -14,13 4.5,-5.5 5.5,-9.5 4.5,-14a13,13 0,0 1,-5.5 -11.5z" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#E0569B"
+            android:strokeWidth="6"
+            android:strokeLineCap="round"
+            android:pathData="M80,40a18,18 0,0 1,0 26M89,31a31,31 0,0 1,0 44" />
+    </group>
+</vector>

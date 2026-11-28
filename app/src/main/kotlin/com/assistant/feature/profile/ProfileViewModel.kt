@@ -1,0 +1,170 @@
+package com.assistant.feature.profile
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.assistant.domain.learning.LearningEngine
+import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.learning.MemoryEvidence
+import com.assistant.domain.learning.MemoryItem
+import com.assistant.domain.learning.MemoryItemStatus
+import com.assistant.domain.learning.MemoryItemType
+import com.assistant.domain.learning.Skill
+import com.assistant.domain.profile.UserProfileRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+
+data class MemoryItemWithEvidence(
+    val item: MemoryItem,
+    val evidenceList: List<MemoryEvidence> = emptyList()
+)
+
+data class ProfileUiState(
+    val userName: String = "",
+    val userGoals: String = "",
+    val skills: List<Skill> = emptyList(),
+    val memoryItems: List<MemoryItemWithEvidence> = emptyList(),
+    val isLoading: Boolean = false,
+    val selectedItemForEvidence: MemoryItemWithEvidence? = null,
+    val editingItem: MemoryItem? = null,
+    val showAddDialog: Boolean = false,
+    val showClearAllDialog: Boolean = false,
+    val errorMessage: String? = null
+)
+
+@HiltViewModel
+class ProfileViewModel @Inject constructor(
+    private val profileRepository: UserProfileRepository,
+    private val learningRepository: LearningRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ProfileUiState(isLoading = true))
+    val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
+
+    init {
+        loadData()
+    }
+
+    private fun loadData() {
+        viewModelScope.launch {
+            combine(
+                profileRepository.getProfileFlow(),
+                learningRepository.getSkillsFlow(),
+                learningRepository.getMemoryItemsFlow()
+            ) { profile, skills, items ->
+                val itemsWithEvidence = items.map { item ->
+                    val evidence = learningRepository.getEvidenceForMemoryItem(item.id)
+                    MemoryItemWithEvidence(item, evidence)
+                }
+
+                _uiState.update { current ->
+                    current.copy(
+                        userName = profile?.name.orEmpty(),
+                        userGoals = profile?.goals.orEmpty(),
+                        skills = skills.sortedBy { it.name },
+                        memoryItems = itemsWithEvidence,
+                        isLoading = false
+                    )
+                }
+            }.collect {}
+        }
+    }
+
+    fun updateGoals(newGoals: String) {
+        viewModelScope.launch {
+            val profile = profileRepository.getProfile()
+            if (profile != null) {
+                profileRepository.saveProfile(profile.copy(goals = newGoals, updatedAt = System.currentTimeMillis()))
+            }
+        }
+    }
+
+    fun updateItemStatus(itemId: String, status: MemoryItemStatus) {
+        viewModelScope.launch {
+            learningRepository.updateMemoryItemStatus(itemId, status)
+        }
+    }
+
+    fun addMemoryItem(type: MemoryItemType, content: String) {
+        if (content.isBlank()) return
+        if (LearningEngine.containsForbiddenPsychologicalTerms(content)) {
+            _uiState.update { it.copy(errorMessage = "Item cannot contain psychological or personality judgments.") }
+            return
+        }
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val newItem = MemoryItem(
+                id = UUID.randomUUID().toString(),
+                type = type,
+                status = MemoryItemStatus.CONFIRMED,
+                content = content.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            learningRepository.saveMemoryItem(newItem)
+            _uiState.update { it.copy(showAddDialog = false, errorMessage = null) }
+        }
+    }
+
+    fun editMemoryItem(itemId: String, newContent: String) {
+        if (newContent.isBlank()) return
+        if (LearningEngine.containsForbiddenPsychologicalTerms(newContent)) {
+            _uiState.update { it.copy(errorMessage = "Item cannot contain psychological or personality judgments.") }
+            return
+        }
+
+        viewModelScope.launch {
+            val existing = _uiState.value.memoryItems.find { it.item.id == itemId }?.item
+            if (existing != null) {
+                val updated = existing.copy(
+                    content = newContent.trim(),
+                    updatedAt = System.currentTimeMillis()
+                )
+                learningRepository.saveMemoryItem(updated)
+            }
+            _uiState.update { it.copy(editingItem = null, errorMessage = null) }
+        }
+    }
+
+    fun deleteMemoryItem(itemId: String) {
+        viewModelScope.launch {
+            learningRepository.deleteMemoryItem(itemId)
+        }
+    }
+
+    fun selectItemForEvidence(itemWithEvidence: MemoryItemWithEvidence?) {
+        _uiState.update { it.copy(selectedItemForEvidence = itemWithEvidence) }
+    }
+
+    fun setEditingItem(item: MemoryItem?) {
+        _uiState.update { it.copy(editingItem = item, errorMessage = null) }
+    }
+
+    fun setShowAddDialog(show: Boolean) {
+        _uiState.update { it.copy(showAddDialog = show, errorMessage = null) }
+    }
+
+    fun setShowClearAllDialog(show: Boolean) {
+        _uiState.update { it.copy(showClearAllDialog = show) }
+    }
+
+    fun clearErrorMessage() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun clearAllPersonalMemory() {
+        viewModelScope.launch {
+            learningRepository.clearAll()
+            _uiState.update { it.copy(showClearAllDialog = false) }
+        }
+    }
+}

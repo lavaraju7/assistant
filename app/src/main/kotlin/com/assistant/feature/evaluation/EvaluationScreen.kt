@@ -1,0 +1,835 @@
+package com.assistant.feature.evaluation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.assistant.R
+import com.assistant.domain.evaluation.AssessmentConfidence
+import com.assistant.domain.evaluation.AssessmentRecord
+import com.assistant.domain.evaluation.DimensionScore
+import com.assistant.domain.evaluation.ImprovedExample
+import com.assistant.domain.evaluation.PackExercise
+import com.assistant.domain.evaluation.ProblemItem
+import com.assistant.domain.evaluation.StrengthItem
+import com.assistant.domain.learning.EvidenceQuality
+import com.assistant.ui.components.readableContentWidth
+
+@Composable
+fun EvaluationScreen(
+    viewModel: EvaluationViewModel,
+    onNavigateBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    EvaluationContent(
+        uiState = uiState,
+        onNavigateBack = onNavigateBack,
+        onStartEvaluation = { viewModel.startEvaluation() },
+        onCancelEvaluation = { viewModel.cancelEvaluation() },
+        onRetryEvaluation = { viewModel.retryEvaluation() },
+        onFeedback = viewModel::submitFeedback
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EvaluationContent(
+    uiState: EvaluationUiState,
+    onNavigateBack: () -> Unit,
+    onStartEvaluation: () -> Unit,
+    onCancelEvaluation: () -> Unit,
+    onRetryEvaluation: () -> Unit,
+    onFeedback: (EvidenceQuality) -> Unit = {}
+) {
+    Scaffold(
+        topBar = {
+            com.assistant.ui.components.GradientTopBar(
+                title = stringResource(R.string.evaluation_title),
+                subtitle = uiState.activePackName.ifBlank { null },
+                brush = com.assistant.ui.theme.AssistantGradients.accent,
+                onBack = onNavigateBack,
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .readableContentWidth()
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 1. Loading / Evaluating Progress Card
+            if (uiState.isLoading) {
+                item {
+                    EvaluationProgressCard(
+                        statusMessage = uiState.statusMessage ?: stringResource(R.string.evaluation_evaluating_status),
+                        tokensGenerated = uiState.tokensGenerated,
+                        onCancel = onCancelEvaluation
+                    )
+                }
+            }
+
+            // 2. Error Card
+            if (!uiState.errorMessage.isNullOrBlank()) {
+                item {
+                    EvaluationErrorCard(
+                        errorMessage = uiState.errorMessage,
+                        onRetry = onRetryEvaluation
+                    )
+                }
+            }
+
+            // 3. Evaluation Content
+            uiState.assessment?.let { assessment ->
+                item {
+                    ProvenanceCard(assessment = assessment)
+                }
+
+                item {
+                    DimensionBandsCard(dimensions = assessment.report.dimensions)
+                }
+
+                if (assessment.report.notAssessable.isNotEmpty()) {
+                    item {
+                        NotAssessableCard(keys = assessment.report.notAssessable)
+                    }
+                }
+
+                if (assessment.report.strengths.isNotEmpty()) {
+                    item {
+                        StrengthsCard(strengths = assessment.report.strengths)
+                    }
+                }
+
+                if (assessment.report.problems.isNotEmpty()) {
+                    item {
+                        ProblemsCard(problems = assessment.report.problems)
+                    }
+                }
+
+                assessment.report.improvedExample?.let { improvedExample ->
+                    item {
+                        ImprovedExampleCard(example = improvedExample)
+                    }
+                }
+
+                uiState.recommendedExercise?.let { exercise ->
+                    item {
+                        RecommendedExerciseCard(exercise = exercise)
+                    }
+                }
+
+                // Assessment Feedback (M8 Task 7 / F10.4)
+                item {
+                    AssessmentFeedbackCard(
+                        quality = uiState.feedbackQuality,
+                        onFeedback = onFeedback
+                    )
+                }
+            }
+
+            // 4. Empty State with Start Button if no evaluation yet and not loading
+            if (uiState.assessment == null && !uiState.isLoading && uiState.errorMessage.isNullOrBlank()) {
+                item {
+                    EmptyEvaluationCard(
+                        userAnswer = uiState.userAnswer,
+                        onStart = onStartEvaluation
+                    )
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvaluationProgressCard(
+    statusMessage: String,
+    tokensGenerated: Int,
+    onCancel: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = stringResource(R.string.evaluation_btn_evaluating),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+
+            Text(
+                text = statusMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(stringResource(R.string.btn_cancel))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvaluationErrorCard(
+    errorMessage: String,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = "Evaluation Unavailable",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(stringResource(R.string.evaluation_btn_retry))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProvenanceCard(assessment: AssessmentRecord) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.evaluation_provenance_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                val confidenceText = when (assessment.confidence) {
+                    AssessmentConfidence.LOW -> "LOW CONFIDENCE"
+                    AssessmentConfidence.MEDIUM -> "MEDIUM CONFIDENCE"
+                    AssessmentConfidence.HIGH -> "HIGH CONFIDENCE"
+                }
+                SuggestionChip(
+                    onClick = {},
+                    label = { Text(confidenceText, fontWeight = FontWeight.SemiBold) }
+                )
+            }
+
+            val explanation = when (assessment.confidence) {
+                AssessmentConfidence.LOW -> stringResource(R.string.evaluation_confidence_low_explanation)
+                AssessmentConfidence.MEDIUM -> stringResource(R.string.evaluation_confidence_medium_explanation)
+                AssessmentConfidence.HIGH -> "High agreement across repeated evaluations."
+            }
+            Text(
+                text = explanation,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = stringResource(R.string.evaluation_model_label, assessment.modelId),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = stringResource(R.string.evaluation_rubric_label, assessment.rubricId, assessment.rubricVersion),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DimensionBandsCard(dimensions: List<DimensionScore>) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.evaluation_dimensions_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            dimensions.forEach { dim ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dim.key.replace("_", " ").replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                                )
+                            )
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text(stringResource(R.string.evaluation_band_score, dim.band), fontWeight = FontWeight.Bold) }
+                            )
+                        }
+                    }
+
+                    if (dim.rationale.isNotBlank()) {
+                        Text(
+                            text = dim.rationale,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
+                    if (dim.evidence.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            dim.evidence.forEach { quote ->
+                                OutlinedCard {
+                                    Text(
+                                        text = "\"$quote\"",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontStyle = FontStyle.Italic,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotAssessableCard(keys: List<String>) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.evaluation_not_assessable_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = stringResource(R.string.evaluation_not_assessable_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                keys.forEach { key ->
+                    SuggestionChip(
+                        onClick = {},
+                        label = { Text(key.replace("_", " ")) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StrengthsCard(strengths: List<StrengthItem>) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.evaluation_strengths_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            strengths.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = item.point,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (item.evidence.isNotBlank()) {
+                            Text(
+                                text = "\"${item.evidence}\"",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProblemsCard(problems: List<ProblemItem>) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.evaluation_problems_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            problems.forEach { prob ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = prob.point,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    if (prob.evidence.isNotBlank()) {
+                        Text(
+                            text = "\"${prob.evidence}\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 28.dp)
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.evaluation_impact_label, prob.impact),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 28.dp)
+                    )
+
+                    Text(
+                        text = stringResource(R.string.evaluation_suggestion_label, prob.suggestion),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 28.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImprovedExampleCard(example: ImprovedExample) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.evaluation_improved_example_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = "Targeted rewrite of a single passage preserving your meaning:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.outlinedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.evaluation_original_passage),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "\"${example.original}\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontStyle = FontStyle.Italic
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.evaluation_improved_passage),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "\"${example.improved}\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecommendedExerciseCard(exercise: PackExercise) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.evaluation_exercise_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+
+            Text(
+                text = exercise.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+
+            Text(
+                text = stringResource(R.string.evaluation_exercise_duration, exercise.durationSec),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                exercise.targetSkills.forEach { skill ->
+                    SuggestionChip(
+                        onClick = {},
+                        label = { Text(skill.replace("_", " ")) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            OutlinedCard {
+                Text(
+                    text = exercise.prompt,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyEvaluationCard(
+    userAnswer: String,
+    onStart: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Ready to Evaluate",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (userAnswer.isNotBlank()) {
+                Text(
+                    text = "Transcript: \"${userAnswer.take(150)}${if (userAnswer.length > 150) "..." else ""}\"",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Button(
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.evaluation_btn_start))
+            }
+        }
+    }
+}
+
+@Composable
+fun AssessmentFeedbackCard(
+    quality: EvidenceQuality,
+    onFeedback: (EvidenceQuality) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Was this evaluation accurate?",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                val statusText = when (quality) {
+                    EvidenceQuality.POSITIVE -> "Marked helpful (recorded as positive evidence)"
+                    EvidenceQuality.NEGATIVE -> "Marked inaccurate (recorded as negative evidence)"
+                    EvidenceQuality.UNRATED -> "Your rating calibrates memory and personal evidence."
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        onFeedback(
+                            if (quality == EvidenceQuality.POSITIVE) EvidenceQuality.UNRATED else EvidenceQuality.POSITIVE
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (quality == EvidenceQuality.POSITIVE) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
+                        contentDescription = "Helpful",
+                        tint = if (quality == EvidenceQuality.POSITIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        onFeedback(
+                            if (quality == EvidenceQuality.NEGATIVE) EvidenceQuality.UNRATED else EvidenceQuality.NEGATIVE
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (quality == EvidenceQuality.NEGATIVE) Icons.Default.ThumbDown else Icons.Outlined.ThumbDown,
+                        contentDescription = "Inaccurate",
+                        tint = if (quality == EvidenceQuality.NEGATIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,100 @@
+package com.assistant.data.knowledge
+
+import com.assistant.domain.common.DomainResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class EpubDocumentParserTest {
+
+    private val parser = EpubDocumentParser()
+
+    private fun buildEpub(
+        chapters: List<Pair<String, String>>, // href to xhtml body
+        includeContainer: Boolean = true,
+        includeOpf: Boolean = true
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            if (includeContainer) {
+                zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+                zip.write(
+                    """
+                    <?xml version="1.0"?>
+                    <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                      <rootfiles>
+                        <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                      </rootfiles>
+                    </container>
+                    """.trimIndent().toByteArray()
+                )
+                zip.closeEntry()
+            }
+
+            if (includeOpf) {
+                val manifestItems = chapters.joinToString("") { (href, _) ->
+                    val id = href.substringBefore('.')
+                    "<item id=\"$id\" href=\"$href\" media-type=\"application/xhtml+xml\"/>"
+                }
+                val spineItems = chapters.joinToString("") { (href, _) ->
+                    "<itemref idref=\"${href.substringBefore('.')}\"/>"
+                }
+                zip.putNextEntry(ZipEntry("OEBPS/content.opf"))
+                zip.write(
+                    ("""<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf">""" +
+                        "<manifest>$manifestItems</manifest><spine>$spineItems</spine></package>").toByteArray()
+                )
+                zip.closeEntry()
+            }
+
+            for ((href, body) in chapters) {
+                zip.putNextEntry(ZipEntry("OEBPS/$href"))
+                zip.write(
+                    """<?xml version="1.0"?><html><body><p>$body</p></body></html>""".toByteArray()
+                )
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun testParsesChaptersInSpineOrder() {
+        val epub = buildEpub(listOf("ch1.xhtml" to "First chapter text", "ch2.xhtml" to "Second chapter text"))
+        val result = parser.parse(epub)
+        val doc = (result as DomainResult.Success).data
+
+        assertEquals(2, doc.sections.size)
+        assertEquals("First chapter text", doc.sections[0].text)
+        assertEquals("Second chapter text", doc.sections[1].text)
+    }
+
+    @Test
+    fun testMissingContainerXmlIsRejected() {
+        val epub = buildEpub(listOf("ch1.xhtml" to "text"), includeContainer = false)
+        val result = parser.parse(epub)
+        assertTrue(result is DomainResult.Failure)
+    }
+
+    @Test
+    fun testMissingOpfIsRejected() {
+        val epub = buildEpub(listOf("ch1.xhtml" to "text"), includeOpf = false)
+        val result = parser.parse(epub)
+        assertTrue(result is DomainResult.Failure)
+    }
+
+    @Test
+    fun testNotAZipFileIsRejected() {
+        val result = parser.parse(byteArrayOf(1, 2, 3, 4, 5))
+        assertTrue(result is DomainResult.Failure)
+    }
+
+    @Test
+    fun testOversizeDocumentIsRejected() {
+        val result = parser.parse(ByteArray((com.assistant.domain.knowledge.MAX_DOCUMENT_BYTES + 1).toInt()))
+        assertTrue(result is DomainResult.Failure)
+    }
+}

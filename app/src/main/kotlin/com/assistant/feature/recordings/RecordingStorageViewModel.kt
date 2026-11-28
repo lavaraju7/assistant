@@ -1,0 +1,122 @@
+package com.assistant.feature.recordings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.assistant.domain.speech.AudioPlayer
+import com.assistant.domain.speech.PlaybackState
+import com.assistant.domain.speech.PlaybackStatus
+import com.assistant.domain.speech.RecordingItem
+import com.assistant.domain.speech.RecordingRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class RecordingStorageUiState(
+    val recordings: List<RecordingItem> = emptyList(),
+    val totalStorageBytes: Long = 0L,
+    val currentlyPlayingId: String? = null,
+    val playbackState: PlaybackState = PlaybackState(),
+    val isLoading: Boolean = true
+)
+
+@HiltViewModel
+class RecordingStorageViewModel @Inject constructor(
+    private val recordingRepository: RecordingRepository,
+    private val audioPlayer: AudioPlayer
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RecordingStorageUiState())
+    val uiState: StateFlow<RecordingStorageUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            recordingRepository.observeAllRecordings().collect { list ->
+                val totalBytes = list.sumOf { it.fileSizeBytes }
+                _uiState.update {
+                    it.copy(
+                        recordings = list,
+                        totalStorageBytes = totalBytes,
+                        isLoading = false
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            audioPlayer.state.collect { playerState ->
+                _uiState.update { it.copy(playbackState = playerState) }
+                if (playerState.status == PlaybackStatus.COMPLETED || playerState.status == PlaybackStatus.IDLE) {
+                    _uiState.update { it.copy(currentlyPlayingId = null) }
+                }
+            }
+        }
+    }
+
+    fun playRecording(recording: RecordingItem) {
+        viewModelScope.launch {
+            if (_uiState.value.currentlyPlayingId == recording.id) {
+                if (_uiState.value.playbackState.status == PlaybackStatus.PLAYING) {
+                    audioPlayer.pause()
+                } else if (_uiState.value.playbackState.status == PlaybackStatus.PAUSED) {
+                    audioPlayer.play()
+                } else {
+                    audioPlayer.prepare(recording.filePath)
+                    audioPlayer.play()
+                }
+            } else {
+                audioPlayer.stop()
+                _uiState.update { it.copy(currentlyPlayingId = recording.id) }
+                audioPlayer.prepare(recording.filePath)
+                audioPlayer.play()
+            }
+        }
+    }
+
+    fun pausePlayback() {
+        viewModelScope.launch {
+            audioPlayer.pause()
+        }
+    }
+
+    fun stopPlayback() {
+        viewModelScope.launch {
+            audioPlayer.stop()
+            _uiState.update { it.copy(currentlyPlayingId = null) }
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        viewModelScope.launch {
+            audioPlayer.seekTo(positionMs)
+        }
+    }
+
+    fun deleteRecording(id: String) {
+        viewModelScope.launch {
+            if (_uiState.value.currentlyPlayingId == id) {
+                audioPlayer.stop()
+                _uiState.update { it.copy(currentlyPlayingId = null) }
+            }
+            recordingRepository.deleteRecording(id)
+        }
+    }
+
+    fun deleteAllRecordings() {
+        viewModelScope.launch {
+            audioPlayer.stop()
+            _uiState.update { it.copy(currentlyPlayingId = null) }
+            recordingRepository.deleteAllRecordings()
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        viewModelScope.launch {
+            audioPlayer.release()
+        }
+    }
+}
