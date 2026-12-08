@@ -370,12 +370,9 @@ Limits: 50 MB per file, parse and embed off the main thread, zip entries size-ch
 
 Re-indexing re-runs chunk and embed for one document or all, and is required when the embedding model changes (the model id is stored per chunk).
 
-**Knowledge intelligence (P2.6, SPEC section 16):**
-- **Retrieval filter and attribution** (decision 76): retrieval reads only chunks of `READY` documents whose embedding model id matches the installed embedding model; other documents show "needs re-index". Evidence carries the document title; chips read "Title · section · page". When two or more documents clear the threshold, one of the three slots goes to the best chunk of the second document.
-- **Metadata and quality** (decision 75): parsers return title, author and date where the format has them (EPUB OPF, PDF info, Markdown first heading), stored in `document.metadata_json`. `domain.knowledge.DocumentQuality` computes measured facts at index time (extracted characters per file byte, empty pages or sections, garbled and very short chunks, headings found, duplicate share) into `document.quality_json` with a `qualityVersion`.
-- **Relations** (decision 73): after indexing, the new document's chunks are compared with every other ready document's chunks using stored vectors (new × all). Rows in `document_relation`: `duplicate` (cosine ≥ 0.95 or identical normalised text), `overlap`, `related`, with score, top chunk pairs and embedding model id; `pack_reference` links resolve pack `references` to bundle documents. Recomputed on re-index, deleted with either document.
-- **Conflict checks** (decision 74): candidate pairs are chunks from different documents with cosine 0.75–0.95, best first, at most five per run, started by the user. Each pair is one grammar-constrained call returning `{verdict: agree | conflict | unrelated | unsure, claimA, claimB, explanation}`; both claims must be verbatim spans of their chunks or the result is discarded. Valid results go to `source_conflict` with model and prompt version, labelled AI opinion. Background job under the residency lease, with progress and cancel.
-- **Cross-document answers** (decision 77): when evidence spans two or more documents, the conversation prompt asks the model to attribute claims to sources and say when they differ. If two supplied chunks have a stored `conflict`, the UI shows "Your library has passages that may disagree" with both citations.
+**Library fixes (kept from the withdrawn P2.6, SPEC section 16):**
+- **Retrieval filter and attribution** (decision 76, as built): `domain.knowledge.RetrievalEligibility` allows only chunks of `READY` documents whose embedding model id matches the installed embedding model; `KnowledgeRepository.getRetrievalCandidates()` returns every chunk with its document's title and status and the rule filters them. `HybridRetrieval` keeps keyword hits only when they are allowed candidates, because the full-text index covers every chunk. Evidence carries the document title ("Title · section · page N"); documents embedded with another model show "Needs re-index". The planned slot reserved for a second document was not built.
+- **Metadata and quality** (decision 75, as built): parsers return title, author and date where the format has them (EPUB OPF, PDF document information, Markdown first heading), stored in `document.metadata_json`. `domain.knowledge.DocumentQuality` (version 1) counts measured facts at index time (characters read, characters per file byte, PDF pages with no text, garbled and short passages, headings) into `document.quality_json`. Duplicate share was not built. Not shown on any screen.
 
 ## 11. Personal memory and learning engine (F10)
 
@@ -428,8 +425,6 @@ references[]        (document ids or bundled text)
 
 **Storage (corrected 2026-12-08):** built-in packs are read from `assets/packs/`; imported packs are files `packsDir/<id>_<version>.json`, revalidated on load; the active pack id and version are in DataStore. There is no `coaching_pack` table.
 
-**Export and bundles (P2.6, decisions 71, 72):** any installed pack version exports as JSON through the system file picker and re-imports unchanged. Importing a higher version of an installed id adds a version and offers to activate it; reusing a built-in's id and version is rejected. A bundle is a `.zip` with `bundle.json` (closed schema: id, semver version, name, description, `packs[]`, `documents[]` with file name, category, sha256) plus the files it lists. Import checks the zip limits used for EPUB (30 MB per entry, 200 MB total), the manifest, every hash and every pack before installing anything, then runs each document through the normal import job. Upgrading replaces that bundle's documents and adds its pack versions; uninstalling removes its documents and leaves its pack versions installed but inactive. A bundle can be exported from chosen packs and library documents.
-
 Coaching styles (strict interviewer, patient mentor …) are a Phase 2 feature but are just a second small validated text block in `<coaching_policy>`; nothing in Phase 1 needs to change to add them.
 
 ## 13. Storage
@@ -453,11 +448,8 @@ Coaching styles (strict interviewer, patient mentor …) are a Phase 2 feature b
 | `memory_evidence` | links | memory id, assessment or report id |
 | `exercise_attempt` | practice log | exercise id, pack id, session id, at, outcome |
 | `review_card` | spaced repetition | skill key or topic, box, due date |
-| `document` | library items | id, title, category, format, path, status, metadata JSON, quality JSON (P2.6), bundle id (P2.6) |
+| `document` | library items | id, title, category, format, path, status, failure reason, created, metadata JSON and quality JSON (schema 7) |
 | `chunk` (+ FTS) | retrieval units | document id, index, section, page, text, embedding BLOB, embedding model id |
-| `bundle` (P2.6) | installed bundles | id, version, name, description, manifest JSON, installed at |
-| `document_relation` (P2.6) | computed links | document a, document b, kind, score, evidence chunk pairs, embedding model id, computed at |
-| `source_conflict` (P2.6) | AI conflict opinions | chunk a, chunk b, verdict, claim a, claim b, explanation, model id, prompt version, at |
 
 Settings (filler lexicon, thresholds, retention period, theme) and the active coaching pack pointer live in DataStore. Coaching packs are files, not a table (section 12).
 
@@ -512,8 +504,8 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | G2 advanced speech, replay | `transcript_word` timings and `speech_observation` rows drive the synchronized replay; new metrics add fields under a new `metricsVersion` |
 | G3 live coach | consumes the live VAD segment flow and windowed rate; no LLM involved |
 | G4 advanced interviews | new states and personas in the interview state machine and policy block |
-| G5 knowledge intelligence | pack import/export reuses the pack validator; graph relations are new tables (built in P2.6, section 10) |
-| G6 LoRA | `LlmConfig` gains an adapter path; curation reads `assessment` rows the user approves |
+| G5 knowledge intelligence | removed from the roadmap (decision 78); only the library fixes in section 10 were built |
+| G6 LoRA | removed from the roadmap (decision 78); not built |
 | G7 coaching styles | second text block in `<coaching_policy>` |
 
 ## 17. Decisions
@@ -589,14 +581,15 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 67 | Voice answers in interviews through one shared pipeline extracted from Practice; the live coach follows its setting, off by default in interviews. (Owner, 2026-12-08, P2.5 B6.) | interviews stay typed | Carried in from Phase 1 (M6 Task 6). |
 | 68 | In a loop, a stage's answers are evaluated in the background when the stage ends; single interviews evaluate after each question as before. (Owner, 2026-12-08, P2.5 B7.) | evaluate after every question in loops too | About 2.4 minutes per evaluation would stall the loop. |
 | 69 | The interview content prompt is changed so wording and fluency cannot lower content bands; kept only if the golden set improves content and `correct_but_clumsy` while `wrong_but_fluent` stays 10/10. (Owner, 2026-12-08, P2.5 B8.) | leave the prompt | `correct_but_clumsy` scored 0/10 on 2026-12-08. |
-| 70 | P2.6 covers retrieval fixes, metadata and measured quality, pack export, bundles, relations, conflict checks and cross-document answers in one milestone. (Owner, 2026-12-08, P2.6 C1.) | split into P2.6a and P2.6b | One coherent library overhaul. |
-| 71 | A bundle is a `.zip` with a closed-schema `bundle.json` manifest (semver, sha256 per file) holding packs and documents. Upgrading replaces that bundle's documents and adds pack versions; uninstalling removes its documents and leaves its pack versions installed but inactive. (Owner, 2026-12-08, P2.6 C2.) | JSON-only bundles of packs | F9.2: packs may carry reference documents; G5: packs updated through local files. |
-| 72 | Export is user-started through the system file picker only: one pack version as JSON, or a bundle of chosen packs and library documents. Built-in packs export as templates. (Owner, 2026-12-08, P2.6 C3.) | automatic or shared export | Hard Rule 1; the user controls every file that leaves the app. |
-| 73 | Knowledge-graph relations are document-to-document (duplicate, overlap, related) from stored vectors, plus pack-reference links, shown as lists. (Owner, 2026-12-08, P2.6 C4.) | model-extracted entities; graph drawing | Slow and unreliable on a small model; large UI work. |
-| 74 | Conflict detection: deterministic candidate pairs (cosine 0.75–0.95 across documents), then an on-demand chat-model check of at most 5 pairs with verbatim quotes, stored and labelled as AI opinion. (Owner, 2026-12-08, P2.6 C5.) | automatic check after every import | Minutes of model time and battery per import. |
+| 70 | *(Withdrawn 2026-12-08, decision 78.)* P2.6 covers retrieval fixes, metadata and measured quality, pack export, bundles, relations, conflict checks and cross-document answers in one milestone. (Owner, 2026-12-08, P2.6 C1.) | split into P2.6a and P2.6b | One coherent library overhaul. |
+| 71 | *(Withdrawn 2026-12-08, decision 78.)* A bundle is a `.zip` with a closed-schema `bundle.json` manifest (semver, sha256 per file) holding packs and documents. Upgrading replaces that bundle's documents and adds pack versions; uninstalling removes its documents and leaves its pack versions installed but inactive. (Owner, 2026-12-08, P2.6 C2.) | JSON-only bundles of packs | F9.2: packs may carry reference documents; G5: packs updated through local files. |
+| 72 | *(Withdrawn 2026-12-08, decision 78.)* Export is user-started through the system file picker only: one pack version as JSON, or a bundle of chosen packs and library documents. Built-in packs export as templates. (Owner, 2026-12-08, P2.6 C3.) | automatic or shared export | Hard Rule 1; the user controls every file that leaves the app. |
+| 73 | *(Withdrawn 2026-12-08, decision 78.)* Knowledge-graph relations are document-to-document (duplicate, overlap, related) from stored vectors, plus pack-reference links, shown as lists. (Owner, 2026-12-08, P2.6 C4.) | model-extracted entities; graph drawing | Slow and unreliable on a small model; large UI work. |
+| 74 | *(Withdrawn 2026-12-08, decision 78.)* Conflict detection: deterministic candidate pairs (cosine 0.75–0.95 across documents), then an on-demand chat-model check of at most 5 pairs with verbatim quotes, stored and labelled as AI opinion. (Owner, 2026-12-08, P2.6 C5.) | automatic check after every import | Minutes of model time and battery per import. |
 | 75 | Document quality is measured facts only (extraction ratio, empty pages, garbled and short chunks, duplicates, headings, metadata present), with no overall score and no AI rating. (Owner, 2026-12-08, P2.6 C6.) | add a labelled AI quality opinion | Hard Rule 5; a small model's judgment of a whole document is unreliable. |
 | 76 | Retrieval: only ready documents with the installed embedding model, document titles on evidence, and one of the three slots reserved for a second document that clears the threshold. The 0.60 threshold and RRF stay; no reranker, no keyword-only rescue. (Owner, 2026-12-08, P2.6 C7.) | re-tune threshold; reranker model | Fixes real bugs and enables cross-document answers without a new model. |
-| 77 | Cross-document reasoning is a conversation-prompt instruction (version bump) to attribute claims per source and say when sources differ, plus a UI note from stored conflict results. (Owner, 2026-12-08, P2.6 C8.) | multi-step agent | The model has no tools (Hard Rule 4); one call per reply. |
+| 77 | *(Withdrawn 2026-12-08, decision 78.)* Cross-document reasoning is a conversation-prompt instruction (version bump) to attribute claims per source and say when sources differ, plus a UI note from stored conflict results. (Owner, 2026-12-08, P2.6 C8.) | multi-step agent | The model has no tools (Hard Rule 4); one call per reply. |
+| 78 | The roadmap ends at P2.5: P2.6 Knowledge intelligence and P2.7 Model personalization are removed. P2.6 Tasks 1–3 (docs, retrieval fixes, metadata and quality, schema 7) are kept; decisions 70–74 and 77 are withdrawn, and 75–76 stand only as built. (Owner, 2026-12-08.) | finish P2.6 and plan P2.7 | Owner's call; the kept work fixes real retrieval bugs and is tested. |
 
 ## 18. Risk register
 

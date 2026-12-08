@@ -94,7 +94,8 @@ The full Phase 1 log (every task, device run, benchmark and superseded investiga
   - Evidence: `./gradlew build` passed (447 domain and 130 app unit tests, none failing, offline guard included); `RetrievalEligibilityTest` 5/5, `RetrieveEvidenceUseCaseTest` 8/8, `HybridRetrievalTest` 6/6. `DeviceKnowledgeRepositoryTest` updated for the new query and compiles; *pending device verification*, along with seeing a document title in a chat citation on the phone.
 - **P2.6 Task 3 done in code 2026-12-08** (metadata and measured quality, F8.3, KI6). Schema 7: `MIGRATION_6_7` adds nullable `document.metadata_json` and `document.quality_json`; `7.json` exported. `ParsedDocument` gains `metadata` and `pageCount`. Parsers fill metadata where the format has it: Markdown first heading; EPUB OPF `dc:title`, first `dc:creator`, `dc:date`; PDF document information title, author and creation date (PdfBox-Android 2.0.27.0 API checked in the jar). `DocumentQuality.measure` (version 1) counts extracted characters, characters per file byte, PDF pages with no text, garbled passages (under half letters), short passages (under 25 words) and headings; no score. The indexing job stores both after chunking, so a re-index refreshes them. Duplicate share waits for Task 5 (relations); display waits for Task 9.
   - Evidence: `./gradlew build` passed (455 domain, 59 data, 130 app unit tests, none failing, offline guard included); `DocumentQualityTest` 6/6, `IndexDocumentUseCaseTest` 6/6, `TextDocumentParserTest` 6/6, `EpubDocumentParserTest` 7/7. `AppDatabaseTest.testMigration6To7KeepsDocumentsAndAddsAnalysisColumns` written and compiles; *pending device verification*, as is PDF metadata on a real file.
-- **Next step:** P2.6 Task 4, pack export and updates from files (export any pack version as JSON through the system file picker; offer to activate a newer imported version; reject an import that reuses a built-in id and version). The deferred P2.2-P2.5 device checks are still open.
+- **P2.6 and P2.7 removed from the roadmap 2026-12-08** (owner, decision 78): the roadmap ends at P2.5. P2.6 Tasks 1–3 are kept as library fixes (PLAN.md "Library fixes kept from the withdrawn P2.6"); Tasks 4–10 will not be built.
+- **Next step:** the deferred device checks for P2.2–P2.5, plus the library-fix checks (a document title in a chat citation, `DeviceKnowledgeRepositoryTest`, the 6→7 migration test, PDF metadata on a real file).
 - **Still pending (P2.2 acceptance, needs a person):** 60 s answer with five deliberate "um"s (filler recall with and without the aligner), replay word timing within about 0.3 s, analysis time under 1.5x.
 - **Blocked on:** nothing in code. Device checks for Tasks 2 and 3a wait for the phone (see Recent work).
 - **Device state (2026-12-06):** the M10 debug build is installed on the Motorola (profile "Tester", priorities 60/40 with one objective), airplane mode on. Test model files are in `/data/local/tmp/llama/models` again (including `gemma-4-E2B-it.litertlm`), which corrects the note below. No chat model is installed inside the app.
@@ -130,9 +131,9 @@ Run by the owner on the phone and reported done on 2026-12-06. The per-item obse
 - [ ] **Whisper transcription accuracy on a real voice** in the release build (only a speaker-to-mic sample was tried; it loaded and ran, but heard music).
 - [ ] **Model download recovery** (unit-tested only): an unrecorded model file is recovered on opening Models, and a model whose test load kills the app shows as failed rather than vanishing.
 
-## Phase 2 — planned, not started
+## Phase 2 — roadmap (ends at P2.5, decision 78)
 
-Plan each milestone in detail in PLAN.md when it starts (AGENTS.md: one milestone at a time). Scope from PLAN.md:
+Plan each milestone in detail in PLAN.md when it starts (AGENTS.md: one milestone at a time). P2.6 and P2.7 were removed on 2026-12-08. Scope from PLAN.md:
 
 | Milestone | Scope | Depends on |
 |-----------|-------|-----------|
@@ -141,8 +142,6 @@ Plan each milestone in detail in PLAN.md when it starts (AGENTS.md: one mileston
 | P2.3 Live coach | Real-time pace, pause and hesitation nudges from the VAD stream, rate-limited, configurable (G3) | M4 |
 | P2.4 Adaptive learning | Context-specific weaknesses, regression, exercise effectiveness, learning plan (G1) | M8 history |
 | P2.5 Interview simulation | Multi-stage loops, personas, follow-up trees, whiteboard and coding discussion, deep-dives (G4), coaching styles (G7) | M6 |
-| P2.6 Knowledge intelligence | Pack export, bundles, relations, conflict detection, quality assessment (G5) | M7 |
-| P2.7 Model personalization | Curation UI, export for external training, adapter load, evaluation, rollback (G6) | M5–M8 data; explicit owner go-ahead |
 
 **M10 Personalized home: approved 2026-12-06, next up (Phase 1 sign-off is done), before P2.1.** Planned in PLAN.md from the homepage redesign brief: track priorities, weighted deterministic activity ranking, per-track and combined progress, continue learning. Owner answers to O1–O4 are recorded there. Tasks 1–8 (including 3a) are done in code (see Recent work, 2026-12-06).
 

@@ -143,8 +143,8 @@ G1 **Adaptive learning:** persistent weaknesses, context-specific weaknesses, re
 G2 **Advanced speech:** better word-level alignment, advanced pause classification, better hesitation detection, prosody, detailed pitch and intonation, pronunciation assessment, phoneme-level analysis where suitable, breath groups, context-aware delivery assessment, speaking-style comparison. Delivery replay with synchronized transcript, waveform, pause markers and filler highlights.
 G3 **Live coach:** detect excessive pauses, prolonged hesitation and excessive speed; discreet feedback; configurable interruption; never constant interruption; detailed feedback still available afterwards.
 G4 **Advanced interviews:** multi-stage simulations, interviewer personalities and difficulty profiles, follow-up trees, system-design whiteboard exercises, coding-problem discussion, project deep-dives, senior-level interviews, leadership and management scenarios; interviewer adapts to earlier answers.
-G5 **Knowledge intelligence:** pack import/export, versioned bundles, knowledge-graph relationships, cross-document reasoning, resource quality assessment, conflicting-source detection, stronger hybrid retrieval; packs updated through local files.
-G6 **Optional model personalization (LoRA or similar):** user-approved data, example curation, privacy-preserving export, external training workflow, adapter compatibility checks, evaluation before installation, versioning and rollback. Never train automatically on every interaction; unreviewed feedback is never treated as correct training data.
+G5 *(removed from the roadmap 2026-12-08, decision 78; only the fixes in section 16 were built)* **Knowledge intelligence:** pack import/export, versioned bundles, knowledge-graph relationships, cross-document reasoning, resource quality assessment, conflicting-source detection, stronger hybrid retrieval; packs updated through local files.
+G6 *(removed from the roadmap 2026-12-08, decision 78; not built)* **Optional model personalization (LoRA or similar):** user-approved data, example curation, privacy-preserving export, external training workflow, adapter compatibility checks, evaluation before installation, versioning and rollback. Never train automatically on every interaction; unreviewed feedback is never treated as correct training data.
 G7 **Coaching styles:** strict interviewer, patient mentor, direct communication coach, technical reviewer, presentation coach; preferences learned but always configurable.
 
 ## 8. Amendments to the original brief
@@ -273,19 +273,11 @@ Part of G4 and G7. Interviewer styles, multi-stage loops, deep-dive probes, syst
 | IS8 | Content bands depend on substance; wording, grammar and fluency are scored only in the communication rubric (F7.9 both ways). |
 | IS9 | Everything stays offline and on the device; no new dependency. |
 
-## 16. Knowledge intelligence (P2.6; owner-approved 2026-12-08)
+## 16. Library fixes kept from the withdrawn P2.6 (2026-12-08)
 
-Part of G5. Pack export, versioned bundles, document relations, conflict checks, measured document quality, and answers that attribute claims across documents.
+P2.6 Knowledge intelligence was removed from the roadmap (decision 78). These two requirements were built before that and stay in force; the others planned for P2.6 (KI1–KI3, KI5, KI7–KI10) were withdrawn.
 
 | ID | Requirement |
 |----|-------------|
-| KI1 | Packs and bundles move only through local files the user picks; nothing is fetched, and a bundle may not contain URLs, code or settings. |
-| KI2 | Every pack in a bundle passes the pack validator and every document goes through the normal import pipeline; a failing hash or size limit rejects the whole bundle before anything is installed. |
-| KI3 | An exported pack re-imports unchanged; bundle and pack versions are semver, every pack version is kept, and rollback stays one tap. An imported pack may not reuse a built-in pack's id and version. |
 | KI4 | Retrieval uses only ready documents embedded with the installed embedding model; other documents are shown as needing re-index. Every source shown names its document. |
-| KI5 | Relations between documents are computed from stored vectors and text only, are deterministic for the same data, and are deleted with their documents. |
-| KI6 | Document quality is reported as measured facts with their definitions; there is no overall quality score and no AI quality rating. |
-| KI7 | A conflict result is stored only if its schema validates and both quoted claims are found verbatim in their passages; it is labelled an AI opinion and never changes retrieval, documents or packs. |
-| KI8 | Conflict checks run only when the user asks, check at most five passage pairs per run, and can be cancelled. |
-| KI9 | An answer drawing on two or more documents attributes each claim to its source; the "may disagree" note comes from stored conflict results, not from the reply. |
-| KI10 | Everything stays offline and on the device; no new dependency. |
+| KI6 | Document quality is recorded as measured facts with their definitions; there is no overall quality score and no AI quality rating. (Recorded at index time; not yet shown on any screen.) |
