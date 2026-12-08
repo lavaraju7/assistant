@@ -78,9 +78,6 @@ data class PracticeUiState(
     val hasAudioPermission: Boolean = false,
     val showPermissionRationale: Boolean = false,
     val elapsedSeconds: Long = 0L,
-    val liveRmsDbfs: Double = -100.0,
-    val normalizedLevel: Float = 0.0f,
-    val recentAmplitudes: List<Float> = emptyList(),
     val lastRecordingUri: String? = null,
     val lastRecordingDurationMs: Long = 0L,
     val playbackState: PlaybackState = PlaybackState(),
@@ -95,6 +92,22 @@ data class PracticeUiState(
     /** True while recording when the live coach is wanted but no VAD model is installed. */
     val liveCoachNeedsVadModel: Boolean = false
 )
+
+/**
+ * The live input level, updated once per audio frame. Kept out of [PracticeUiState] so only the
+ * meter redraws at frame rate, not the whole Practice screen (PRAGMA_FINDINGS O7).
+ */
+data class LevelMeterState(
+    val liveRmsDbfs: Double = SILENT_DBFS,
+    val normalizedLevel: Float = 0.0f,
+    /** The newest [METER_HISTORY] levels, oldest first. */
+    val recentAmplitudes: List<Float> = emptyList()
+) {
+    companion object {
+        const val SILENT_DBFS = -100.0
+        const val METER_HISTORY = 30
+    }
+}
 
 @HiltViewModel
 class PracticeViewModel @Inject constructor(
@@ -116,6 +129,12 @@ class PracticeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(PracticeUiState())
     val uiState: StateFlow<PracticeUiState> = _uiState.asStateFlow()
+
+    private val _levelMeter = MutableStateFlow(LevelMeterState())
+    /** Frame-rate meter state, separate from [uiState] on purpose (O7). */
+    val levelMeter: StateFlow<LevelMeterState> = _levelMeter.asStateFlow()
+    /** Ring of the newest levels; only touched on the collecting (main) coroutine. */
+    private val amplitudeHistory = ArrayDeque<Float>(LevelMeterState.METER_HISTORY)
 
     var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
@@ -245,14 +264,12 @@ class PracticeViewModel @Inject constructor(
             it.copy(
                 recordingState = RecordingState.RECORDING,
                 elapsedSeconds = 0L,
-                recentAmplitudes = emptyList(),
-                liveRmsDbfs = -100.0,
-                normalizedLevel = 0.0f,
                 analyzedRecordingId = null,
                 isAnalyzing = false,
                 errorMessage = null
             )
         }
+        resetLevelMeter(keepHistory = false)
 
         recordedNudges = emptyList()
         recordingJob = viewModelScope.launch {
@@ -276,14 +293,12 @@ class PracticeViewModel @Inject constructor(
                     val normalized = dbfsToNormalized(dbfs)
                     val elapsedSec = timestampMs / 1000L
 
-                    _uiState.update { state ->
-                        val updatedAmplitudes = (state.recentAmplitudes + normalized).takeLast(30)
-                        state.copy(
-                            elapsedSeconds = elapsedSec,
-                            liveRmsDbfs = dbfs,
-                            normalizedLevel = normalized,
-                            recentAmplitudes = updatedAmplitudes
-                        )
+                    if (amplitudeHistory.size == LevelMeterState.METER_HISTORY) amplitudeHistory.removeFirst()
+                    amplitudeHistory.addLast(normalized)
+                    _levelMeter.value = LevelMeterState(dbfs, normalized, amplitudeHistory.toList())
+                    // The screen state changes only when the elapsed second does, not per frame.
+                    if (_uiState.value.elapsedSeconds != elapsedSec) {
+                        _uiState.update { it.copy(elapsedSeconds = elapsedSec) }
                     }
                 }
             } catch (e: Exception) {
@@ -367,11 +382,10 @@ class PracticeViewModel @Inject constructor(
                         lastRecordingUri = info.uri,
                         lastRecordingDurationMs = info.durationMs,
                         activeNudge = null,
-                        liveCoachNeedsVadModel = false,
-                        liveRmsDbfs = -100.0,
-                        normalizedLevel = 0.0f
+                        liveCoachNeedsVadModel = false
                     )
                 }
+                resetLevelMeter(keepHistory = true)
 
                 // Prepare audio player for reviewing the recording
                 audioPlayer.prepare(info.uri)
@@ -481,9 +495,6 @@ class PracticeViewModel @Inject constructor(
             it.copy(
                 recordingState = RecordingState.IDLE,
                 elapsedSeconds = 0L,
-                recentAmplitudes = emptyList(),
-                liveRmsDbfs = -100.0,
-                normalizedLevel = 0.0f,
                 lastRecordingUri = null,
                 lastRecordingDurationMs = 0L,
                 analyzedRecordingId = null,
@@ -529,6 +540,12 @@ class PracticeViewModel @Inject constructor(
         CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
             audioPlayer.release()
         }
+    }
+
+    /** Silences the meter; after a stop the waveform stays on screen ([keepHistory]). */
+    private fun resetLevelMeter(keepHistory: Boolean) {
+        if (!keepHistory) amplitudeHistory.clear()
+        _levelMeter.value = LevelMeterState(recentAmplitudes = amplitudeHistory.toList())
     }
 
     private data class LevelFrame(val timestampMs: Long, val nudge: LiveNudge?, val dbfs: Double)

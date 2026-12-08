@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.assistant.domain.practice.PracticeExercise
 import com.assistant.domain.speech.PlaybackState
 import com.assistant.domain.speech.PlaybackStatus
+import com.assistant.feature.practice.LevelMeterState
 import com.assistant.feature.practice.PracticeContent
 import com.assistant.feature.practice.PracticeUiState
 import com.assistant.feature.practice.RecordingState
@@ -144,9 +145,6 @@ class DevicePracticeVisualTest {
             hasConsent = true,
             hasAudioPermission = true,
             elapsedSeconds = 25L,
-            liveRmsDbfs = -18.5,
-            normalizedLevel = 0.69f,
-            recentAmplitudes = simulatedAmplitudes,
             selectedExercise = PracticeExercise.BUILT_IN_EXERCISES.first()
         )
 
@@ -154,6 +152,7 @@ class DevicePracticeVisualTest {
             MaterialTheme {
                 PracticeContent(
                     uiState = state,
+                    levelMeter = { LevelMeterState(liveRmsDbfs = -18.5, normalizedLevel = 0.69f, recentAmplitudes = simulatedAmplitudes) },
                     onNavigateBack = {},
                     onRecord = {},
                     onPause = {},
@@ -187,8 +186,6 @@ class DevicePracticeVisualTest {
             hasConsent = true,
             hasAudioPermission = true,
             elapsedSeconds = 25L,
-            liveRmsDbfs = -32.0,
-            normalizedLevel = 0.46f,
             selectedExercise = PracticeExercise.BUILT_IN_EXERCISES.first()
         )
 
@@ -196,6 +193,7 @@ class DevicePracticeVisualTest {
             MaterialTheme {
                 PracticeContent(
                     uiState = state,
+                    levelMeter = { LevelMeterState(liveRmsDbfs = -32.0, normalizedLevel = 0.46f) },
                     onNavigateBack = {},
                     onRecord = {},
                     onPause = {},

@@ -40,7 +40,7 @@ These are never traded away for convenience. If a task seems to need breaking on
 
 - Kotlin official code style. Package root `<applicationId>` chosen in M0 and recorded in README.md.
 - Domain packages: `domain.llm`, `domain.speech`, `domain.speech.metrics`, `domain.evaluation`, `domain.interview`, `domain.retrieval`, `domain.learning`, `domain.prompt`, `domain.common`.
-- UI: one package per feature under `feature.*`, each with a screen composable, a ViewModel exposing one `StateFlow<UiState>`, and no business logic.
+- UI: one package per feature under `feature.*`, each with a screen composable, a ViewModel exposing one `StateFlow<UiState>` (plus, where needed, one for frame-rate state: ARCHITECTURE.md decision 79), and no business logic.
 - Coroutines and Flow for all asynchronous work; no blocking calls on the main thread; native calls on a dedicated dispatcher.
 - Errors that the user can act on are typed results, not exceptions.
 - Prompts are versioned constants in `domain.prompt`; changing one bumps its version.

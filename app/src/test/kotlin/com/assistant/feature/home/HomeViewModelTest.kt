@@ -98,6 +98,7 @@ class HomeViewModelTest {
     ).apply {
         clock = { now }
         zone = this@HomeViewModelTest.zone
+        workDispatcher = dispatcher
     }
 
     @Before
@@ -176,7 +177,7 @@ class HomeViewModelTest {
         val sessions = FakeSessions(emptyList())
         val vm = HomeViewModel(FakeProfiles(), FakeModels(listOf(chatModel)), sessions,
             learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT))
-            .apply { clock = { now }; zone = this@HomeViewModelTest.zone }
+            .apply { clock = { now }; zone = this@HomeViewModelTest.zone; workDispatcher = dispatcher }
         advanceUntilIdle()
         sessions.all.value = emptyList() // triggers a recompute
         advanceUntilIdle()

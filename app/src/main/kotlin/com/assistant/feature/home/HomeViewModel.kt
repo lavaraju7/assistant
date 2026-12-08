@@ -31,11 +31,16 @@ import com.assistant.domain.session.ResumableSessions
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -90,6 +95,8 @@ class HomeViewModel @Inject constructor(
     /** Replaced in tests. */
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: ZoneId = ZoneId.systemDefault()
+    /** Where Home is rebuilt (O8); read when collection starts, so tests can replace it first. */
+    internal var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -109,11 +116,17 @@ class HomeViewModel @Inject constructor(
                 }
             } ?: flowOf(LearningData(emptyList(), emptyList(), emptyList()))
 
-            combine(baseFlow, learningFlow) { base, learning ->
-                // Observations have no stream; they change together with skills, which do.
-                val observations = learningRepository?.getAllObservations().orEmpty()
-                build(base, learning, observations)
-            }.collect { _uiState.value = it }
+            combine(baseFlow, learningFlow, ::Pair)
+                // One recording changes skills, attempts and sessions in a burst; rebuild once per
+                // burst, off the main thread (O8).
+                .conflate()
+                .map { (base, learning) ->
+                    // Observations have no stream; they change together with skills, which do.
+                    val observations = learningRepository?.getAllObservations().orEmpty()
+                    build(base, learning, observations)
+                }
+                .flowOn(workDispatcher)
+                .collect { _uiState.value = it }
         }
     }
 

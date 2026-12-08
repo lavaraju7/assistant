@@ -590,6 +590,7 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 76 | Retrieval: only ready documents with the installed embedding model, document titles on evidence, and one of the three slots reserved for a second document that clears the threshold. The 0.60 threshold and RRF stay; no reranker, no keyword-only rescue. (Owner, 2026-12-08, P2.6 C7.) | re-tune threshold; reranker model | Fixes real bugs and enables cross-document answers without a new model. |
 | 77 | *(Withdrawn 2026-12-08, decision 78.)* Cross-document reasoning is a conversation-prompt instruction (version bump) to attribute claims per source and say when sources differ, plus a UI note from stored conflict results. (Owner, 2026-12-08, P2.6 C8.) | multi-step agent | The model has no tools (Hard Rule 4); one call per reply. |
 | 78 | The roadmap ends at P2.5: P2.6 Knowledge intelligence and P2.7 Model personalization are removed. P2.6 Tasks 1–3 (docs, retrieval fixes, metadata and quality, schema 7) are kept; decisions 70–74 and 77 are withdrawn, and 75–76 stand only as built. (Owner, 2026-12-08.) | finish P2.6 and plan P2.7 | Owner's call; the kept work fixes real retrieval bugs and is tested. |
+| 79 | A ViewModel may expose a second StateFlow for state that changes at frame rate, kept out of its `UiState` so only the widget that shows it recomposes. First use: Practice's `levelMeter` (PRAGMA_FINDINGS O7). (Owner, 2026-12-08.) | keep the meter in `PracticeUiState` | Per-frame updates of one state recomposed the whole Practice screen. |
 
 ## 18. Risk register
 

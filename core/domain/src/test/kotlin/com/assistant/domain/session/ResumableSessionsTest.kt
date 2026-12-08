@@ -54,4 +54,19 @@ class ResumableSessionsTest {
     fun nothingToResumeForANewUser() {
         assertNull(ResumableSessions.mostRecent(emptyList(), awaiting))
     }
+
+    @Test
+    fun olderInterviewsAreNotCheckedOnceANewerOneIsWaiting() {
+        val sessions = listOf(
+            session("int-open-old", SessionType.INTERVIEW, 100),
+            session("int-done", SessionType.INTERVIEW, 150),
+            session("int-open", SessionType.INTERVIEW, 200)
+        )
+        val checked = mutableListOf<String>()
+
+        val offered = ResumableSessions.mostRecent(sessions) { checked += it.id; awaiting(it) }
+
+        assertEquals("int-open", offered?.id)
+        assertEquals(listOf("int-open"), checked)
+    }
 }

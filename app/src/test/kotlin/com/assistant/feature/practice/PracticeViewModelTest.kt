@@ -2,6 +2,7 @@ package com.assistant.feature.practice
 
 import com.assistant.testing.TestAudioKeySource
 import org.junit.Assert.assertNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.flow.map
 import com.assistant.domain.speech.live.LiveNudgeType
@@ -223,11 +224,39 @@ class PracticeViewModelTest {
         fakeRecorder.frameFlow.emit(AudioFrame(samples = samples, sampleRate = 16000, timestampMs = 1500L))
         advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(1L, state.elapsedSeconds)
-        assertTrue("RMS dBFS should be measured", state.liveRmsDbfs > -100.0)
-        assertTrue("Normalized level should be above 0", state.normalizedLevel > 0.0f)
-        assertEquals(1, state.recentAmplitudes.size)
+        assertEquals(1L, viewModel.uiState.value.elapsedSeconds)
+        val meter = viewModel.levelMeter.value
+        assertTrue("RMS dBFS should be measured", meter.liveRmsDbfs > -100.0)
+        assertTrue("Normalized level should be above 0", meter.normalizedLevel > 0.0f)
+        assertEquals(1, meter.recentAmplitudes.size)
+    }
+
+    @Test
+    fun meterKeepsOnlyTheNewestLevelsAndScreenStateChangesOncePerSecond() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        assertEquals(RecordingState.RECORDING, viewModel.uiState.value.recordingState)
+
+        val screenStates = mutableListOf<PracticeUiState>()
+        val watcher = backgroundScope.launch { viewModel.uiState.collect { screenStates += it } }
+        advanceUntilIdle()
+        screenStates.clear()
+
+        // 40 frames of 100 ms: 4 seconds of audio.
+        repeat(40) { i ->
+            fakeRecorder.frameFlow.emit(AudioFrame(samples = ShortArray(1600) { 8000 }, sampleRate = 16000, timestampMs = (i + 1) * 100L))
+            advanceUntilIdle()
+        }
+        watcher.cancel()
+
+        assertEquals(LevelMeterState.METER_HISTORY, viewModel.levelMeter.value.recentAmplitudes.size)
+        assertEquals(4L, viewModel.uiState.value.elapsedSeconds)
+        assertEquals("one screen update per elapsed second", 4, screenStates.size)
     }
 
     @Test

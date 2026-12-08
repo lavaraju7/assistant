@@ -16,8 +16,10 @@ object ResumableSessions {
     fun mostRecent(sessions: List<Session>, isInterviewAwaitingAnswer: (Session) -> Boolean): Session? {
         val live = sessions.filter { it.status != SessionStatus.CANCELLED }
         val newestFirst = compareByDescending<Session> { it.startedAt }.thenByDescending { it.id }
-        return live.filter { it.type == SessionType.INTERVIEW && isInterviewAwaitingAnswer(it) }
-            .sortedWith(newestFirst).firstOrNull()
+        // Newest first, then stop at the first waiting one: decoding every interview's state is
+        // the costly part (O8).
+        return live.filter { it.type == SessionType.INTERVIEW }
+            .sortedWith(newestFirst).firstOrNull(isInterviewAwaitingAnswer)
             ?: live.filter { it.type == SessionType.CHAT }.sortedWith(newestFirst).firstOrNull()
     }
 }

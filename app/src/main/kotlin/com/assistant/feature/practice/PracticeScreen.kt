@@ -103,6 +103,8 @@ fun PracticeScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Held as State and read only inside the meter, so frame-rate updates redraw just the meter (O7).
+    val levelMeter = viewModel.levelMeter.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Audio recording permission launcher
@@ -126,6 +128,7 @@ fun PracticeScreen(
 
     PracticeContent(
         uiState = uiState,
+        levelMeter = { levelMeter.value },
         onNavigateBack = onNavigateBack,
         onRecord = {
             viewModel.onRecordTapped(
@@ -171,6 +174,8 @@ fun PracticeScreen(
 @Composable
 fun PracticeContent(
     uiState: PracticeUiState,
+    /** Read lazily, inside [LiveAudioMeter] only (O7). */
+    levelMeter: () -> LevelMeterState = { LevelMeterState() },
     onNavigateBack: () -> Unit,
     onRecord: () -> Unit,
     onPause: () -> Unit,
@@ -394,9 +399,7 @@ fun PracticeContent(
                     // Live Level Meter & Waveform
                     LiveAudioMeter(
                         recordingState = uiState.recordingState,
-                        liveRmsDbfs = uiState.liveRmsDbfs,
-                        normalizedLevel = uiState.normalizedLevel,
-                        recentAmplitudes = uiState.recentAmplitudes
+                        level = levelMeter
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -577,10 +580,9 @@ private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, v
 @Composable
 fun LiveAudioMeter(
     recordingState: RecordingState,
-    liveRmsDbfs: Double,
-    normalizedLevel: Float,
-    recentAmplitudes: List<Float>
+    level: () -> LevelMeterState
 ) {
+    val (liveRmsDbfs, normalizedLevel, recentAmplitudes) = level()
     val isActive = recordingState == RecordingState.RECORDING || recordingState == RecordingState.PAUSED
     val animatedLevel by animateFloatAsState(
         targetValue = if (isActive) normalizedLevel else 0f,
