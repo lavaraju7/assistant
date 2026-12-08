@@ -29,5 +29,13 @@ data class DocumentEntity(
     val failureReason: String? = null,
 
     @ColumnInfo(name = "created_at")
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+
+    /** `DocumentMetadata` as JSON (P2.6 Task 3, schema 7). */
+    @ColumnInfo(name = "metadata_json")
+    val metadataJson: String? = null,
+
+    /** `DocumentQuality` as JSON, carrying its own `qualityVersion` (P2.6 Task 3, schema 7). */
+    @ColumnInfo(name = "quality_json")
+    val qualityJson: String? = null
 )

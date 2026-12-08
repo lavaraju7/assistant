@@ -53,6 +53,7 @@ class TextDocumentParser(override val format: DocumentFormat) : DocumentParser {
         if (sections.isEmpty()) {
             return DomainResult.Failure("Document has no readable content")
         }
-        return DomainResult.Success(ParsedDocument(sections))
+        val firstHeading = sections.firstNotNullOfOrNull { it.title?.takeIf(String::isNotBlank) }
+        return DomainResult.Success(ParsedDocument(sections, metadata = DocumentMetadata(title = firstHeading)))
     }
 }

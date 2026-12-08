@@ -20,7 +20,15 @@ data class ParsedSection(
     val page: Int? = null
 )
 
-data class ParsedDocument(val sections: List<ParsedSection>)
+/**
+ * @property metadata What the file says about itself, where the format has it (F8.3).
+ * @property pageCount Total pages, including pages with no text (PDF only), for [DocumentQuality].
+ */
+data class ParsedDocument(
+    val sections: List<ParsedSection>,
+    val metadata: DocumentMetadata = DocumentMetadata(),
+    val pageCount: Int? = null
+)
 
 /** One parser per [DocumentFormat]; implementations live in :core:domain (TXT/MD/JSON, pure JVM) or :core:data (EPUB/PDF). */
 interface DocumentParser {

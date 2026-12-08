@@ -42,6 +42,14 @@ class TextDocumentParserTest {
     }
 
     @Test
+    fun markdownTitleMetadataIsTheFirstHeadingAndPlainTextHasNone() {
+        val markdown = TextDocumentParser(DocumentFormat.MARKDOWN).parse("intro\n# First\nbody\n# Second\nmore".toByteArray())
+        assertEquals("First", (markdown as DomainResult.Success).data.metadata.title)
+        val txt = TextDocumentParser(DocumentFormat.TXT).parse("# Not a heading in TXT".toByteArray())
+        assertTrue((txt as DomainResult.Success).data.metadata.isEmpty)
+    }
+
+    @Test
     fun testEmptyDocumentIsRejected() {
         val result = TextDocumentParser(DocumentFormat.TXT).parse("   \n  ".toByteArray())
         assertTrue(result is DomainResult.Failure)

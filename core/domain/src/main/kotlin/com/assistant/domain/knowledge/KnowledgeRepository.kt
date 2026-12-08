@@ -12,7 +12,9 @@ data class KnowledgeDocument(
     val path: String,
     val status: DocumentStatus,
     val failureReason: String? = null,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    val metadata: DocumentMetadata? = null,
+    val quality: DocumentQuality? = null
 )
 
 data class EmbeddedChunk(
@@ -27,6 +29,8 @@ interface KnowledgeRepository {
     suspend fun getDocument(id: String): KnowledgeDocument?
     suspend fun saveDocument(document: KnowledgeDocument)
     suspend fun updateStatus(id: String, status: DocumentStatus, failureReason: String? = null)
+    /** Stores what the indexing job read and measured (P2.6 Task 3); replaces earlier values. */
+    suspend fun saveAnalysis(id: String, metadata: DocumentMetadata, quality: DocumentQuality)
     suspend fun getChunks(documentId: String): List<EmbeddedChunk>
     /**
      * Every stored chunk with its document's title and status, for the brute-force cosine scan

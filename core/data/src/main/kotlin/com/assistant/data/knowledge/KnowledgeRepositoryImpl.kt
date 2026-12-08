@@ -6,6 +6,8 @@ import com.assistant.data.db.entity.ChunkEntity
 import com.assistant.data.db.entity.DocumentEntity
 import com.assistant.domain.knowledge.DocumentChunk
 import com.assistant.domain.knowledge.DocumentFormat
+import com.assistant.domain.knowledge.DocumentMetadata
+import com.assistant.domain.knowledge.DocumentQuality
 import com.assistant.domain.knowledge.DocumentStatus
 import com.assistant.domain.knowledge.EmbeddedChunk
 import com.assistant.domain.knowledge.KnowledgeDocument
@@ -13,6 +15,8 @@ import com.assistant.domain.knowledge.KnowledgeRepository
 import com.assistant.domain.knowledge.RetrievalCandidate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,6 +37,10 @@ class KnowledgeRepositoryImpl @Inject constructor(
 
     override suspend fun updateStatus(id: String, status: DocumentStatus, failureReason: String?) {
         documentDao.updateStatus(id, status.name, failureReason)
+    }
+
+    override suspend fun saveAnalysis(id: String, metadata: DocumentMetadata, quality: DocumentQuality) {
+        documentDao.updateAnalysis(id, analysisJson.encodeToString(metadata), analysisJson.encodeToString(quality))
     }
 
     override suspend fun getChunks(documentId: String): List<EmbeddedChunk> =
@@ -77,8 +85,20 @@ private fun DocumentEntity.toDomain() = KnowledgeDocument(
     path = path,
     status = DocumentStatus.valueOf(status),
     failureReason = failureReason,
-    createdAtMs = createdAt
+    createdAtMs = createdAt,
+    metadata = metadataJson?.let { decodeOrNull<DocumentMetadata>(it) },
+    quality = qualityJson?.let { decodeOrNull<DocumentQuality>(it) }
 )
+
+/** Tolerates fields added by later versions; unreadable JSON reads as absent, not as a crash. */
+private val analysisJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+private inline fun <reified T> decodeOrNull(json: String): T? =
+    try {
+        analysisJson.decodeFromString<T>(json)
+    } catch (e: Exception) {
+        null
+    }
 
 private fun KnowledgeDocument.toEntity() = DocumentEntity(
     id = id,
@@ -88,7 +108,9 @@ private fun KnowledgeDocument.toEntity() = DocumentEntity(
     path = path,
     status = status.name,
     failureReason = failureReason,
-    createdAt = createdAtMs
+    createdAt = createdAtMs,
+    metadataJson = metadata?.let { analysisJson.encodeToString(it) },
+    qualityJson = quality?.let { analysisJson.encodeToString(it) }
 )
 
 private fun ChunkEntity.toDomain() = EmbeddedChunk(

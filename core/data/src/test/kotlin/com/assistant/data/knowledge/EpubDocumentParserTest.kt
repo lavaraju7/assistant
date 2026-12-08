@@ -15,7 +15,8 @@ class EpubDocumentParserTest {
     private fun buildEpub(
         chapters: List<Pair<String, String>>, // href to xhtml body
         includeContainer: Boolean = true,
-        includeOpf: Boolean = true
+        includeOpf: Boolean = true,
+        opfMetadata: String = ""
     ): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
@@ -45,7 +46,7 @@ class EpubDocumentParserTest {
                 zip.putNextEntry(ZipEntry("OEBPS/content.opf"))
                 zip.write(
                     ("""<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf">""" +
-                        "<manifest>$manifestItems</manifest><spine>$spineItems</spine></package>").toByteArray()
+                        "$opfMetadata<manifest>$manifestItems</manifest><spine>$spineItems</spine></package>").toByteArray()
                 )
                 zip.closeEntry()
             }
@@ -70,6 +71,26 @@ class EpubDocumentParserTest {
         assertEquals(2, doc.sections.size)
         assertEquals("First chapter text", doc.sections[0].text)
         assertEquals("Second chapter text", doc.sections[1].text)
+    }
+
+    @Test
+    fun dublinCoreTitleCreatorAndDateBecomeMetadata() {
+        val epub = buildEpub(
+            listOf("ch1.xhtml" to "Text"),
+            opfMetadata = "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">" +
+                "<dc:title> System Design Notes </dc:title><dc:creator>A. Author</dc:creator>" +
+                "<dc:creator>Second Author</dc:creator><dc:date>2024-03-01</dc:date></metadata>"
+        )
+        val metadata = (parser.parse(epub) as DomainResult.Success).data.metadata
+        assertEquals("System Design Notes", metadata.title)
+        assertEquals("A. Author", metadata.author)
+        assertEquals("2024-03-01", metadata.date)
+    }
+
+    @Test
+    fun anEpubWithoutMetadataStillParsesWithEmptyMetadata() {
+        val doc = (parser.parse(buildEpub(listOf("ch1.xhtml" to "Text"))) as DomainResult.Success).data
+        assertTrue(doc.metadata.isEmpty)
     }
 
     @Test

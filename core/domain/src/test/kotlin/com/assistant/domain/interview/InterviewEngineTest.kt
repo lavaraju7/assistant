@@ -451,6 +451,7 @@ class InterviewEngineTest {
             override suspend fun getDocument(id: String) = null
             override suspend fun saveDocument(document: com.assistant.domain.knowledge.KnowledgeDocument) {}
             override suspend fun updateStatus(id: String, status: com.assistant.domain.knowledge.DocumentStatus, failureReason: String?) {}
+            override suspend fun saveAnalysis(id: String, metadata: com.assistant.domain.knowledge.DocumentMetadata, quality: com.assistant.domain.knowledge.DocumentQuality) {}
             override suspend fun getChunks(documentId: String) = emptyList<com.assistant.domain.knowledge.EmbeddedChunk>()
             override suspend fun getRetrievalCandidates() = (listOf(com.assistant.domain.knowledge.EmbeddedChunk(chunk, floatArrayOf(1f, 0f), "bge-small"))).map { com.assistant.domain.knowledge.RetrievalCandidate(it, "Doc", com.assistant.domain.knowledge.DocumentStatus.READY) }
             override suspend fun getChunkEmbeddingModelIds() = emptyMap<String, Set<String>>()

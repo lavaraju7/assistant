@@ -3,6 +3,7 @@ package com.assistant.data.knowledge
 import android.content.Context
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.knowledge.DocumentFormat
+import com.assistant.domain.knowledge.DocumentMetadata
 import com.assistant.domain.knowledge.DocumentParser
 import com.assistant.domain.knowledge.ParsedDocument
 import com.assistant.domain.knowledge.ParsedSection
@@ -11,6 +12,9 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.ByteArrayInputStream
+import java.util.Calendar
+
+private const val MAX_METADATA_CHARS = 300
 
 /**
  * PDF parser (ARCHITECTURE.md section 10) using PdfBox-Android, position-sorted so multi-column
@@ -57,10 +61,28 @@ class PdfDocumentParser(context: Context) : DocumentParser {
             if (sections.isEmpty()) {
                 DomainResult.Failure("Scanned PDF with no text layer; OCR is not supported")
             } else {
-                DomainResult.Success(ParsedDocument(sections))
+                DomainResult.Success(ParsedDocument(sections, metadata = readMetadata(document), pageCount = pageCount))
             }
         } finally {
             document.close()
         }
+    }
+
+    /** Title, author and creation date from the PDF document information dictionary (F8.3). */
+    private fun readMetadata(document: PDDocument): DocumentMetadata {
+        val info = try {
+            document.documentInformation
+        } catch (e: Exception) {
+            null
+        } ?: return DocumentMetadata()
+        fun clean(value: String?) = value?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_METADATA_CHARS)
+        val date = try {
+            info.creationDate?.let { calendar ->
+                "%04d-%02d-%02d".format(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH))
+            }
+        } catch (e: Exception) {
+            null // malformed date strings are common in PDFs
+        }
+        return DocumentMetadata(title = clean(info.title), author = clean(info.author), date = date)
     }
 }

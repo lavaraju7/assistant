@@ -332,6 +332,7 @@ class SessionOrchestratorTest {
         override suspend fun getDocument(id: String) = null
         override suspend fun saveDocument(document: com.assistant.domain.knowledge.KnowledgeDocument) {}
         override suspend fun updateStatus(id: String, status: com.assistant.domain.knowledge.DocumentStatus, failureReason: String?) {}
+        override suspend fun saveAnalysis(id: String, metadata: com.assistant.domain.knowledge.DocumentMetadata, quality: com.assistant.domain.knowledge.DocumentQuality) {}
         override suspend fun getChunks(documentId: String) = allChunks.filter { it.chunk.documentId == documentId }
         override suspend fun getRetrievalCandidates() = (allChunks).map { com.assistant.domain.knowledge.RetrievalCandidate(it, "Doc", com.assistant.domain.knowledge.DocumentStatus.READY) }
         override suspend fun getChunkEmbeddingModelIds() = emptyMap<String, Set<String>>()

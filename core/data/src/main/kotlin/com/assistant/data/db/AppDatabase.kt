@@ -62,7 +62,7 @@ import com.assistant.data.db.entity.UserProfileEntity
         ExerciseAttemptEntity::class,
         LearningTrackPreferenceEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -350,6 +350,14 @@ abstract class AppDatabase : RoomDatabase() {
                         PRIMARY KEY(`track`)
                     )
                 """.trimIndent())
+            }
+        }
+
+        /** P2.6 Task 3: document metadata and measured quality, both nullable JSON (decision 75). */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `document` ADD COLUMN `metadata_json` TEXT")
+                db.execSQL("ALTER TABLE `document` ADD COLUMN `quality_json` TEXT")
             }
         }
     }

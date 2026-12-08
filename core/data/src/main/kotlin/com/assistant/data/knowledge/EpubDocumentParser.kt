@@ -2,6 +2,7 @@ package com.assistant.data.knowledge
 
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.knowledge.DocumentFormat
+import com.assistant.domain.knowledge.DocumentMetadata
 import com.assistant.domain.knowledge.DocumentParser
 import com.assistant.domain.knowledge.ParsedDocument
 import com.assistant.domain.knowledge.ParsedSection
@@ -15,6 +16,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 private const val MAX_ENTRY_BYTES = 30L * 1024 * 1024
 private const val MAX_TOTAL_EXTRACTED_BYTES = 200L * 1024 * 1024
+private const val MAX_METADATA_CHARS = 300
 
 /**
  * EPUB parser (ARCHITECTURE.md section 10): unzip, read spine order from the OPF, strip XHTML
@@ -67,8 +69,36 @@ class EpubDocumentParser : DocumentParser {
         if (sections.isEmpty()) {
             return DomainResult.Failure("EPUB has no readable text content")
         }
-        return DomainResult.Success(ParsedDocument(sections))
+        val metadata = try {
+            readMetadata(opfBytes)
+        } catch (e: Exception) {
+            DocumentMetadata() // metadata is optional; the text was read
+        }
+        return DomainResult.Success(ParsedDocument(sections, metadata = metadata))
     }
+
+    /** Dublin Core title, first creator and date from the OPF `<metadata>` block (F8.3). */
+    private fun readMetadata(opfBytes: ByteArray): DocumentMetadata {
+        val doc = parseXml(opfBytes)
+        val allElements = doc.getElementsByTagName("*")
+        val metadataElement = (0 until allElements.length)
+            .map { allElements.item(it) as Element }
+            .firstOrNull { localName(it.tagName) == "metadata" }
+            ?: return DocumentMetadata()
+        fun first(name: String): String? {
+            val children = metadataElement.getElementsByTagName("*")
+            for (i in 0 until children.length) {
+                val el = children.item(i) as Element
+                if (localName(el.tagName) == name) {
+                    el.textContent?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.take(MAX_METADATA_CHARS) }
+                }
+            }
+            return null
+        }
+        return DocumentMetadata(title = first("title"), author = first("creator"), date = first("date"))
+    }
+
+    private fun localName(tagName: String) = tagName.substringAfter(':')
 
     private fun readZipEntries(bytes: ByteArray): Map<String, ByteArray> {
         val result = mutableMapOf<String, ByteArray>()

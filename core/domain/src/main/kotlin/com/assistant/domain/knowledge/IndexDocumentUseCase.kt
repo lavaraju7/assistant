@@ -47,6 +47,11 @@ class IndexDocumentUseCase(
             emit(IndexingProgress.Failed(documentId, reason))
             return@flow
         }
+        knowledgeRepository.saveAnalysis(
+            documentId,
+            parsedDocument.metadata,
+            DocumentQuality.measure(bytes.size.toLong(), parsedDocument, allChunks)
+        )
 
         val embeddingModel = modelRepository.getInstalledModelsByRole(ModelRole.EMBEDDING).firstOrNull()
         if (embeddingModel == null) {

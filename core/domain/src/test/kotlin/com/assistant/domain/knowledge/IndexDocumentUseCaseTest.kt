@@ -72,6 +72,7 @@ class IndexDocumentUseCaseTest {
         val documents = mutableMapOf<String, KnowledgeDocument>()
         val chunksByDocument = mutableMapOf<String, MutableList<EmbeddedChunk>>()
         val statusUpdates = mutableListOf<Pair<String, DocumentStatus>>()
+        val analyses = mutableMapOf<String, Pair<DocumentMetadata, DocumentQuality>>()
 
         override fun observeDocuments(): Flow<List<KnowledgeDocument>> = flowOf(documents.values.toList())
         override suspend fun getDocument(id: String): KnowledgeDocument? = documents[id]
@@ -81,6 +82,9 @@ class IndexDocumentUseCaseTest {
         override suspend fun updateStatus(id: String, status: DocumentStatus, failureReason: String?) {
             statusUpdates.add(id to status)
             documents[id]?.let { documents[id] = it.copy(status = status, failureReason = failureReason) }
+        }
+        override suspend fun saveAnalysis(id: String, metadata: DocumentMetadata, quality: DocumentQuality) {
+            analyses[id] = metadata to quality
         }
         override suspend fun getChunks(documentId: String): List<EmbeddedChunk> = chunksByDocument[documentId] ?: emptyList()
         override suspend fun getRetrievalCandidates() = (chunksByDocument.values.flatten()).map { com.assistant.domain.knowledge.RetrievalCandidate(it, "Doc", com.assistant.domain.knowledge.DocumentStatus.READY) }
@@ -123,6 +127,30 @@ class IndexDocumentUseCaseTest {
         assertEquals(DocumentStatus.READY, knowledgeRepository.documents["doc-1"]?.status)
         assertEquals(1, knowledgeRepository.getChunks("doc-1").size)
         assertEquals("bge-small", knowledgeRepository.getChunks("doc-1")[0].embeddingModelId)
+    }
+
+    @Test
+    fun indexingStoresTheParsedMetadataAndMeasuredQuality() = runTest {
+        val knowledgeRepository = FakeKnowledgeRepository()
+        knowledgeRepository.documents["doc-1"] = KnowledgeDocument(
+            id = "doc-1", title = "notes.md", category = "general", format = DocumentFormat.MARKDOWN,
+            path = "/x", status = DocumentStatus.PENDING, createdAtMs = 0
+        )
+        val useCase = IndexDocumentUseCase(
+            knowledgeRepository = knowledgeRepository,
+            embeddingEngine = FakeEmbeddingEngine(),
+            modelRepository = FakeModelRepository(listOf(embeddingModel)),
+            chunker = DocumentChunker(targetTokens = 1000, overlapTokens = 10)
+        )
+        val bytes = "# Caching guide\nCaches keep hot data close.\n## Eviction\nLRU drops the oldest entry.".toByteArray()
+
+        useCase.execute("doc-1", TextDocumentParser(DocumentFormat.MARKDOWN), bytes).toList()
+
+        val (metadata, quality) = knowledgeRepository.analyses.getValue("doc-1")
+        assertEquals("Caching guide", metadata.title)
+        assertEquals(bytes.size.toLong(), quality.fileBytes)
+        assertEquals(2, quality.headingCount)
+        assertEquals(knowledgeRepository.getChunks("doc-1").size, quality.chunkCount)
     }
 
     @Test

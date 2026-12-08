@@ -635,6 +635,28 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun testMigration6To7KeepsDocumentsAndAddsAnalysisColumns() {
+        val testDbName = "test_migration_6_7.db"
+        context.deleteDatabase(testDbName)
+
+        val dbV6 = migrationHelper.createDatabase(testDbName, 6)
+        dbV6.execSQL(
+            "INSERT INTO document (id, title, category, format, path, status, failure_reason, created_at) VALUES ('doc_67', 'Notes', 'user notes', 'TXT', '/d', 'READY', NULL, 1000)"
+        )
+        dbV6.close()
+
+        val dbV7 = migrationHelper.runMigrationsAndValidate(testDbName, 7, true, AppDatabase.MIGRATION_6_7)
+        dbV7.query("SELECT title, metadata_json, quality_json FROM document WHERE id = 'doc_67'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Notes", c.getString(0))
+            assertTrue(c.isNull(1))
+            assertTrue(c.isNull(2))
+        }
+        dbV7.close()
+        context.deleteDatabase(testDbName)
+    }
+
+    @Test
     fun testLearningPreferencesRepositoryRoundTripOnRealDatabase() = runBlocking {
         val repo = com.assistant.data.learning.LearningPreferencesRepositoryImpl(database.learningPreferenceDao())
         assertEquals(null, repo.get())

@@ -22,6 +22,9 @@ interface DocumentDao {
     @Query("UPDATE document SET status = :status, failure_reason = :failureReason WHERE id = :id")
     suspend fun updateStatus(id: String, status: String, failureReason: String?)
 
+    @Query("UPDATE document SET metadata_json = :metadataJson, quality_json = :qualityJson WHERE id = :id")
+    suspend fun updateAnalysis(id: String, metadataJson: String, qualityJson: String)
+
     @Query("DELETE FROM document WHERE id = :id")
     suspend fun deleteDocument(id: String)
 }
