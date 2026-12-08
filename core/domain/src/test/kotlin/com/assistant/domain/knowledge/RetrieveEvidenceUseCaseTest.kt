@@ -48,13 +48,17 @@ class RetrieveEvidenceUseCaseTest {
         override suspend fun getStorageStats(): StorageStats = StorageStats(0, 0, 0)
     }
 
-    private class FakeKnowledgeRepository(private val allChunks: List<EmbeddedChunk>) : KnowledgeRepository {
+    private class FakeKnowledgeRepository(
+        private val allChunks: List<EmbeddedChunk>,
+        private val candidates: List<RetrievalCandidate>? = null
+    ) : KnowledgeRepository {
         override fun observeDocuments(): Flow<List<KnowledgeDocument>> = flowOf(emptyList())
         override suspend fun getDocument(id: String): KnowledgeDocument? = null
         override suspend fun saveDocument(document: KnowledgeDocument) {}
         override suspend fun updateStatus(id: String, status: DocumentStatus, failureReason: String?) {}
         override suspend fun getChunks(documentId: String): List<EmbeddedChunk> = allChunks.filter { it.chunk.documentId == documentId }
-        override suspend fun getAllChunks(): List<EmbeddedChunk> = allChunks
+        override suspend fun getRetrievalCandidates() = candidates ?: (allChunks).map { com.assistant.domain.knowledge.RetrievalCandidate(it, "Doc", com.assistant.domain.knowledge.DocumentStatus.READY) }
+        override suspend fun getChunkEmbeddingModelIds() = emptyMap<String, Set<String>>()
         override suspend fun saveChunks(chunks: List<EmbeddedChunk>) {}
         override suspend fun clearChunks(documentId: String) {}
         override suspend fun deleteDocument(id: String) {}
@@ -77,7 +81,8 @@ class RetrieveEvidenceUseCaseTest {
         assertEquals(1, result.evidenceChunks.size)
         assertEquals(1, result.evidenceChunks[0].sourceIndex)
         assertEquals("cache invalidation strategies", result.evidenceChunks[0].text)
-        assertEquals(matching.chunk, result.chunksBySourceIndex[1])
+        assertEquals(matching.chunk.copy(documentTitle = "Doc"), result.chunksBySourceIndex[1])
+        assertEquals("Doc · Section 0", result.evidenceChunks[0].title)
     }
 
     @Test
@@ -127,7 +132,10 @@ class RetrieveEvidenceUseCaseTest {
         val keywordHit = chunk(1, "the keyword-relevant chunk")
         val useCase = RetrieveEvidenceUseCase(
             knowledgeRepository = FakeKnowledgeRepository(
-                listOf(EmbeddedChunk(chunk(0, "semantic match"), floatArrayOf(1f, 0f), "bge-small"))
+                listOf(
+                    EmbeddedChunk(chunk(0, "semantic match"), floatArrayOf(1f, 0f), "bge-small"),
+                    EmbeddedChunk(keywordHit, floatArrayOf(0f, 1f), "bge-small") // no semantic similarity
+                )
             ),
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
@@ -139,5 +147,59 @@ class RetrieveEvidenceUseCaseTest {
 
         assertEquals(2, result.evidenceChunks.size)
         assertTrue(result.chunksBySourceIndex.values.any { it.index == 1 })
+    }
+
+    private fun candidate(chunk: DocumentChunk, vector: FloatArray, modelId: String, status: DocumentStatus, title: String) =
+        RetrievalCandidate(EmbeddedChunk(chunk, vector, modelId), title, status)
+
+    @Test
+    fun onlyReadyDocumentsEmbeddedWithTheInstalledModelAreSearched() = runTest {
+        val ready = candidate(chunk(0, "ready text"), floatArrayOf(1f, 0f), "bge-small", DocumentStatus.READY, "Ready doc")
+        val indexing = candidate(DocumentChunk("doc-2", 0, null, null, "half indexed"), floatArrayOf(1f, 0f), "bge-small", DocumentStatus.INDEXING, "Indexing doc")
+        val failed = candidate(DocumentChunk("doc-3", 0, null, null, "failed"), floatArrayOf(1f, 0f), "bge-small", DocumentStatus.FAILED, "Failed doc")
+        val otherModel = candidate(DocumentChunk("doc-4", 0, null, null, "old vectors"), floatArrayOf(1f, 0f), "minilm", DocumentStatus.READY, "Old doc")
+        val useCase = RetrieveEvidenceUseCase(
+            knowledgeRepository = FakeKnowledgeRepository(emptyList(), listOf(ready, indexing, failed, otherModel)),
+            embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
+            modelRepository = FakeModelRepository(listOf(embeddingModel)),
+            similarityThreshold = 0.5f
+        )
+
+        val result = useCase.execute("query")
+
+        assertEquals(listOf("Ready doc · Section 0"), result.evidenceChunks.map { it.title })
+    }
+
+    @Test
+    fun aKeywordHitFromADocumentThatIsNotRetrievableIsDropped() = runTest {
+        val ready = candidate(chunk(0, "semantic match"), floatArrayOf(1f, 0f), "bge-small", DocumentStatus.READY, "Ready doc")
+        val staleChunk = DocumentChunk("doc-old", 0, null, null, "keyword match in stale doc")
+        val stale = candidate(staleChunk, floatArrayOf(1f, 0f), "minilm", DocumentStatus.READY, "Old doc")
+        val useCase = RetrieveEvidenceUseCase(
+            knowledgeRepository = FakeKnowledgeRepository(emptyList(), listOf(ready, stale)),
+            embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
+            modelRepository = FakeModelRepository(listOf(embeddingModel)),
+            keywordSearch = KeywordSearch { _, _ -> listOf(com.assistant.domain.retrieval.ScoredChunk(staleChunk, 1f)) },
+            similarityThreshold = 0.5f
+        )
+
+        val result = useCase.execute("query")
+
+        assertEquals(listOf("semantic match"), result.evidenceChunks.map { it.text })
+    }
+
+    @Test
+    fun evidenceFromAChunkWithNoSectionOrPageIsTitledByItsDocument() = runTest {
+        val bare = candidate(DocumentChunk("doc-5", 0, null, null, "plain text"), floatArrayOf(1f, 0f), "bge-small", DocumentStatus.READY, "notes.txt")
+        val useCase = RetrieveEvidenceUseCase(
+            knowledgeRepository = FakeKnowledgeRepository(emptyList(), listOf(bare)),
+            embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
+            modelRepository = FakeModelRepository(listOf(embeddingModel)),
+            similarityThreshold = 0.5f
+        )
+
+        val result = useCase.execute("query")
+
+        assertEquals("notes.txt", result.evidenceChunks.single().title)
     }
 }

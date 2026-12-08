@@ -1,5 +1,9 @@
 package com.assistant.feature.knowledge
 
+import kotlinx.coroutines.flow.combine
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.knowledge.RetrievalEligibility
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.data.knowledge.ImportDocumentUseCase
@@ -38,6 +42,8 @@ data class KnowledgeLibraryUiState(
     val importProgressText: String? = null,
     val openedDocumentId: String? = null,
     val openedDocumentChunks: List<DocumentChunk> = emptyList(),
+    /** Ready documents embedded with another embedding model; retrieval skips them (KI4). */
+    val reindexNeededIds: Set<String> = emptySet(),
     val userMessage: String? = null
 ) {
     /** Search always covers every document; otherwise the opened folder's documents, or none (folders shown). */
@@ -70,7 +76,8 @@ data class KnowledgeLibraryUiState(
 @HiltViewModel
 class KnowledgeLibraryViewModel @Inject constructor(
     private val knowledgeRepository: KnowledgeRepository,
-    private val importDocumentUseCase: ImportDocumentUseCase
+    private val importDocumentUseCase: ImportDocumentUseCase,
+    private val modelRepository: ModelRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(KnowledgeLibraryUiState())
@@ -78,10 +85,22 @@ class KnowledgeLibraryViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            knowledgeRepository.observeDocuments().collectLatest { docs ->
-                _uiState.update { it.copy(documents = docs.sortedByDescending { d -> d.createdAtMs }) }
-            }
+            combine(knowledgeRepository.observeDocuments(), modelRepository.getInstalledModels()) { docs, _ -> docs }
+                .collectLatest { docs ->
+                    _uiState.update { it.copy(documents = docs.sortedByDescending { d -> d.createdAtMs }) }
+                    val reindexNeeded = reindexNeededIds(docs)
+                    _uiState.update { it.copy(reindexNeededIds = reindexNeeded) }
+                }
         }
+    }
+
+    /** Same embedding-model choice as retrieval ([com.assistant.domain.knowledge.RetrieveEvidenceUseCase]). */
+    private suspend fun reindexNeededIds(docs: List<KnowledgeDocument>): Set<String> {
+        val installedId = modelRepository.getInstalledModelsByRole(ModelRole.EMBEDDING).firstOrNull()?.id
+        val modelIdsByDocument = knowledgeRepository.getChunkEmbeddingModelIds()
+        return docs.filter {
+            RetrievalEligibility.needsReindex(it.status, modelIdsByDocument[it.id].orEmpty(), installedId)
+        }.mapTo(mutableSetOf()) { it.id }
     }
 
     fun updateSearchQuery(query: String) {

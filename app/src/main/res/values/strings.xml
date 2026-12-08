@@ -571,4 +571,7 @@
     <string name="settings_live_coach_active">Active</string>
     <string name="settings_live_coach_vibrate">Vibrate with each hint</string>
     <string name="replay_legend_live_nudge">Live hint</string>
+    <string name="chat_passage_page">page %1$d</string>
+    <string name="library_needs_reindex">Needs re-index</string>
+    <string name="library_needs_reindex_explanation">Indexed with a different embedding model, so answers do not use it. Re-index it to use it again.</string>
 </resources>

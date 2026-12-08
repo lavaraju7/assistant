@@ -10,6 +10,7 @@ import com.assistant.domain.knowledge.DocumentStatus
 import com.assistant.domain.knowledge.EmbeddedChunk
 import com.assistant.domain.knowledge.KnowledgeDocument
 import com.assistant.domain.knowledge.KnowledgeRepository
+import com.assistant.domain.knowledge.RetrievalCandidate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -37,7 +38,19 @@ class KnowledgeRepositoryImpl @Inject constructor(
     override suspend fun getChunks(documentId: String): List<EmbeddedChunk> =
         chunkDao.getChunksForDocument(documentId).map { it.toDomain() }
 
-    override suspend fun getAllChunks(): List<EmbeddedChunk> = chunkDao.getAllChunks().map { it.toDomain() }
+    override suspend fun getRetrievalCandidates(): List<RetrievalCandidate> =
+        chunkDao.getChunksWithDocument().map {
+            RetrievalCandidate(
+                embedded = it.chunk.toDomain(),
+                documentTitle = it.documentTitle,
+                documentStatus = DocumentStatus.valueOf(it.documentStatus)
+            )
+        }
+
+    override suspend fun getChunkEmbeddingModelIds(): Map<String, Set<String>> =
+        chunkDao.getDocumentEmbeddingModels()
+            .groupBy({ it.documentId }, { it.embeddingModelId })
+            .mapValues { (_, ids) -> ids.toSet() }
 
     override suspend fun saveChunks(chunks: List<EmbeddedChunk>) {
         if (chunks.isEmpty()) return

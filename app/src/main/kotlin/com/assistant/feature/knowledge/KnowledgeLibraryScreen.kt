@@ -57,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.assistant.R
 import androidx.compose.ui.unit.dp
 import com.assistant.domain.knowledge.DocumentStatus
 import com.assistant.domain.knowledge.KnowledgeDocument
@@ -212,6 +214,7 @@ fun KnowledgeLibraryScreen(
                         DocumentCard(
                             document = document,
                             isBusy = uiState.importingDocumentId == document.id,
+                            needsReindex = document.id in uiState.reindexNeededIds,
                             progressText = uiState.importProgressText,
                             onOpen = { viewModel.openDocument(document.id) },
                             onReindex = { viewModel.reindex(document.id) },
@@ -228,6 +231,7 @@ fun KnowledgeLibraryScreen(
 private fun DocumentCard(
     document: KnowledgeDocument,
     isBusy: Boolean,
+    needsReindex: Boolean,
     progressText: String?,
     onOpen: () -> Unit,
     onReindex: () -> Unit,
@@ -242,7 +246,15 @@ private fun DocumentCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 com.assistant.ui.components.PillChip(text = document.format.name)
                 Spacer(modifier = Modifier.width(8.dp))
-                StatusChip(status = document.status, failureReason = document.failureReason)
+                StatusChip(status = document.status, failureReason = document.failureReason, needsReindex = needsReindex)
+            }
+            if (needsReindex) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.library_needs_reindex_explanation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (isBusy && progressText != null) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -267,17 +279,20 @@ private fun DocumentCard(
 }
 
 @Composable
-private fun StatusChip(status: DocumentStatus, failureReason: String?) {
-    val label = when (status) {
+private fun StatusChip(status: DocumentStatus, failureReason: String?, needsReindex: Boolean) {
+    val label = if (needsReindex) stringResource(R.string.library_needs_reindex) else when (status) {
         DocumentStatus.PENDING -> "Pending"
         DocumentStatus.INDEXING -> "Indexing…"
         DocumentStatus.READY -> "Ready"
         DocumentStatus.FAILED -> "Failed" + (failureReason?.let { ": $it" } ?: "")
     }
-    val tint = when (status) {
-        DocumentStatus.READY -> MaterialTheme.colorScheme.primary
-        DocumentStatus.FAILED -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = when {
+        needsReindex -> MaterialTheme.colorScheme.tertiary
+        else -> when (status) {
+            DocumentStatus.READY -> MaterialTheme.colorScheme.primary
+            DocumentStatus.FAILED -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
     }
     com.assistant.ui.components.PillChip(
         text = label,

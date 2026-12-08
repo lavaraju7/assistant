@@ -129,7 +129,7 @@ class DeviceKnowledgeRepositoryTest {
     }
 
     @Test
-    fun testGetAllChunksSpansMultipleDocuments() = runBlocking {
+    fun testRetrievalCandidatesSpanMultipleDocuments() = runBlocking {
         repository.saveDocument(sampleDocument("doc-1"))
         repository.saveDocument(sampleDocument("doc-2"))
         repository.saveChunks(
@@ -139,9 +139,10 @@ class DeviceKnowledgeRepositoryTest {
             )
         )
 
-        val all = repository.getAllChunks()
+        val all = repository.getRetrievalCandidates()
 
         assertEquals(2, all.size)
-        assertEquals(setOf("doc-1", "doc-2"), all.map { it.chunk.documentId }.toSet())
+        assertEquals(setOf("doc-1", "doc-2"), all.map { it.embedded.chunk.documentId }.toSet())
+        assertEquals(mapOf("doc-1" to setOf("m"), "doc-2" to setOf("m")), repository.getChunkEmbeddingModelIds())
     }
 }

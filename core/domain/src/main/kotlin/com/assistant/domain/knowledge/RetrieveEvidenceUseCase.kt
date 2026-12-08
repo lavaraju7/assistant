@@ -14,7 +14,7 @@ data class RetrievedEvidence(
 )
 
 /**
- * Embeds the query, runs [HybridRetrieval] over every indexed chunk, and numbers the results as
+ * Embeds the query, runs [HybridRetrieval] over the chunks [RetrievalEligibility] allows (KI4), and numbers the results as
  * `[S1]`-style [EvidenceChunk]s for [com.assistant.domain.prompt.PromptBuilder] (ARCHITECTURE.md
  * sections 5, 6, 10). Additive by design (P1): when nothing clears the similarity threshold this
  * returns no evidence and the caller's prompt simply omits `<retrieved_evidence>`.
@@ -33,8 +33,8 @@ class RetrieveEvidenceUseCase(
         val embeddingModel = modelRepository.getInstalledModelsByRole(ModelRole.EMBEDDING).firstOrNull()
             ?: return RetrievedEvidence(emptyList(), emptyMap())
 
-        val allChunks = knowledgeRepository.getAllChunks()
-        if (allChunks.isEmpty()) return RetrievedEvidence(emptyList(), emptyMap())
+        val candidates = RetrievalEligibility.select(knowledgeRepository.getRetrievalCandidates(), embeddingModel.id)
+        if (candidates.isEmpty()) return RetrievedEvidence(emptyList(), emptyMap())
 
         val embedBlock: suspend () -> FloatArray = { embeddingEngine.embed(listOf(query)).first() }
         val queryEmbedding = if (residencyManager != null) {
@@ -43,14 +43,13 @@ class RetrieveEvidenceUseCase(
             embedBlock()
         }
 
-        val candidates = allChunks.map { it.chunk to it.embedding }
         val ranked = hybridRetrieval.retrieve(query, queryEmbedding, candidates, limit)
 
         val chunksBySourceIndex = mutableMapOf<Int, DocumentChunk>()
         val evidenceChunks = ranked.mapIndexed { index, chunk ->
             val sourceIndex = index + 1
             chunksBySourceIndex[sourceIndex] = chunk
-            EvidenceChunk(sourceIndex = sourceIndex, title = chunk.sectionTitle ?: "Document ${chunk.documentId}", text = chunk.text)
+            EvidenceChunk(sourceIndex = sourceIndex, title = chunk.attributionLabel(), text = chunk.text)
         }
 
         return RetrievedEvidence(evidenceChunks, chunksBySourceIndex)

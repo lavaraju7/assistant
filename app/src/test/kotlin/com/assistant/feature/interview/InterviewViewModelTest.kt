@@ -127,7 +127,8 @@ class InterviewViewModelTest {
         override suspend fun saveDocument(document: com.assistant.domain.knowledge.KnowledgeDocument) {}
         override suspend fun updateStatus(id: String, status: com.assistant.domain.knowledge.DocumentStatus, failureReason: String?) {}
         override suspend fun getChunks(documentId: String) = emptyList<com.assistant.domain.knowledge.EmbeddedChunk>()
-        override suspend fun getAllChunks() = emptyList<com.assistant.domain.knowledge.EmbeddedChunk>()
+        override suspend fun getRetrievalCandidates() = emptyList<com.assistant.domain.knowledge.RetrievalCandidate>()
+        override suspend fun getChunkEmbeddingModelIds() = emptyMap<String, Set<String>>()
         override suspend fun saveChunks(chunks: List<com.assistant.domain.knowledge.EmbeddedChunk>) {}
         override suspend fun clearChunks(documentId: String) {}
         override suspend fun deleteDocument(id: String) {}

@@ -32,7 +32,7 @@ class HybridRetrievalTest {
             keywordSearch = FakeKeywordSearch(listOf(ScoredChunk(keywordOnly, 1f))),
             similarityThreshold = 0.5f
         )
-        val candidates = listOf(semanticTop to floatArrayOf(1f, 0f))
+        val candidates = listOf(semanticTop to floatArrayOf(1f, 0f), keywordOnly to floatArrayOf(0f, 1f))
 
         val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), candidates)
 
@@ -54,5 +54,33 @@ class HybridRetrievalTest {
         val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), candidates, limit = 3)
 
         assertEquals(3, result.size)
+    }
+
+    @Test
+    fun keywordHitsOutsideTheCandidatesAreIgnored() = runTest {
+        val semanticTop = chunk(0, "semantic match")
+        val notACandidate = DocumentChunk("other-doc", 3, null, null, "keyword match")
+        val retrieval = HybridRetrieval(
+            keywordSearch = FakeKeywordSearch(listOf(ScoredChunk(notACandidate, 1f))),
+            similarityThreshold = 0.5f
+        )
+
+        val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), listOf(semanticTop to floatArrayOf(1f, 0f)))
+
+        assertEquals(listOf(semanticTop), result)
+    }
+
+    @Test
+    fun aKeywordHitUsesTheCandidateInstanceSoItKeepsItsDocumentTitle() = runTest {
+        val titled = chunk(4, "keyword match").copy(documentTitle = "Guide")
+        val fromIndex = chunk(4, "keyword match") // the full-text index has no titles
+        val retrieval = HybridRetrieval(
+            keywordSearch = FakeKeywordSearch(listOf(ScoredChunk(fromIndex, 1f))),
+            similarityThreshold = 0.5f
+        )
+
+        val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), listOf(titled to floatArrayOf(1f, 0f)))
+
+        assertEquals("Guide", result.single().documentTitle)
     }
 }

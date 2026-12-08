@@ -469,7 +469,8 @@ fun CitedPassagesDialog(chunks: List<com.assistant.domain.knowledge.DocumentChun
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 chunks.forEach { chunk ->
-                    val label = listOfNotNull(chunk.sectionTitle, chunk.page?.let { "page $it" }).joinToString(" · ")
+                    val pageLabel = chunk.page?.let { stringResource(R.string.chat_passage_page, it) }
+                    val label = listOfNotNull(chunk.documentTitle, chunk.sectionTitle, pageLabel).joinToString(" · ")
                     if (label.isNotBlank()) {
                         Text(label, style = MaterialTheme.typography.labelMedium)
                     }

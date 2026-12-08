@@ -28,8 +28,13 @@ interface KnowledgeRepository {
     suspend fun saveDocument(document: KnowledgeDocument)
     suspend fun updateStatus(id: String, status: DocumentStatus, failureReason: String? = null)
     suspend fun getChunks(documentId: String): List<EmbeddedChunk>
-    /** All chunks of every READY document, for the brute-force cosine scan (ARCHITECTURE.md section 10). */
-    suspend fun getAllChunks(): List<EmbeddedChunk>
+    /**
+     * Every stored chunk with its document's title and status, for the brute-force cosine scan
+     * (ARCHITECTURE.md section 10). Not filtered: [RetrievalEligibility] decides what is used (KI4).
+     */
+    suspend fun getRetrievalCandidates(): List<RetrievalCandidate>
+    /** Distinct embedding model ids of each document's chunks, keyed by document id (KI4). */
+    suspend fun getChunkEmbeddingModelIds(): Map<String, Set<String>>
     suspend fun saveChunks(chunks: List<EmbeddedChunk>)
     /** Removes a document's chunks without deleting the document row, for a clean re-index. */
     suspend fun clearChunks(documentId: String)

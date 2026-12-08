@@ -83,7 +83,8 @@ class IndexDocumentUseCaseTest {
             documents[id]?.let { documents[id] = it.copy(status = status, failureReason = failureReason) }
         }
         override suspend fun getChunks(documentId: String): List<EmbeddedChunk> = chunksByDocument[documentId] ?: emptyList()
-        override suspend fun getAllChunks(): List<EmbeddedChunk> = chunksByDocument.values.flatten()
+        override suspend fun getRetrievalCandidates() = (chunksByDocument.values.flatten()).map { com.assistant.domain.knowledge.RetrievalCandidate(it, "Doc", com.assistant.domain.knowledge.DocumentStatus.READY) }
+        override suspend fun getChunkEmbeddingModelIds() = emptyMap<String, Set<String>>()
         override suspend fun saveChunks(chunks: List<EmbeddedChunk>) {
             for (chunk in chunks) {
                 chunksByDocument.getOrPut(chunk.chunk.documentId) { mutableListOf() }.add(chunk)
