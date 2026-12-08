@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
+import com.assistant.di.AppModule
 import javax.inject.Named
 import kotlin.math.log10
 import kotlin.math.sqrt
@@ -124,7 +125,12 @@ class PracticeViewModel @Inject constructor(
     private val learningRepository: LearningRepository? = null,
     private val sessionRepository: SessionRepository? = null,
     /** Optional speech-timing model (P2.2, decision 47); null in tests that do not need it. */
-    private val alignmentEngine: ForcedAlignmentEngine? = null
+    private val alignmentEngine: ForcedAlignmentEngine? = null,
+    /**
+     * App-wide scope for the analysis, so leaving the screen does not cancel it half-done (F18).
+     * Null in tests that do not need it: the analysis then runs in [viewModelScope].
+     */
+    @Named(AppModule.APPLICATION_SCOPE) private val applicationScope: CoroutineScope? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
@@ -139,6 +145,8 @@ class PracticeViewModel @Inject constructor(
     var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     private var recordingJob: Job? = null
+    /** Set on the main thread when the screen is gone; read there before navigating. */
+    private var isCleared = false
     private var nudgeClearJob: Job? = null
     private var liveCoach: LiveCoachSession? = null
     /** Nudges shown during the last recording, stored with its report (LC7). */
@@ -421,13 +429,14 @@ class PracticeViewModel @Inject constructor(
         }
         if (!claimed) return
 
-        viewModelScope.launch(workDispatcher) {
+        val exerciseId = _uiState.value.selectedExercise.id
+        val nudges = recordedNudges
+        (applicationScope ?: viewModelScope).launch(workDispatcher) {
             try {
-                val exerciseId = _uiState.value.selectedExercise.id
                 val result = analysisPipeline.analyse(
                     uri = uri,
                     durationMs = durationMs,
-                    liveNudges = recordedNudges,
+                    liveNudges = nudges,
                     onProgress = { step -> _uiState.update { it.copy(analysisProgress = step) } }
                 ) { recordingId, createdAt, totalDurationMs ->
                     // A completed PRACTICE session so this recording's assessments can feed skills (M10 Task 3a).
@@ -465,7 +474,8 @@ class PracticeViewModel @Inject constructor(
                 }
 
                 withContext(Dispatchers.Main) {
-                    onNavigateToAnalytics(recordingId)
+                    // The analysis is saved either way; only open its report if the user is still here.
+                    if (!isCleared) onNavigateToAnalytics(recordingId)
                 }
             } catch (e: SpeechAnalysisPipeline.RecordingMissing) {
                 _uiState.update { it.copy(isAnalyzing = false, errorMessage = e.message) }
@@ -534,6 +544,7 @@ class PracticeViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        isCleared = true
         recordingJob?.cancel()
         // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
         // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.

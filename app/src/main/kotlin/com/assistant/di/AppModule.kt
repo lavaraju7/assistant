@@ -33,6 +33,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import javax.inject.Named
 import javax.inject.Singleton
@@ -40,6 +43,18 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    /** Name of the app-wide scope for work that must outlive the screen that started it (F18). */
+    const val APPLICATION_SCOPE = "applicationScope"
+
+    /**
+     * Work started here keeps running when its screen closes, but not when the process dies. It is
+     * never cancelled; each job handles its own errors (SupervisorJob keeps one failure local).
+     */
+    @Provides
+    @Singleton
+    @Named(APPLICATION_SCOPE)
+    fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Provides
     @Singleton

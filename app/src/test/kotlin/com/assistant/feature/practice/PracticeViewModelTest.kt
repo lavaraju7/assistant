@@ -140,7 +140,7 @@ class PracticeViewModelTest {
         override suspend fun clearAll() = Unit
     }
 
-    private fun createViewModel() = PracticeViewModel(
+    private fun createViewModel(applicationScope: kotlinx.coroutines.CoroutineScope? = null) = PracticeViewModel(
         audioRecorder = fakeRecorder,
         audioPlayer = fakePlayer,
         profileRepository = fakeRepo,
@@ -152,7 +152,8 @@ class PracticeViewModelTest {
         recordingRepository = fakeRecRepo,
         speechSettingsRepository = fakeSpeechSettings,
         sessionRepository = fakeSessionRepo,
-        alignmentEngine = fakeAligner
+        alignmentEngine = fakeAligner,
+        applicationScope = applicationScope
     ).apply {
         workDispatcher = testDispatcher
     }
@@ -384,6 +385,31 @@ class PracticeViewModelTest {
         val report = fakeRecRepo.getSpeechReport(navigatedRecordingId!!)
         assertNotNull(report)
         assertTrue((report?.pace?.value?.overallWpm ?: 0.0) >= 0.0)
+    }
+
+    @Test
+    fun analysisFinishesAfterTheScreenIsClosedButDoesNotNavigate() = runTest(testDispatcher) {
+        val sessions = SavingSessionRepository()
+        fakeSessionRepo = sessions
+        viewModel = createViewModel(applicationScope = backgroundScope)
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        var navigated = false
+        viewModel.analyzeRecording { navigated = true }
+        // The user leaves Practice before the analysis has run (F18).
+        androidx.lifecycle.ViewModelStore().apply { put("practice", viewModel) }.clear()
+        advanceUntilIdle()
+
+        assertEquals(1, fakeRecRepo.getAllRecordings().size)
+        assertEquals(1, sessions.saved.size)
+        assertFalse("no navigation from a closed screen", navigated)
     }
 
     @Test
