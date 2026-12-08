@@ -57,13 +57,11 @@ class EvaluationViewModel @Inject constructor(
 
     val recordingId: String? = savedStateHandle["recordingId"]
     val turnId: String? = savedStateHandle["turnId"]
-    val initialAnswerText: String? = savedStateHandle["answerText"]
 
     private val _uiState = MutableStateFlow(
         EvaluationUiState(
             recordingId = recordingId,
-            turnId = turnId,
-            userAnswer = initialAnswerText ?: ""
+            turnId = turnId
         )
     )
     val uiState: StateFlow<EvaluationUiState> = _uiState.asStateFlow()
@@ -99,15 +97,14 @@ class EvaluationViewModel @Inject constructor(
                 return@launch
             }
 
-            // 2. Fetch transcript if from a recording and answer text wasn't directly passed
-            var answer = _uiState.value.userAnswer
-            if (answer.isBlank() && !recordingId.isNullOrBlank()) {
-                val words = recordingRepository.getTranscriptWords(recordingId)
-                if (words.isNotEmpty()) {
-                    answer = words.joinToString(" ") { it.word }
-                    _uiState.update { it.copy(userAnswer = answer) }
-                }
+            // 2. Load the answer from storage: the route carries ids only, never the text (S9).
+            val answer = when {
+                !turnId.isNullOrBlank() -> sessionRepository?.getTurn(turnId)?.text.orEmpty()
+                !recordingId.isNullOrBlank() ->
+                    recordingRepository.getTranscriptWords(recordingId).joinToString(" ") { it.word }
+                else -> ""
             }
+            _uiState.update { it.copy(userAnswer = answer) }
 
             // 3. Auto-start evaluation if answer is present
             if (answer.isNotBlank()) {
@@ -142,11 +139,7 @@ class EvaluationViewModel @Inject constructor(
             if (!currentRecId.isNullOrBlank()) {
                 val speechReport = recordingRepository.getSpeechReport(currentRecId)
                 if (speechReport != null) {
-                    speechFacts = SpeechFactsContext(
-                        wpm = speechReport.pace.value.overallWpm,
-                        pauseCount = speechReport.pauses.value.count,
-                        fillerCount = speechReport.fluency.value.fillersCount
-                    )
+                    speechFacts = SpeechFactsContext.from(speechReport)
                     asrLowConfidence = speechReport.pace.confidence == MetricConfidence.LOW
                 }
             }

@@ -1,5 +1,6 @@
 package com.assistant.domain.speech.metrics
 
+import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.speech.live.AcousticFrame
 import com.assistant.domain.speech.live.SyllableRateEstimator
 import com.assistant.domain.speech.AsrCapabilities
@@ -35,7 +36,7 @@ object SpeechMetricsCalculator {
 
     fun compute(
         pcm: ShortArray,
-        sampleRate: Int = 16000,
+        sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
         totalDurationMs: Long,
         segments: List<SpeechSegment>,
         words: List<AsrWord>,

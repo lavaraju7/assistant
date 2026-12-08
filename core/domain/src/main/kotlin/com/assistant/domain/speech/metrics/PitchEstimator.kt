@@ -1,5 +1,6 @@
 package com.assistant.domain.speech.metrics
 
+import com.assistant.domain.speech.SpeechAudio
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.ln
@@ -57,7 +58,7 @@ data class PitchMetrics(
  * - Reports median F0, semitone variability, and 5th–95th percentile range.
  */
 class YinPitchEstimator(
-    val sampleRate: Int = 16000,
+    val sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
     val frameDurationMs: Double = 40.0,
     val hopDurationMs: Double = 10.0,
     val minFrequency: Double = 60.0,

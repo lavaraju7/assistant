@@ -94,7 +94,7 @@ class KnowledgeLibraryViewModel @Inject constructor(
         }
     }
 
-    /** Same embedding-model choice as retrieval ([com.assistant.domain.knowledge.RetrieveEvidenceUseCase]). */
+    /** Same embedding-model choice as retrieval ([com.assistant.domain.retrieval.RetrieveEvidenceUseCase]). */
     private suspend fun reindexNeededIds(docs: List<KnowledgeDocument>): Set<String> {
         val installedId = modelRepository.getInstalledModelsByRole(ModelRole.EMBEDDING).firstOrNull()?.id
         val modelIdsByDocument = knowledgeRepository.getChunkEmbeddingModelIds()

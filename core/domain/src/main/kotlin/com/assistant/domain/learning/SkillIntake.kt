@@ -1,5 +1,6 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.evaluation.AssessmentListener
 import com.assistant.domain.evaluation.AssessmentKind
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.learning.adaptive.TopicKnowledge
@@ -20,7 +21,16 @@ import java.util.UUID
 class SkillIntake(
     private val learningRepository: LearningRepository,
     private val clock: () -> Long = System::currentTimeMillis
-) {
+) : AssessmentListener {
+
+    override suspend fun onAssessmentStored(
+        assessment: AssessmentRecord,
+        sessionId: String,
+        dimensionNames: Map<String, String>,
+        topic: String?
+    ) {
+        record(assessment, sessionId, dimensionNames, topic)
+    }
 
     data class Summary(
         val observationsRecorded: Int,

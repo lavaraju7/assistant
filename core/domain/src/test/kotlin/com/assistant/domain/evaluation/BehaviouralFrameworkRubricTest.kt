@@ -1,6 +1,6 @@
 package com.assistant.domain.evaluation
 
-import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.common.BehaviouralFramework
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

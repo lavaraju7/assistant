@@ -192,7 +192,7 @@ class ProgressViewModelTest {
 
         // Measured pace trend
         assertNotNull(state.measuredPaceTrend)
-        assertEquals("Speech Pace", state.measuredPaceTrend!!.title)
+        assertEquals(MeasuredMetric.PACE, state.measuredPaceTrend!!.metric)
         assertEquals(6, state.measuredPaceTrend!!.points.size)
         // Baseline should exist since >= 5 values
         assertNotNull(state.measuredPaceTrend!!.currentBaseline)

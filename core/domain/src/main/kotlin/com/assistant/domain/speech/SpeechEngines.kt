@@ -14,7 +14,7 @@ interface AudioRecorder {
 
 data class AudioFrame(
     val samples: ShortArray,
-    val sampleRate: Int = 16000,
+    val sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
     val timestampMs: Long
 ) {
     override fun equals(other: Any?): Boolean {

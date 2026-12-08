@@ -1,12 +1,15 @@
-package com.assistant.domain.knowledge
+package com.assistant.domain.retrieval
 
+import com.assistant.domain.prompt.EvidenceSource
+import com.assistant.domain.knowledge.RetrievalEligibility
+import com.assistant.domain.knowledge.DocumentChunk
+import com.assistant.domain.knowledge.KnowledgeRepository
+import com.assistant.domain.residency.runWith
 import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.prompt.EvidenceChunk
 import com.assistant.domain.residency.ModelResidencyManager
-import com.assistant.domain.retrieval.HybridRetrieval
-import com.assistant.domain.retrieval.KeywordSearch
 
 data class RetrievedEvidence(
     val evidenceChunks: List<EvidenceChunk>,
@@ -25,11 +28,14 @@ class RetrieveEvidenceUseCase(
     private val modelRepository: ModelRepository,
     keywordSearch: KeywordSearch = KeywordSearch { _, _ -> emptyList() },
     private val residencyManager: ModelResidencyManager? = null,
-    similarityThreshold: Float = 0.60f
-) {
-    private val hybridRetrieval = HybridRetrieval(keywordSearch = keywordSearch, similarityThreshold = similarityThreshold)
+    private val config: RetrievalConfig = RetrievalConfig()
+) : EvidenceSource {
 
-    suspend fun execute(query: String, limit: Int = 3): RetrievedEvidence {
+    override suspend fun evidenceFor(query: String): List<EvidenceChunk> = execute(query).evidenceChunks
+
+    private val hybridRetrieval = HybridRetrieval(keywordSearch = keywordSearch, config = config)
+
+    suspend fun execute(query: String, limit: Int = config.topK): RetrievedEvidence {
         val embeddingModel = modelRepository.getInstalledModelsByRole(ModelRole.EMBEDDING).firstOrNull()
             ?: return RetrievedEvidence(emptyList(), emptyMap())
 
@@ -37,11 +43,7 @@ class RetrieveEvidenceUseCase(
         if (candidates.isEmpty()) return RetrievedEvidence(emptyList(), emptyMap())
 
         val embedBlock: suspend () -> FloatArray = { embeddingEngine.embed(listOf(query)).first() }
-        val queryEmbedding = if (residencyManager != null) {
-            residencyManager.withModel(embeddingModel) { embedBlock() }
-        } else {
-            embedBlock()
-        }
+        val queryEmbedding = residencyManager.runWith(embeddingModel) { embedBlock() }
 
         val ranked = hybridRetrieval.retrieve(query, queryEmbedding, candidates, limit)
 

@@ -1,5 +1,6 @@
 package com.assistant.speech
 
+import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
@@ -24,13 +25,14 @@ import com.assistant.engine.speech.audio.AudioStorageCipher
 import kotlinx.coroutines.flow.flow
 import java.io.File
 import java.util.UUID
+import javax.inject.Inject
 
 /**
  * Recording → VAD → ASR → optional word timing → speech report → saved recording (P2.5 Task 8,
  * decision 67). Moved unchanged from `PracticeViewModel` so Practice and interviews share it.
  * The caller owns everything around it: sessions, exercise attempts and UI state.
  */
-class SpeechAnalysisPipeline(
+class SpeechAnalysisPipeline @Inject constructor(
     private val audioCipher: AudioStorageCipher,
     private val vadEngine: VadEngine,
     private val asrEngine: AsrEngine,
@@ -63,7 +65,7 @@ class SpeechAnalysisPipeline(
 
         // 1. Decrypt audio to PCM ShortArray
         val pcm = audioCipher.decryptToShortArray(file)
-        val totalDurationMs = if (durationMs > 0) durationMs else (pcm.size * 1000L) / 16000L
+        val totalDurationMs = if (durationMs > 0) durationMs else SpeechAudio.durationMs(pcm.size.toLong())
 
         onProgress("Detecting speech segments...")
 
@@ -76,8 +78,8 @@ class SpeechAnalysisPipeline(
                 val end = minOf(offset + frameSize, pcm.size)
                 val chunk = pcm.copyOfRange(offset, end)
                 val frame = if (chunk.size == frameSize) chunk else chunk.copyOf(frameSize)
-                emit(AudioFrame(samples = frame, sampleRate = 16000, timestampMs = timestampMs))
-                timestampMs += (frameSize * 1000L) / 16000L
+                emit(AudioFrame(samples = frame, sampleRate = SpeechAudio.SAMPLE_RATE_HZ, timestampMs = timestampMs))
+                timestampMs += SpeechAudio.durationMs(frameSize.toLong())
                 offset += frameSize
             }
         }
@@ -145,7 +147,7 @@ class SpeechAnalysisPipeline(
         val fillerLexicon = speechSettingsRepository.getFillerLexicon()
         val report = SpeechMetricsCalculator.compute(
             pcm = pcm,
-            sampleRate = 16000,
+            sampleRate = SpeechAudio.SAMPLE_RATE_HZ,
             totalDurationMs = totalDurationMs,
             segments = segments,
             words = asrResult.words,
@@ -176,7 +178,7 @@ class SpeechAnalysisPipeline(
             id = recordingId,
             filePath = savedPath,
             durationMs = totalDurationMs,
-            sampleRate = 16000,
+            sampleRate = SpeechAudio.SAMPLE_RATE_HZ,
             fileSizeBytes = if (savedPath.isNotEmpty()) file.length() else 0L,
             createdAt = System.currentTimeMillis(),
             retentionDeadline = retentionDeadline

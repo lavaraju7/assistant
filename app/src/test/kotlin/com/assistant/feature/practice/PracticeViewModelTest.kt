@@ -145,14 +145,14 @@ class PracticeViewModelTest {
         audioPlayer = fakePlayer,
         profileRepository = fakeRepo,
         recordingsDir = tempDir,
-        audioCipher = fakeCipher,
         vadEngine = fakeVad,
-        asrEngine = fakeAsr,
         modelRepository = fakeModelRepo,
         recordingRepository = fakeRecRepo,
         speechSettingsRepository = fakeSpeechSettings,
+        analysisPipeline = com.assistant.speech.SpeechAnalysisPipeline(
+            fakeCipher, fakeVad, fakeAsr, fakeModelRepo, fakeRecRepo, fakeSpeechSettings, fakeAligner
+        ),
         sessionRepository = fakeSessionRepo,
-        alignmentEngine = fakeAligner,
         applicationScope = applicationScope
     ).apply {
         workDispatcher = testDispatcher

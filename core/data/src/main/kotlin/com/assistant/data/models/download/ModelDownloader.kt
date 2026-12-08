@@ -1,5 +1,6 @@
 package com.assistant.data.models.download
 
+import com.assistant.data.files.Sha256
 import android.app.DownloadManager
 import android.content.Context
 import android.database.Cursor
@@ -13,10 +14,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.net.URI
 import java.net.URL
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,17 +55,7 @@ class ModelDownloader @Inject constructor(
         fun verifySha256(file: File, expectedSha256: String): Boolean {
             if (!file.exists() || !file.isFile) return false
 
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(64 * 1024)
-            FileInputStream(file).use { fis ->
-                var read: Int
-                while (fis.read(buffer).also { read = it } != -1) {
-                    digest.update(buffer, 0, read)
-                }
-            }
-            val calculatedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
-
-            val matches = calculatedSha256.equals(expectedSha256.trim(), ignoreCase = true)
+            val matches = Sha256.matches(Sha256.hex(file), expectedSha256)
             if (!matches) {
                 file.delete()
             }

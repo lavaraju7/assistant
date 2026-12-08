@@ -6,9 +6,7 @@ import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.residency.ModelResidencyManager
-import com.assistant.domain.speech.AsrEngine
 import com.assistant.domain.speech.AudioRecorder
-import com.assistant.domain.speech.ForcedAlignmentEngine
 import com.assistant.domain.speech.RecordingRepository
 import com.assistant.domain.speech.RecordingTarget
 import com.assistant.domain.speech.SpeechSettingsRepository
@@ -17,7 +15,6 @@ import com.assistant.domain.speech.live.LiveCoachLevel
 import com.assistant.domain.speech.live.LiveCoachSession
 import com.assistant.domain.speech.live.LiveNudge
 import com.assistant.domain.speech.live.SyllableRateEstimator
-import com.assistant.engine.speech.audio.AudioStorageCipher
 import com.assistant.domain.profile.ProfilePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -69,14 +66,8 @@ class SpokenAnswerRecorder @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val speechSettingsRepository: SpeechSettingsRepository,
     private val residencyManager: ModelResidencyManager,
-    audioCipher: AudioStorageCipher,
-    asrEngine: AsrEngine,
-    alignmentEngine: ForcedAlignmentEngine
+    private val pipeline: SpeechAnalysisPipeline
 ) : SpokenAnswerInput {
-
-    private val pipeline = SpeechAnalysisPipeline(
-        audioCipher, vadEngine, asrEngine, modelRepository, recordingRepository, speechSettingsRepository, alignmentEngine
-    )
 
     private var liveCoach: LiveCoachSession? = null
 

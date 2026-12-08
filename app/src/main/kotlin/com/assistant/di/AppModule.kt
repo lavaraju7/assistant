@@ -10,7 +10,7 @@ import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.interview.InterviewEngine
 import com.assistant.domain.knowledge.IndexDocumentUseCase
 import com.assistant.domain.knowledge.KnowledgeRepository
-import com.assistant.domain.knowledge.RetrieveEvidenceUseCase
+import com.assistant.domain.retrieval.RetrieveEvidenceUseCase
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.llm.LlmEngine

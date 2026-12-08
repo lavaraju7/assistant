@@ -1,5 +1,7 @@
 package com.assistant.feature.recordings
 
+import com.assistant.ui.components.formatBytes
+import com.assistant.ui.components.formatClock
 import com.assistant.ui.components.formatListDateTime
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
@@ -287,7 +289,7 @@ fun RecordingCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${formatDuration(recording.durationMs)} • ${formatBytes(recording.fileSizeBytes)}",
+                        text = "${formatClock(recording.durationMs)} • ${formatBytes(recording.fileSizeBytes)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -322,7 +324,7 @@ fun RecordingCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = formatDuration(playbackPositionMs),
+                        text = formatClock(playbackPositionMs),
                         style = MaterialTheme.typography.labelSmall
                     )
                     Slider(
@@ -334,7 +336,7 @@ fun RecordingCard(
                             .padding(horizontal = 8.dp)
                     )
                     Text(
-                        text = formatDuration(recording.durationMs),
+                        text = formatClock(recording.durationMs),
                         style = MaterialTheme.typography.labelSmall
                     )
                     IconButton(onClick = onStop, modifier = Modifier.size(24.dp)) {
@@ -362,19 +364,5 @@ fun RecordingCard(
     }
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024) return String.format(Locale.US, "%.1f KB", kb)
-    val mb = kb / 1024.0
-    return String.format(Locale.US, "%.2f MB", mb)
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalSec = ms / 1000
-    val min = totalSec / 60
-    val sec = totalSec % 60
-    return String.format(Locale.US, "%02d:%02d", min, sec)
-}
 
 private fun formatDate(timestamp: Long): String = formatListDateTime(timestamp)

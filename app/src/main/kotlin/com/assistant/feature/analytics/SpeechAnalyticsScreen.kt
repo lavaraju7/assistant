@@ -1,5 +1,6 @@
 package com.assistant.feature.analytics
 
+import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -171,7 +172,7 @@ fun SpeechAnalyticsContent(
                     ) {
                         SuggestionChip(
                             onClick = {},
-                            label = { Text("Duration: ${formatDuration(recording.durationMs)}") }
+                            label = { Text("Duration: ${formatClock(recording.durationMs)}") }
                         )
                         SuggestionChip(
                             onClick = {},
@@ -490,7 +491,7 @@ fun PauseGapRow(gap: PauseEvent) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "${formatDuration(gap.startMs)} • ${gap.durationMs} ms",
+            text = "${formatClock(gap.startMs)} • ${gap.durationMs} ms",
             style = MaterialTheme.typography.labelSmall
         )
         Text(
@@ -827,7 +828,7 @@ fun ObservationsCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${formatDuration(obs.startMs)} - ${obs.text}",
+                            text = "${formatClock(obs.startMs)} - ${obs.text}",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -923,9 +924,3 @@ fun ConfidenceDetailsDialog(
     )
 }
 
-private fun formatDuration(ms: Long): String {
-    val totalSec = ms / 1000
-    val min = totalSec / 60
-    val sec = totalSec % 60
-    return String.format(Locale.US, "%02d:%02d", min, sec)
-}

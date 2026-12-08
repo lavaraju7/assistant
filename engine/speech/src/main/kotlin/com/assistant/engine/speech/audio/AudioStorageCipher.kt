@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import com.assistant.domain.speech.SpeechAudio
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
@@ -96,7 +97,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
 
     fun createEncryptedWriter(
         outputFile: File,
-        sampleRate: Int = 16000,
+        sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
         channels: Int = 1,
         bitsPerSample: Int = 16
     ): EncryptedWavWriter {
@@ -126,7 +127,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
                 throw IllegalArgumentException("Invalid encrypted audio file: incomplete metadata")
             }
 
-            var samples = ShortArray(16_000 * 60) // one minute at 16 kHz; grows as needed
+            var samples = ShortArray(SpeechAudio.SAMPLE_RATE_HZ * 60) // one minute at 16 kHz; grows as needed
             var sampleCount = 0
             val key = getOrCreateKey()
             val lenBuf = ByteArray(4)
@@ -174,7 +175,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
     fun decryptToWavFile(
         encryptedFile: File,
         outputWavFile: File,
-        sampleRate: Int = 16000,
+        sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
         channels: Int = 1
     ) {
         val samples = decryptToShortArray(encryptedFile)
@@ -190,7 +191,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
      */
     fun decryptToWavBytes(
         encryptedFile: File,
-        sampleRate: Int = 16000,
+        sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
         channels: Int = 1
     ): ByteArray {
         val samples = decryptToShortArray(encryptedFile)
@@ -202,7 +203,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
     fun decryptToWavStream(
         encryptedFile: File,
         out: OutputStream,
-        sampleRate: Int = 16000,
+        sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
         channels: Int = 1
     ) {
         val samples = decryptToShortArray(encryptedFile)
@@ -248,7 +249,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
 class EncryptedWavWriter(
     private val outputFile: File,
     private val secretKey: SecretKey,
-    val sampleRate: Int = 16000,
+    val sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
     val channels: Int = 1,
     val bitsPerSample: Int = 16
 ) : AutoCloseable {

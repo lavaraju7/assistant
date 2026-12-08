@@ -25,9 +25,7 @@ import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.speech.AsrChunk
 import com.assistant.domain.speech.AsrChunkPlanner
-import com.assistant.domain.speech.ForcedAlignmentEngine
 import com.assistant.domain.speech.TranscriptAligner
-import com.assistant.domain.speech.AsrEngine
 import com.assistant.domain.speech.AsrResult
 import com.assistant.domain.speech.AudioFrame
 import com.assistant.domain.speech.AudioPlayer
@@ -41,7 +39,6 @@ import com.assistant.domain.speech.SpeechSegment
 import com.assistant.domain.speech.SpeechSettingsRepository
 import com.assistant.domain.speech.VadEngine
 import com.assistant.domain.speech.metrics.SpeechMetricsCalculator
-import com.assistant.engine.speech.audio.AudioStorageCipher
 import com.assistant.speech.SpeechAnalysisPipeline
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -116,16 +113,14 @@ class PracticeViewModel @Inject constructor(
     private val audioPlayer: AudioPlayer,
     private val profileRepository: UserProfileRepository,
     @Named("recordingsDir") private val recordingsDir: File,
-    private val audioCipher: AudioStorageCipher,
     private val vadEngine: VadEngine,
-    private val asrEngine: AsrEngine,
     private val modelRepository: ModelRepository,
     private val recordingRepository: RecordingRepository,
     private val speechSettingsRepository: SpeechSettingsRepository,
+    /** Shared with interviews (P2.5 Task 8); injected so tests can see it (S10). */
+    private val analysisPipeline: SpeechAnalysisPipeline,
     private val learningRepository: LearningRepository? = null,
     private val sessionRepository: SessionRepository? = null,
-    /** Optional speech-timing model (P2.2, decision 47); null in tests that do not need it. */
-    private val alignmentEngine: ForcedAlignmentEngine? = null,
     /**
      * App-wide scope for the analysis, so leaving the screen does not cancel it half-done (F18).
      * Null in tests that do not need it: the analysis then runs in [viewModelScope].
@@ -151,11 +146,6 @@ class PracticeViewModel @Inject constructor(
     private var liveCoach: LiveCoachSession? = null
     /** Nudges shown during the last recording, stored with its report (LC7). */
     private var recordedNudges: List<LiveNudge> = emptyList()
-
-    /** Shared with interviews (P2.5 Task 8); built here so the constructor is unchanged. */
-    private val analysisPipeline = SpeechAnalysisPipeline(
-        audioCipher, vadEngine, asrEngine, modelRepository, recordingRepository, speechSettingsRepository, alignmentEngine
-    )
 
     init {
         loadConsentStatus()

@@ -1,5 +1,7 @@
 package com.assistant.domain.speech.live
 
+import com.assistant.domain.speech.SpeechAudio
+
 /**
  * One recording's live coach (P2.3): recorder chunks in, at most one nudge out per chunk.
  * Joins [LiveFrameAnalyzer], [LiveSpeechTracker] and [LiveCoachPolicy]; holds no Android types.
@@ -8,7 +10,7 @@ package com.assistant.domain.speech.live
 class LiveCoachSession(
     level: LiveCoachLevel,
     personalRateThreshold: Double?,
-    sampleRate: Int = 16_000
+    sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ
 ) {
     private val analyzer = LiveFrameAnalyzer(sampleRate)
     private val tracker = LiveSpeechTracker()

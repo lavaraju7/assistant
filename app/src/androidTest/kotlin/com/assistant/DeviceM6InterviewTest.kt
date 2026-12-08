@@ -19,7 +19,7 @@ import com.assistant.domain.evaluation.EvaluateInterviewContentUseCase
 import com.assistant.domain.evaluation.EvaluationProgress
 import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.evaluation.InterviewContentEvaluationRequest
-import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.interview.InterviewEngine
 import com.assistant.domain.interview.InterviewMode

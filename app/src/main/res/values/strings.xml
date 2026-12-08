@@ -130,6 +130,12 @@
     <string name="insights_drills_note">Many things change at once, so this shows what happened alongside the drill, not what it caused.</string>
     <string name="home_open_plan">See your plan for the week</string>
     <string name="progress_open_plan">Your plan for the week</string>
+    <string name="progress_metric_pace_title">Speech Pace</string>
+    <string name="progress_metric_pace_unit">WPM</string>
+    <string name="progress_metric_pauses_title">Pause Frequency</string>
+    <string name="progress_metric_pauses_unit">pauses/min</string>
+    <string name="progress_metric_fillers_title">Filler Word Rate</string>
+    <string name="progress_metric_fillers_unit">fillers / 100 words</string>
     <string name="plan_title">Your plan</string>
     <string name="plan_intro">Seven days of practice, about %1$d minutes a day, chosen from your priorities and history. It updates as you practise.</string>
     <string name="plan_today">Today</string>

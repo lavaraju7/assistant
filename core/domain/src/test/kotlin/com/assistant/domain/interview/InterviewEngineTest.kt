@@ -445,7 +445,7 @@ class InterviewEngineTest {
         override suspend fun unload() {}
     }
 
-    private fun buildRetrieveEvidenceUseCase(matchingChunkText: String): com.assistant.domain.knowledge.RetrieveEvidenceUseCase {
+    private fun buildRetrieveEvidenceUseCase(matchingChunkText: String): com.assistant.domain.retrieval.RetrieveEvidenceUseCase {
         val chunk = com.assistant.domain.knowledge.DocumentChunk("doc-1", 0, "Library notes", null, matchingChunkText)
         val knowledgeRepository = object : com.assistant.domain.knowledge.KnowledgeRepository {
             override fun observeDocuments() = flowOf(emptyList<com.assistant.domain.knowledge.KnowledgeDocument>())
@@ -460,14 +460,14 @@ class InterviewEngineTest {
             override suspend fun clearChunks(documentId: String) {}
             override suspend fun deleteDocument(id: String) {}
         }
-        return com.assistant.domain.knowledge.RetrieveEvidenceUseCase(
+        return com.assistant.domain.retrieval.RetrieveEvidenceUseCase(
             knowledgeRepository = knowledgeRepository,
             embeddingEngine = FakeEmbeddingEngineForInterview(),
             modelRepository = object : ModelRepository by fakeModelRepository {
                 override suspend fun getInstalledModelsByRole(role: ModelRole) =
                     if (role == ModelRole.EMBEDDING) listOf(libraryEmbeddingModel) else fakeModelRepository.getInstalledModelsByRole(role)
             },
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
     }
 
@@ -942,10 +942,10 @@ class InterviewEngineTest {
 
     @Test
     fun decideRepliesAreParsedStrictly() {
-        assertEquals(DecideAction.FOLLOW_UP, InterviewEngine.parseDecide(decideJson("follow_up")))
-        assertEquals(DecideAction.NEXT, InterviewEngine.parseDecide("""{"action":"next","reason":"ok"}"""))
-        assertNull(InterviewEngine.parseDecide("""{"action":"FOLLOW_UP","reason":"x"}"""))
-        assertNull(InterviewEngine.parseDecide("""{"action":"next","reason":"x","extra":1}"""))
-        assertNull(InterviewEngine.parseDecide("follow_up"))
+        assertEquals(DecideAction.FOLLOW_UP, InterviewQuestionGenerator.parseDecide(decideJson("follow_up")))
+        assertEquals(DecideAction.NEXT, InterviewQuestionGenerator.parseDecide("""{"action":"next","reason":"ok"}"""))
+        assertNull(InterviewQuestionGenerator.parseDecide("""{"action":"FOLLOW_UP","reason":"x"}"""))
+        assertNull(InterviewQuestionGenerator.parseDecide("""{"action":"next","reason":"x","extra":1}"""))
+        assertNull(InterviewQuestionGenerator.parseDecide("follow_up"))
     }
 }

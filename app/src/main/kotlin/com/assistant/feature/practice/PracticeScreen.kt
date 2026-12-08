@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledIconButton
@@ -364,10 +365,10 @@ fun PracticeContent(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // Large Timer Display
-                    val formattedElapsed = formatDuration(uiState.elapsedSeconds)
+                    val formattedElapsed = formatClock(uiState.elapsedSeconds * 1000L)
                     val targetSec = uiState.selectedExercise.targetDurationSec
                     val timerDisplay = if (targetSec != null) {
-                        "$formattedElapsed / ${formatDuration(targetSec.toLong())}"
+                        "$formattedElapsed / ${formatClock(targetSec * 1000L)}"
                     } else {
                         formattedElapsed
                     }
@@ -891,11 +892,6 @@ fun ExercisePickerDialog(
     )
 }
 
-private fun formatDuration(seconds: Long): String {
-    val m = seconds / 60
-    val s = seconds % 60
-    return String.format("%02d:%02d", m, s)
-}
 
 @Composable
 fun PlaybackCard(
@@ -984,13 +980,13 @@ fun PlaybackCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = formatPlaybackTime(currentPosition),
+                    text = formatClock(currentPosition),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = formatPlaybackTime(totalDuration),
+                    text = formatClock(totalDuration),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1073,9 +1069,3 @@ fun PlaybackCard(
     }
 }
 
-fun formatPlaybackTime(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val mins = totalSec / 60L
-    val secs = totalSec % 60L
-    return "%02d:%02d".format(mins, secs)
-}

@@ -1,5 +1,6 @@
 package com.assistant.feature.modelmanager
 
+import com.assistant.ui.components.formatBytes
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
@@ -66,14 +67,6 @@ import com.assistant.domain.model.ModelStatus
 import com.assistant.ui.components.IconBadge
 import com.assistant.ui.components.PillChip
 import com.assistant.ui.components.readableContentWidth
-
-fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt().coerceIn(0, units.size - 1)
-    val value = bytes / Math.pow(1024.0, digitGroups.toDouble())
-    return "%.1f %s".format(value, units[digitGroups])
-}
 
 fun queryFileName(context: Context, uri: Uri): String {
     var name = "model.gguf"

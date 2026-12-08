@@ -1,5 +1,6 @@
 package com.assistant.domain.speech.live
 
+import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.speech.metrics.PitchFrame
 import com.assistant.domain.speech.metrics.RmsLoudnessEstimator
 import com.assistant.domain.speech.metrics.YinPitchEstimator
@@ -19,7 +20,7 @@ data class AcousticFrame(
  *
  * Not thread-safe: one instance per recording, fed from one coroutine.
  */
-class LiveFrameAnalyzer(private val sampleRate: Int = 16_000) {
+class LiveFrameAnalyzer(private val sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ) {
     private val yin = YinPitchEstimator(sampleRate = sampleRate)
     private val rms = RmsLoudnessEstimator(sampleRate = sampleRate)
     private val window = yin.frameSize

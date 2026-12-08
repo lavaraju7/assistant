@@ -1,5 +1,6 @@
 package com.assistant.feature.replay
 
+import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -124,7 +125,7 @@ private fun ReplayContent(
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "${clock(state.positionMs)} / ${clock(timeline.durationMs)}",
+                        "${formatClock(state.positionMs)} / ${formatClock(timeline.durationMs)}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -286,7 +287,3 @@ private fun Notice(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-private fun clock(ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0)
-    return String.format(Locale.getDefault(), "%02d:%02d", s / 60, s % 60)
-}

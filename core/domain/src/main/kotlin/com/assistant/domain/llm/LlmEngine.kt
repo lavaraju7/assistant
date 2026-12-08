@@ -43,7 +43,14 @@ data class Sampling(
     val topK: Int = 40,
     val repeatPenalty: Float = 1.1f,
     val seed: Long? = null
-)
+) {
+    /**
+     * The sampling stored with an assessment for provenance (S8). The keys and their order are the
+     * ones every stored record already uses; do not change them without a migration of old records.
+     */
+    fun toProvenanceJson(): String =
+        "{\"temperature\":$temperature,\"top_p\":$topP,\"repeat_penalty\":$repeatPenalty}"
+}
 
 data class Token(
     val text: String,

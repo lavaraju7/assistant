@@ -1,7 +1,7 @@
 package com.assistant.domain.prompt
 
 import com.assistant.domain.evaluation.CoachingPack
-import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.interview.DeepDiveProbe

@@ -88,7 +88,20 @@ interface AsrEngine  {
     val capabilities: AsrCapabilities                                            // wordTimestamps, confidence, punctuation, keepsFillers
 }
 interface TtsEngine  { suspend fun speak(text: String): Unit; fun stop(); val available: Boolean }
+
+// domain.prompt (decision 80)
+fun interface EvidenceSource {                                                   // implemented by retrieval.RetrieveEvidenceUseCase
+    suspend fun evidenceFor(query: String): List<EvidenceChunk>                  // empty when nothing clears the threshold
+}
+
+// domain.evaluation (decision 80)
+fun interface AssessmentListener {                                               // implemented by learning.SkillIntake
+    suspend fun onAssessmentStored(assessment: AssessmentRecord, sessionId: String,
+                                   dimensionNames: Map<String, String>, topic: String?)
+}
 ```
+
+The last two are internal seams rather than replaceable components: they keep the interview engine independent of the retrieval implementation, and evaluation independent of learning, so the domain packages do not depend on each other in a circle.
 
 `AsrCapabilities` matters: downstream metrics lower their confidence, or decline to report, when a capability is missing rather than guessing (F6.8).
 
@@ -591,6 +604,7 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 77 | *(Withdrawn 2026-12-08, decision 78.)* Cross-document reasoning is a conversation-prompt instruction (version bump) to attribute claims per source and say when sources differ, plus a UI note from stored conflict results. (Owner, 2026-12-08, P2.6 C8.) | multi-step agent | The model has no tools (Hard Rule 4); one call per reply. |
 | 78 | The roadmap ends at P2.5: P2.6 Knowledge intelligence and P2.7 Model personalization are removed. P2.6 Tasks 1–3 (docs, retrieval fixes, metadata and quality, schema 7) are kept; decisions 70–74 and 77 are withdrawn, and 75–76 stand only as built. (Owner, 2026-12-08.) | finish P2.6 and plan P2.7 | Owner's call; the kept work fixes real retrieval bugs and is tested. |
 | 79 | A ViewModel may expose a second StateFlow for state that changes at frame rate, kept out of its `UiState` so only the widget that shows it recomposes. First use: Practice's `levelMeter` (PRAGMA_FINDINGS O7). (Owner, 2026-12-08.) | keep the meter in `PracticeUiState` | Per-frame updates of one state recomposed the whole Practice screen. |
+| 80 | Two internal ports are added to section 3: `EvidenceSource` (interviews ask for evidence without knowing the retrieval implementation) and `AssessmentListener` (evaluation tells learning about stored assessments without depending on it). (Owner, 2026-12-08, PRAGMA_FINDINGS S5.) | fold them back and keep the package cycles | Removes the evaluation-interview, evaluation-learning and knowledge-retrieval cycles. |
 
 ## 18. Risk register
 

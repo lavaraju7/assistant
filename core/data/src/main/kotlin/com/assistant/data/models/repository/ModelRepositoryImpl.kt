@@ -1,5 +1,6 @@
 package com.assistant.data.models.repository
 
+import com.assistant.data.files.Sha256
 import android.content.Context
 import android.os.StatFs
 import com.assistant.data.db.dao.InstalledModelDao
@@ -31,7 +32,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -134,7 +134,7 @@ class ModelRepositoryImpl @Inject constructor(
         val tempFile = File(modelsDir, "${fileName}.tmp")
         if (tempFile.exists()) tempFile.delete()
 
-        val digest = MessageDigest.getInstance("SHA-256")
+        val digest = Sha256.newDigest()
         try {
             var bytesCopied = 0L
             FileOutputStream(tempFile).use { fos ->
@@ -149,7 +149,7 @@ class ModelRepositoryImpl @Inject constructor(
                 fos.flush()
             }
 
-            val calculatedSha = digest.digest().joinToString("") { "%02x".format(it) }
+            val calculatedSha = Sha256.hex(digest)
 
             if (expectedSha256 != null && !calculatedSha.equals(expectedSha256.trim(), ignoreCase = true)) {
                 tempFile.delete()
@@ -339,17 +339,7 @@ class ModelRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun sha256Of(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        FileInputStream(file).use { fis ->
-            var read: Int
-            while (fis.read(buffer).also { read = it } != -1) {
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256Of(file: File): String = Sha256.hex(file)
 
     private suspend fun recordAndSmokeTest(
         catalogModel: CatalogModel,

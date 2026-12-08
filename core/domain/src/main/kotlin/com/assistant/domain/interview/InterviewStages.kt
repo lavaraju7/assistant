@@ -1,5 +1,6 @@
 package com.assistant.domain.interview
 
+import com.assistant.domain.common.BehaviouralFramework
 import kotlinx.serialization.Serializable
 
 /** What a stage asks for (P2.5, decisions 65 and 66). */
@@ -60,14 +61,32 @@ data class LoopTemplate(
 }
 
 /**
+ * The built-in interview packs and which modes offer them (F7.1-F7.3, PRAGMA_FINDINGS S3). The
+ * three technical packs also cover scenario-based reasoning (F7.3).
+ */
+object InterviewPacks {
+    const val TECHNICAL = "pack-technical-interview"
+    const val SYSTEM_DESIGN = "pack-system-design-interview"
+    const val SENIOR_ENGINEER = "pack-senior-engineer-interview"
+    const val LEADERSHIP = "pack-leadership-communication"
+
+    private val TECHNICAL_PACKS = listOf(TECHNICAL, SYSTEM_DESIGN, SENIOR_ENGINEER)
+
+    fun eligibleFor(mode: InterviewMode): List<String> = when (mode) {
+        InterviewMode.TECHNICAL, InterviewMode.SCENARIO -> TECHNICAL_PACKS
+        InterviewMode.BEHAVIOURAL -> listOf(LEADERSHIP)
+    }
+}
+
+/**
  * The built-in loops. Ids double as the session mode, so history and ranking can tell loops apart.
  * Minutes assume about 4 minutes per answer plus evaluation in the background (decision 68).
  */
 object LoopCatalog {
-    private const val TECHNICAL_PACK = "pack-technical-interview"
-    private const val DESIGN_PACK = "pack-system-design-interview"
-    private const val SENIOR_PACK = "pack-senior-engineer-interview"
-    private const val LEADERSHIP_PACK = "pack-leadership-communication"
+    private const val TECHNICAL_PACK = InterviewPacks.TECHNICAL
+    private const val DESIGN_PACK = InterviewPacks.SYSTEM_DESIGN
+    private const val SENIOR_PACK = InterviewPacks.SENIOR_ENGINEER
+    private const val LEADERSHIP_PACK = InterviewPacks.LEADERSHIP
 
     val SOFTWARE_ENGINEER = LoopTemplate(
         id = "loop_software_engineer",

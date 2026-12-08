@@ -16,7 +16,7 @@ class HybridRetrievalTest {
 
     @Test
     fun testBelowThresholdSimilarityReturnsEmpty() = runTest {
-        val retrieval = HybridRetrieval(keywordSearch = FakeKeywordSearch(emptyList()), similarityThreshold = 0.9f)
+        val retrieval = HybridRetrieval(keywordSearch = FakeKeywordSearch(emptyList()), config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.9f))
         val candidates = listOf(chunk(0) to floatArrayOf(0f, 1f)) // orthogonal to the query -> similarity 0.0
 
         val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), candidates)
@@ -30,7 +30,7 @@ class HybridRetrievalTest {
         val keywordOnly = chunk(5, "keyword match")
         val retrieval = HybridRetrieval(
             keywordSearch = FakeKeywordSearch(listOf(ScoredChunk(keywordOnly, 1f))),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
         val candidates = listOf(semanticTop to floatArrayOf(1f, 0f), keywordOnly to floatArrayOf(0f, 1f))
 
@@ -49,7 +49,7 @@ class HybridRetrievalTest {
     @Test
     fun testRespectsResultLimit() = runTest {
         val candidates = (0..9).map { chunk(it) to floatArrayOf(1f, 0f) }
-        val retrieval = HybridRetrieval(keywordSearch = FakeKeywordSearch(emptyList()), similarityThreshold = 0.1f)
+        val retrieval = HybridRetrieval(keywordSearch = FakeKeywordSearch(emptyList()), config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.1f))
 
         val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), candidates, limit = 3)
 
@@ -62,7 +62,7 @@ class HybridRetrievalTest {
         val notACandidate = DocumentChunk("other-doc", 3, null, null, "keyword match")
         val retrieval = HybridRetrieval(
             keywordSearch = FakeKeywordSearch(listOf(ScoredChunk(notACandidate, 1f))),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), listOf(semanticTop to floatArrayOf(1f, 0f)))
@@ -76,7 +76,7 @@ class HybridRetrievalTest {
         val fromIndex = chunk(4, "keyword match") // the full-text index has no titles
         val retrieval = HybridRetrieval(
             keywordSearch = FakeKeywordSearch(listOf(ScoredChunk(fromIndex, 1f))),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = retrieval.retrieve("query", floatArrayOf(1f, 0f), listOf(titled to floatArrayOf(1f, 0f)))

@@ -1,5 +1,6 @@
 package com.assistant.feature.analytics
 
+import com.assistant.ui.components.formatClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,7 +116,7 @@ fun PitchDetailCard(pitchDetail: Measured<PitchDetailMetrics>, onTapConfidence: 
                 Text(
                     stringResource(
                         R.string.analytics_flat_stretch,
-                        clock(f.startMs), clock(f.endMs), String.format(Locale.getDefault(), "%.1f", f.rangeSemitones)
+                        formatClock(f.startMs), formatClock(f.endMs), String.format(Locale.getDefault(), "%.1f", f.rangeSemitones)
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -158,7 +159,3 @@ private fun ValueRow(left: String, right: String) {
     }
 }
 
-private fun clock(ms: Long): String {
-    val s = ms / 1000
-    return String.format(Locale.getDefault(), "%02d:%02d", s / 60, s % 60)
-}

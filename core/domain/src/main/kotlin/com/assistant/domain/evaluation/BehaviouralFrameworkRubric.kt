@@ -1,6 +1,6 @@
 package com.assistant.domain.evaluation
 
-import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.common.BehaviouralFramework
 
 /**
  * Extends the active communication rubric with one dimension per behavioural framework element

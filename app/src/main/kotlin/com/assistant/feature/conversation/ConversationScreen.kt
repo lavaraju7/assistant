@@ -76,7 +76,7 @@ fun ConversationScreen(
     viewModel: ConversationViewModel,
     onNavigateBack: () -> Unit,
     onNavigateToModels: () -> Unit,
-    onNavigateToEvaluation: (String, String) -> Unit = { _, _ -> },
+    onNavigateToEvaluation: (turnId: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,7 +107,7 @@ fun ConversationContent(
     onHideDebugPrompt: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToModels: () -> Unit,
-    onNavigateToEvaluation: (String, String) -> Unit = { _, _ -> },
+    onNavigateToEvaluation: (turnId: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var inputText by remember { mutableStateOf("") }
@@ -270,7 +270,7 @@ fun ConversationContent(
                         isLastTurn = turn == uiState.turns.lastOrNull(),
                         isGenerating = uiState.isGenerating,
                         onRetry = onRetry,
-                        onEvaluate = { onNavigateToEvaluation(turn.id, turn.text) },
+                        onEvaluate = { onNavigateToEvaluation(turn.id) },
                         citedChunks = uiState.citedChunksByTurnId[turn.id] ?: emptyMap()
                     )
                 }

@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.asr
 
+import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRole
@@ -148,11 +149,11 @@ class SherpaAsrEngine @Inject constructor() : AsrEngine, ManagedEngine {
             val floatSamples = FloatArray(pcm.size) { i -> pcm[i] / 32768.0f }
             val stream = rec.createStream()
             try {
-                stream.acceptWaveform(floatSamples, 16000)
+                stream.acceptWaveform(floatSamples, SpeechAudio.SAMPLE_RATE_HZ)
                 rec.decode(stream)
                 val res = rec.getResult(stream)
 
-                val durationMs = (pcm.size * 1000L) / 16000L
+                val durationMs = SpeechAudio.durationMs(pcm.size.toLong())
                 val text = res.text?.trim() ?: ""
                 val words = mutableListOf<AsrWord>()
 

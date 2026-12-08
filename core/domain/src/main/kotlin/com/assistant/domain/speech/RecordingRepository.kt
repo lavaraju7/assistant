@@ -10,7 +10,7 @@ data class RecordingItem(
     val id: String,
     val filePath: String,
     val durationMs: Long,
-    val sampleRate: Int = 16000,
+    val sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
     val fileSizeBytes: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val retentionDeadline: Long? = null

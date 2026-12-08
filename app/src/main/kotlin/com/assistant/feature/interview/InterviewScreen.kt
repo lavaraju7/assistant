@@ -51,7 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.domain.evaluation.CoachingPack
-import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.common.BehaviouralFramework
 import androidx.compose.ui.res.stringResource
 import com.assistant.R
 import com.assistant.domain.interview.InterviewDifficulty

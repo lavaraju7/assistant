@@ -1,9 +1,9 @@
 package com.assistant.domain.session
 
-import com.assistant.domain.common.DomainResult
+import com.assistant.domain.residency.runWith
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.knowledge.DocumentChunk
-import com.assistant.domain.knowledge.RetrieveEvidenceUseCase
+import com.assistant.domain.retrieval.RetrieveEvidenceUseCase
 import com.assistant.domain.learning.LearningEngine
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.llm.GenerationRequest
@@ -14,7 +14,6 @@ import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.prompt.CitationVerifier
 import com.assistant.domain.prompt.PromptBuilder
 import com.assistant.domain.prompt.PromptContext
-import com.assistant.domain.prompt.SourceLabel
 import com.assistant.domain.residency.ModelResidencyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -215,13 +214,7 @@ class SessionOrchestrator(
                 }
             }
 
-            if (residencyManager != null) {
-                residencyManager.withModel(ModelRole.CHAT) {
-                    executionBlock()
-                }
-            } else {
-                executionBlock()
-            }
+            residencyManager.runWith(ModelRole.CHAT) { executionBlock() }
 
             completedNormally = true
         } catch (e: CancellationException) {

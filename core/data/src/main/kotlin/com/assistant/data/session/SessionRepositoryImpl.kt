@@ -50,4 +50,6 @@ class SessionRepositoryImpl @Inject constructor(
     override suspend fun clearAll() {
         sessionDao.deleteAll()
     }
+
+    override suspend fun nextTurnIndex(sessionId: String): Int = turnDao.countTurnsForSession(sessionId)
 }

@@ -1,5 +1,6 @@
 package com.assistant.data.models.install
 
+import com.assistant.data.files.Sha256
 import com.assistant.domain.model.CatalogFile
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarConstants
@@ -9,7 +10,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
-import java.security.MessageDigest
 
 /**
  * Extracts the files a catalog model lists from its downloaded `tar.bz2` archive (P2.2 Task 3,
@@ -79,7 +79,7 @@ object ArchiveExtractor {
 
     /** Copies at most the listed size plus one byte, then checks size and SHA-256. */
     private fun copyChecked(source: InputStream, dest: File, spec: CatalogFile): String? {
-        val digest = MessageDigest.getInstance("SHA-256")
+        val digest = Sha256.newDigest()
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         FileOutputStream(dest).use { out ->
@@ -93,7 +93,6 @@ object ArchiveExtractor {
             }
         }
         if (total != spec.sizeBytes) return "${spec.fileName} has the wrong size"
-        val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        return if (sha.equals(spec.sha256.trim(), ignoreCase = true)) null else "SHA-256 checksum mismatch for ${spec.fileName}"
+        return if (Sha256.matches(Sha256.hex(digest), spec.sha256)) null else "SHA-256 checksum mismatch for ${spec.fileName}"
     }
 }

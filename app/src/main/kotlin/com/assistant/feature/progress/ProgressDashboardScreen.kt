@@ -366,7 +366,7 @@ internal fun MeasuredMetricCard(trend: MeasuredTrend) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = trend.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(text = stringResource(trend.metric.titleRes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
                 Surface(
@@ -405,12 +405,12 @@ internal fun MeasuredMetricCard(trend: MeasuredTrend) {
                 ) {
                     Column {
                         Text(
-                            text = "This period: ${String.format("%.1f", comp.thisPeriodAvg)} ${trend.unit}",
+                            text = "This period: ${String.format("%.1f", comp.thisPeriodAvg)} ${stringResource(trend.metric.unitRes)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Previous: ${String.format("%.1f", comp.previousPeriodAvg)} ${trend.unit}",
+                            text = "Previous: ${String.format("%.1f", comp.previousPeriodAvg)} ${stringResource(trend.metric.unitRes)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

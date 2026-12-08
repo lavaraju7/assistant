@@ -201,6 +201,8 @@ class EvaluationViewModelTest {
         fakeEvaluationRepo = FakeEvaluationRepository()
         fakeModelRepo = FakeModelRepository()
         fakeRecordingRepo = FakeRecordingRepository()
+        // Recordings are evaluated from their stored transcript (S9).
+        fakeRecordingRepo.words = sampleAnswer.split(" ").map { AsrWord(it, 0L, 0L) }
 
         useCase = EvaluateCommunicationUseCase(
             llmEngine = fakeLlmEngine,
@@ -271,6 +273,24 @@ class EvaluationViewModelTest {
         override suspend fun clearAll() = Unit
     }
 
+    /** A stored chat turn holding [sampleAnswer]; the route carries only its id (S9). */
+    private fun answerSessions() = FakeSessionRepository(
+        turns = listOf(
+            com.assistant.domain.session.Turn(
+                id = ANSWER_TURN_ID, sessionId = "chat_session_a", turnIndex = 0,
+                role = com.assistant.domain.session.TurnRole.USER, text = sampleAnswer
+            )
+        )
+    )
+
+    @Test
+    fun anEvaluationWithNeitherTurnNorRecordingHasNothingToEvaluate() = runTest(testDispatcher) {
+        val viewModel = evaluate(SavedStateHandle(), FakeSessionRepository())
+        advanceUntilIdle()
+        assertEquals("", viewModel.uiState.value.userAnswer)
+        assertNull(viewModel.uiState.value.assessment)
+    }
+
     private fun evaluate(handle: SavedStateHandle, sessions: FakeSessionRepository) = EvaluationViewModel(
         savedStateHandle = handle,
         evaluateCommunicationUseCase = useCase,
@@ -289,7 +309,7 @@ class EvaluationViewModelTest {
         )
 
         evaluate(
-            SavedStateHandle(mapOf("turnId" to "turn_9", "answerText" to sampleAnswer)),
+            SavedStateHandle(mapOf("turnId" to "turn_9")),
             FakeSessionRepository(turns = listOf(turn))
         )
         advanceUntilIdle()
@@ -303,7 +323,7 @@ class EvaluationViewModelTest {
         val session = com.assistant.domain.practice.PracticeSessions.create("rec_7", "explain_60s", 0, 60_000)
 
         evaluate(
-            SavedStateHandle(mapOf("recordingId" to "rec_7", "answerText" to sampleAnswer)),
+            SavedStateHandle(mapOf("recordingId" to "rec_7")),
             FakeSessionRepository(sessions = listOf(session))
         )
         advanceUntilIdle()
@@ -315,7 +335,7 @@ class EvaluationViewModelTest {
     fun testRecordingWithoutAPracticeSessionHasNoSession() = runTest(testDispatcher) {
         fakeLlmEngine.output = sampleJson
 
-        evaluate(SavedStateHandle(mapOf("recordingId" to "old_rec", "answerText" to sampleAnswer)), FakeSessionRepository())
+        evaluate(SavedStateHandle(mapOf("recordingId" to "old_rec")), FakeSessionRepository())
         advanceUntilIdle()
 
         assertEquals(listOf<String?>(null), fakeEvaluationRepo.sessionIds)
@@ -325,14 +345,7 @@ class EvaluationViewModelTest {
     fun testAutoStartEvaluationWhenAnswerProvided() = runTest(testDispatcher) {
         fakeLlmEngine.output = sampleJson
 
-        val handle = SavedStateHandle(mapOf("answerText" to sampleAnswer))
-        val viewModel = EvaluationViewModel(
-            savedStateHandle = handle,
-            evaluateCommunicationUseCase = useCase,
-            evaluationRepository = fakeEvaluationRepo,
-            coachingPackRepository = fakeCoachingPackRepo,
-            recordingRepository = fakeRecordingRepo
-        )
+        val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to ANSWER_TURN_ID)), answerSessions())
 
         advanceUntilIdle()
 
@@ -349,14 +362,7 @@ class EvaluationViewModelTest {
         // Output with invalid schema
         fakeLlmEngine.output = "{ invalid json"
 
-        val handle = SavedStateHandle(mapOf("answerText" to sampleAnswer))
-        val viewModel = EvaluationViewModel(
-            savedStateHandle = handle,
-            evaluateCommunicationUseCase = useCase,
-            evaluationRepository = fakeEvaluationRepo,
-            coachingPackRepository = fakeCoachingPackRepo,
-            recordingRepository = fakeRecordingRepo
-        )
+        val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to ANSWER_TURN_ID)), answerSessions())
 
         advanceUntilIdle()
 
@@ -371,14 +377,7 @@ class EvaluationViewModelTest {
 
     @Test
     fun testCancelEvaluation() = runTest(testDispatcher) {
-        val handle = SavedStateHandle(mapOf("answerText" to sampleAnswer))
-        val viewModel = EvaluationViewModel(
-            savedStateHandle = handle,
-            evaluateCommunicationUseCase = useCase,
-            evaluationRepository = fakeEvaluationRepo,
-            coachingPackRepository = fakeCoachingPackRepo,
-            recordingRepository = fakeRecordingRepo
-        )
+        val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to ANSWER_TURN_ID)), answerSessions())
 
         viewModel.cancelEvaluation()
         val state = viewModel.uiState.value
@@ -467,5 +466,9 @@ class EvaluationViewModelTest {
 
         assertEquals(EvidenceQuality.NEGATIVE, viewModel.uiState.value.feedbackQuality)
         assertEquals(Pair("assess_feedback_001", EvidenceQuality.NEGATIVE), fakeLearningRepo.lastFeedback)
+    }
+
+    private companion object {
+        const val ANSWER_TURN_ID = "turn_answer"
     }
 }

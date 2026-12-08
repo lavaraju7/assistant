@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.align
 
+import com.assistant.domain.speech.SpeechAudio
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
@@ -73,7 +74,7 @@ class SherpaForcedAligner @Inject constructor() : ForcedAlignmentEngine {
                 if (text.isEmpty() || pcm.isEmpty()) return@withContext ForcedAlignment.EMPTY
                 val stream = a.createStream()
                 try {
-                    stream.acceptWaveform(FloatArray(pcm.size) { i -> pcm[i] / 32768.0f }, 16000)
+                    stream.acceptWaveform(FloatArray(pcm.size) { i -> pcm[i] / 32768.0f }, SpeechAudio.SAMPLE_RATE_HZ)
                     val result = a.compute(stream, text)
                     val tiers = result.tiers.associateBy { it.name }
                     fun tier(name: String) = tiers[name]?.intervals.orEmpty().map {

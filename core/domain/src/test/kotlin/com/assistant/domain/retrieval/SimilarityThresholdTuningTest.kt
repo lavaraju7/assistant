@@ -54,7 +54,7 @@ class SimilarityThresholdTuningTest {
     fun testInLibraryQuestionsClearThresholdAndRetrieveEvidence() = runBlocking {
         val hybridRetrieval = HybridRetrieval(
             keywordSearch = KeywordSearch { _, _ -> emptyList() },
-            similarityThreshold = 0.60f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.60f)
         )
 
         // In-library query 1: related to consistent hashing (cos sim ~0.80)
@@ -94,7 +94,7 @@ class SimilarityThresholdTuningTest {
     fun testOutOfLibraryQuestionsDropBelowThresholdAndReturnEmpty() = runBlocking {
         val hybridRetrieval = HybridRetrieval(
             keywordSearch = KeywordSearch { _, _ -> emptyList() },
-            similarityThreshold = 0.60f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.60f)
         )
 
         // Out-of-library query 1: baking recipe (unrelated cosine ~0.42)
@@ -129,7 +129,7 @@ class SimilarityThresholdTuningTest {
     fun testThresholdBoundaryConditions() = runBlocking {
         val hybridRetrieval = HybridRetrieval(
             keywordSearch = KeywordSearch { _, _ -> emptyList() },
-            similarityThreshold = 0.60f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.60f)
         )
 
         // Just below threshold: 0.59f -> must be dropped

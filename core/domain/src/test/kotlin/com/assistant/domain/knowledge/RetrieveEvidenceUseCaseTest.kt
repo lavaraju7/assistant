@@ -1,5 +1,6 @@
 package com.assistant.domain.knowledge
 
+import com.assistant.domain.retrieval.RetrieveEvidenceUseCase
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.llm.LoadResult
@@ -74,7 +75,7 @@ class RetrieveEvidenceUseCaseTest {
             knowledgeRepository = FakeKnowledgeRepository(listOf(matching)),
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = useCase.execute("how does cache invalidation work?")
@@ -93,7 +94,7 @@ class RetrieveEvidenceUseCaseTest {
             knowledgeRepository = FakeKnowledgeRepository(listOf(unrelated)),
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)), // orthogonal to the chunk's embedding
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = useCase.execute("some unrelated query")
@@ -141,7 +142,7 @@ class RetrieveEvidenceUseCaseTest {
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
             keywordSearch = KeywordSearch { _, _ -> listOf(com.assistant.domain.retrieval.ScoredChunk(keywordHit, 1f)) },
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = useCase.execute("query")
@@ -163,7 +164,7 @@ class RetrieveEvidenceUseCaseTest {
             knowledgeRepository = FakeKnowledgeRepository(emptyList(), listOf(ready, indexing, failed, otherModel)),
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = useCase.execute("query")
@@ -181,7 +182,7 @@ class RetrieveEvidenceUseCaseTest {
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
             keywordSearch = KeywordSearch { _, _ -> listOf(com.assistant.domain.retrieval.ScoredChunk(staleChunk, 1f)) },
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = useCase.execute("query")
@@ -196,7 +197,7 @@ class RetrieveEvidenceUseCaseTest {
             knowledgeRepository = FakeKnowledgeRepository(emptyList(), listOf(bare)),
             embeddingEngine = FakeEmbeddingEngine(floatArrayOf(1f, 0f)),
             modelRepository = FakeModelRepository(listOf(embeddingModel)),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
 
         val result = useCase.execute("query")

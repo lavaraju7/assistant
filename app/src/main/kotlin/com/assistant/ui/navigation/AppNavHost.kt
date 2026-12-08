@@ -24,6 +24,8 @@ import com.assistant.domain.session.SessionType
 import com.assistant.feature.practicehub.PracticeHubScreen
 import com.assistant.feature.practicehub.PracticeHubViewModel
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -94,7 +96,7 @@ object Destinations {
     const val ANALYTICS = "analytics/{recordingId}"
     const val REPLAY = "replay/{recordingId}"
     const val CHAT = "chat?sessionId={sessionId}"
-    const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}&answerText={answerText}"
+    const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}"
     const val INTERVIEW = "interview?mode={mode}&sessionId={sessionId}&loop={loop}"
     const val INTERVIEW_REPORT = "interview_report/{sessionId}"
 
@@ -137,16 +139,17 @@ object Destinations {
     fun chatRoute(sessionId: String? = null): String =
         if (sessionId != null) "chat?sessionId=$sessionId" else "chat"
 
-    fun evaluationRoute(
-        recordingId: String? = null,
-        turnId: String? = null,
-        answerText: String? = null
-    ): String {
-        val params = mutableListOf<String>()
-        if (!recordingId.isNullOrBlank()) params.add("recordingId=$recordingId")
-        if (!turnId.isNullOrBlank()) params.add("turnId=$turnId")
-        if (!answerText.isNullOrBlank()) params.add("answerText=${android.net.Uri.encode(answerText)}")
-        return if (params.isNotEmpty()) "evaluation?${params.joinToString("&")}" else "evaluation"
+    /**
+     * Ids only: the evaluation screen loads the answer itself, so long answers never sit in the
+     * back stack's saved state (S9). Exactly one id must be given.
+     */
+    fun evaluationRoute(recordingId: String? = null, turnId: String? = null): String {
+        require(recordingId.isNullOrBlank() != turnId.isNullOrBlank()) { "Evaluate either a recording or a turn" }
+        return if (!recordingId.isNullOrBlank()) {
+            "evaluation?recordingId=${android.net.Uri.encode(recordingId)}"
+        } else {
+            "evaluation?turnId=${android.net.Uri.encode(turnId)}"
+        }
     }
 }
 
@@ -290,8 +293,8 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToModels = { navController.navigate(Destinations.MODELS) },
-                onNavigateToEvaluation = { turnId, text ->
-                    navController.navigate(Destinations.evaluationRoute(turnId = turnId, answerText = text))
+                onNavigateToEvaluation = { turnId ->
+                    navController.navigate(Destinations.evaluationRoute(turnId = turnId))
                 }
             )
         }
@@ -365,11 +368,6 @@ fun AppNavHost(
                     defaultValue = null
                 },
                 navArgument("turnId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument("answerText") {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
@@ -481,10 +479,19 @@ fun AppNavHost(
             route = Destinations.TRACK_PROGRESS,
             arguments = listOf(navArgument("track") { type = NavType.StringType })
         ) { backStackEntry ->
+            // An unknown track is refused, not shown as Communication (S9).
             val track = backStackEntry.arguments?.getString("track")
                 ?.let { name -> com.assistant.domain.learning.LearningTrack.entries.firstOrNull { it.name == name } }
-                ?: com.assistant.domain.learning.LearningTrack.COMMUNICATION
-            val viewModel: ProgressViewModel = hiltViewModel()
+            if (track == null) {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
+            // Shares the dashboard's ViewModel so Progress is computed once, not per screen (S4).
+            // The track screen opens only from the dashboard; its own entry is a safe fallback.
+            val owner = remember(backStackEntry) {
+                runCatching { navController.getBackStackEntry(Destinations.PROGRESS) }.getOrDefault(backStackEntry)
+            }
+            val viewModel: ProgressViewModel = hiltViewModel(owner)
             com.assistant.feature.progress.TrackProgressScreen(
                 track = track,
                 viewModel = viewModel,

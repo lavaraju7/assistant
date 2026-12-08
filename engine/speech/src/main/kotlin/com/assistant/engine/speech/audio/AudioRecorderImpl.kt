@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import com.assistant.domain.speech.SpeechAudio
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -40,7 +41,7 @@ class AudioRecorderImpl @Inject constructor(
     private var activeSession: CaptureSession? = null
 
     companion object {
-        const val SAMPLE_RATE = 16000
+        const val SAMPLE_RATE = SpeechAudio.SAMPLE_RATE_HZ
         const val FRAME_SIZE_SAMPLES = 1600 // 100 ms frames at 16 kHz
 
         /**

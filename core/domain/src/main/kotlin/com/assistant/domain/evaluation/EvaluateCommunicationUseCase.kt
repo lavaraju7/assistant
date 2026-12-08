@@ -1,16 +1,9 @@
 package com.assistant.domain.evaluation
 
-import kotlinx.coroutines.CancellationException
-import com.assistant.domain.learning.SkillIntake
-import com.assistant.domain.common.DomainResult
-import com.assistant.domain.interview.BehaviouralFramework
-import com.assistant.domain.llm.GenerationRequest
+import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.llm.Sampling
-import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRepository
-import com.assistant.domain.model.ModelRole
-import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.prompt.EvaluationPromptBuilder
 import com.assistant.domain.prompt.PromptConstants
 import com.assistant.domain.prompt.SpeechFactsContext
@@ -18,7 +11,6 @@ import com.assistant.domain.residency.ModelResidencyManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import java.util.UUID
 
 data class EvaluationRequest(
     val userAnswer: String,
@@ -56,13 +48,15 @@ sealed interface EvaluationProgress {
  * - Strictly separates speech facts from model opinions.
  */
 class EvaluateCommunicationUseCase(
-    private val llmEngine: LlmEngine,
+    llmEngine: LlmEngine,
     private val coachingPackRepository: CoachingPackRepository,
-    private val evaluationRepository: EvaluationRepository,
-    private val modelRepository: ModelRepository,
-    private val residencyManager: ModelResidencyManager? = null,
-    private val skillIntake: SkillIntake? = null
+    evaluationRepository: EvaluationRepository,
+    modelRepository: ModelRepository,
+    residencyManager: ModelResidencyManager? = null,
+    skillIntake: AssessmentListener? = null
 ) {
+
+    private val runner = StructuredEvaluationRunner(llmEngine, evaluationRepository, modelRepository, residencyManager, skillIntake)
 
     private val samplingParams = Sampling(
         temperature = 0.2f,
@@ -79,53 +73,14 @@ class EvaluateCommunicationUseCase(
             return@flow
         }
 
-        // 1. Resolve active coaching pack and rubric
-        val activePack = coachingPackRepository.getActivePack().first()
-            ?: BuiltInPacks.COMMUNICATION_MASTERY_PACK
-
-        val baseRubric = activePack.rubrics.firstOrNull()
-            ?: BuiltInPacks.COMMUNICATION_MASTERY_PACK.rubrics.first()
+        val builtIn = BuiltInPacks.COMMUNICATION_MASTERY_PACK
+        val activePack = coachingPackRepository.getActivePack().first() ?: builtIn
+        val baseRubric = activePack.rubrics.firstOrNull() ?: builtIn.rubrics.first()
         val rubric = BehaviouralFrameworkRubric.extend(baseRubric, request.behaviouralFramework)
+        // A pack without exercises still gets recommendations: the built-in pack's (S8).
+        val exercises = activePack.exercises.ifEmpty { builtIn.exercises }
 
-        val allowedDimensionKeys = rubric.dimensions.map { it.key }
-        val allowedExerciseIds = activePack.exercises.map { it.id }.ifEmpty {
-            listOf("ex-pyramid-structure", "ex-concise-summary")
-        }
-
-        // 2. Generate JSON schema constraint
-        val jsonSchema = EvaluationSchemaGenerator.generateJsonSchema(
-            allowedDimensionKeys = allowedDimensionKeys,
-            allowedExerciseIds = allowedExerciseIds
-        )
-
-        // 3. Resolve active chat model
-        val installedChatModels = modelRepository.getInstalledModelsByRole(ModelRole.CHAT)
-        val activeModel = installedChatModels.firstOrNull { it.status == ModelStatus.INSTALLED }
-            ?: installedChatModels.firstOrNull()
-
-        if (activeModel == null) {
-            emit(EvaluationProgress.Failed("No installed chat model available for evaluation"))
-            return@flow
-        }
-
-        emit(EvaluationProgress.LoadingModel(activeModel.id))
-
-        if (residencyManager == null) {
-            val currentState = llmEngine.state.value
-            val isReadyForModel = (currentState is com.assistant.domain.llm.EngineState.Ready && currentState.modelId == activeModel.id) ||
-                    (currentState is com.assistant.domain.llm.EngineState.Generating && currentState.modelId == activeModel.id)
-            if (!isReadyForModel) {
-                val loadRes = llmEngine.load(activeModel)
-                if (loadRes !is com.assistant.domain.llm.LoadResult.Success) {
-                    val err = (loadRes as? com.assistant.domain.llm.LoadResult.Failed)?.reason ?: "Unknown load error"
-                    emit(EvaluationProgress.Failed("Failed to load model ${activeModel.id}: $err"))
-                    return@flow
-                }
-            }
-        }
-
-        // 4. Build prompt
-        val initialMessages = EvaluationPromptBuilder.buildCommunicationEvaluationPrompt(
+        val messages = EvaluationPromptBuilder.buildCommunicationEvaluationPrompt(
             userAnswer = request.userAnswer,
             questionOrPrompt = request.questionOrPrompt,
             rubric = rubric,
@@ -133,157 +88,26 @@ class EvaluateCommunicationUseCase(
             speechFacts = request.speechFacts
         )
 
-        val generationRequest = GenerationRequest(
-            messages = initialMessages,
-            sampling = samplingParams,
-            maxTokens = 1536,
-            jsonSchema = jsonSchema
-        )
-
-        val executeCall: suspend (GenerationRequest, onToken: suspend (String, Int) -> Unit) -> String = { genReq, onToken ->
-            val accumulator = StringBuilder()
-            var tokenCount = 0
-            val block: suspend () -> Unit = {
-                llmEngine.generate(genReq).collect { token ->
-                    accumulator.append(token.text)
-                    tokenCount++
-                    onToken(token.text, tokenCount)
-                }
-            }
-            if (residencyManager != null) {
-                residencyManager.withModel(activeModel) {
-                    block()
-                }
-            } else {
-                block()
-            }
-            accumulator.toString()
-        }
-
-        // 5. Attempt 1
-        emit(EvaluationProgress.Evaluating(0))
-        val rawOutput = try {
-            executeCall(generationRequest) { _, tokenCount ->
-                emit(EvaluationProgress.Evaluating(tokenCount))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emit(EvaluationProgress.Failed("Inference error: ${e.message}"))
-            return@flow
-        }
-
-        emit(EvaluationProgress.Validating)
-        val validationResult = EvaluationValidator.parseAndValidate(
-            jsonString = rawOutput,
-            userAnswer = request.userAnswer,
-            allowedDimensionKeys = allowedDimensionKeys.toSet(),
-            allowedExerciseIds = allowedExerciseIds.toSet()
-        )
-
-        val validatedReport = when (validationResult) {
-            is EvaluationValidationResult.Valid -> validationResult.report
-            is EvaluationValidationResult.Invalid -> {
-                // Attempt 2 (Retry once on validation failure per Task 3)
-                val errorDetails = validationResult.errors.joinToString("; ") { "${it.field}: ${it.message}" }
-                emit(EvaluationProgress.Retrying(errorDetails))
-
-                val retryMessages = EvaluationPromptBuilder.buildRetryPrompt(
-                    originalMessages = initialMessages,
-                    previousOutput = rawOutput,
-                    validationErrors = errorDetails
-                )
-
-                val retryRequest = GenerationRequest(
-                    messages = retryMessages,
+        with(runner) {
+            run(
+                StructuredEvaluationRunner.Spec(
+                    kind = AssessmentKind.COMMUNICATION,
+                    rubric = rubric,
+                    packId = activePack.id,
+                    packVersion = activePack.version,
+                    allowedExerciseIds = exercises.map { it.id },
+                    promptVersion = PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL,
                     sampling = samplingParams,
-                    maxTokens = 1536,
-                    jsonSchema = jsonSchema
+                    messages = messages,
+                    answer = request.userAnswer,
+                    asrConfidenceLow = request.asrConfidenceLow,
+                    turnId = request.turnId,
+                    recordingId = request.recordingId,
+                    sessionId = request.sessionId,
+                    label = "evaluation",
+                    recordLabel = "assessment"
                 )
-
-                val retryOutput = try {
-                    executeCall(retryRequest) { _, tokenCount ->
-                        emit(EvaluationProgress.Evaluating(tokenCount))
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emit(EvaluationProgress.Failed("Retry inference error: ${e.message}"))
-                    return@flow
-                }
-
-                emit(EvaluationProgress.Validating)
-                val retryValidation = EvaluationValidator.parseAndValidate(
-                    jsonString = retryOutput,
-                    userAnswer = request.userAnswer,
-                    allowedDimensionKeys = allowedDimensionKeys.toSet(),
-                    allowedExerciseIds = allowedExerciseIds.toSet()
-                )
-
-                when (retryValidation) {
-                    is EvaluationValidationResult.Valid -> retryValidation.report
-                    is EvaluationValidationResult.Invalid -> {
-                        val finalErrors = retryValidation.errors.joinToString("; ") { "${it.field}: ${it.message}" }
-                        emit(EvaluationProgress.Failed("Evaluation failed validation after retry: $finalErrors", invalidOutput = true))
-                        return@flow
-                    }
-                }
-            }
+            )
         }
-
-        // 6. Compute E15 confidence and build AssessmentRecord
-        val words = request.userAnswer.split(Regex("[\\s\\p{Punct}]+")).filter { it.isNotBlank() }
-        val confidence = computeAssessmentConfidence(
-            answerWordCount = words.size,
-            asrConfidenceLow = request.asrConfidenceLow,
-            notAssessableCount = validatedReport.notAssessable.size,
-            totalDimensionsCount = allowedDimensionKeys.size
-        )
-
-        val evidence = EvaluationValidator.extractAllEvidence(validatedReport)
-
-        val assessmentRecord = AssessmentRecord(
-            id = UUID.randomUUID().toString(),
-            turnId = request.turnId ?: "",
-            kind = AssessmentKind.COMMUNICATION,
-            rubricId = rubric.id,
-            rubricVersion = rubric.version,
-            packId = activePack.id,
-            packVersion = activePack.version,
-            promptVersion = PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL,
-            modelId = activeModel.id,
-            samplingParameters = "{\"temperature\":0.2,\"top_p\":0.9,\"repeat_penalty\":1.1}",
-            evidence = evidence,
-            confidence = confidence,
-            report = validatedReport,
-            createdAtMs = System.currentTimeMillis()
-        )
-
-        // 7. Persist to database
-        val saveResult = evaluationRepository.saveAssessment(
-            record = assessmentRecord,
-            recordingId = request.recordingId,
-            sessionId = request.sessionId
-        )
-
-        if (saveResult is DomainResult.Failure) {
-            emit(EvaluationProgress.Failed("Failed to store assessment: ${saveResult.message}"))
-            return@flow
-        }
-
-        // Feed skills, review cards and recurring patterns (M10 Task 3a). A failure here never
-        // loses the assessment, which is already stored.
-        val sessionId = request.sessionId
-        if (skillIntake != null && !sessionId.isNullOrBlank()) {
-            try {
-                skillIntake.record(assessmentRecord, sessionId, rubric.dimensions.associate { it.key to it.name })
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Skills catch up from later assessments; the user still gets this feedback.
-            }
-        }
-
-        emit(EvaluationProgress.Completed(assessmentRecord))
     }
 }

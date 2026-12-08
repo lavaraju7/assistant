@@ -1,5 +1,6 @@
 package com.assistant.domain.speech.metrics
 
+import com.assistant.domain.speech.SpeechAudio
 import kotlinx.serialization.Serializable
 import kotlin.math.log10
 import kotlin.math.max
@@ -30,7 +31,7 @@ data class LoudnessMetrics(
  * - Loudness: RMS per frame in dBFS; mean and standard deviation over speech frames.
  */
 class RmsLoudnessEstimator(
-    val sampleRate: Int = 16000,
+    val sampleRate: Int = SpeechAudio.SAMPLE_RATE_HZ,
     val frameDurationMs: Double = 40.0,
     val hopDurationMs: Double = 10.0,
     val silenceFloorDbfs: Double = -100.0

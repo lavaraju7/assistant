@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import com.assistant.domain.speech.SpeechAudio
 import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.media.AudioAttributes
@@ -74,7 +75,7 @@ class AudioPlayerImpl @Inject constructor(
             // Decrypted into memory and served through a MediaDataSource: no plaintext WAV is
             // ever written to the cache folder (O13).
             val wavBytes = withContext(Dispatchers.IO) {
-                audioCipher.decryptToWavBytes(encryptedFile, sampleRate = 16000, channels = 1)
+                audioCipher.decryptToWavBytes(encryptedFile, sampleRate = SpeechAudio.SAMPLE_RATE_HZ, channels = 1)
             }
             if (generation != preparation) return@withContext // released or re-prepared meanwhile
 

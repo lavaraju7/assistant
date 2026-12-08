@@ -245,6 +245,10 @@ class EvaluateCommunicationUseCaseTest {
         // Ensure saved to repository
         assertEquals(1, fakeEvaluationRepository.savedAssessments.size)
         assertEquals(record.id, fakeEvaluationRepository.savedAssessments[0].id)
+    
+        // Provenance keeps the exact format of records stored before S8.
+        assertEquals("{\"temperature\":0.2,\"top_p\":0.9,\"repeat_penalty\":1.1}", record.samplingParameters)
+        assertEquals(StructuredEvaluationRunner.MAX_TOKENS, fakeLlmEngine.receivedRequests.single().maxTokens)
     }
 
     @Test
@@ -459,7 +463,7 @@ class EvaluateCommunicationUseCaseTest {
         val events = useCase.execute(
             EvaluationRequest(
                 userAnswer = sampleAnswer,
-                behaviouralFramework = com.assistant.domain.interview.BehaviouralFramework.STAR
+                behaviouralFramework = com.assistant.domain.common.BehaviouralFramework.STAR
             )
         ).toList()
 

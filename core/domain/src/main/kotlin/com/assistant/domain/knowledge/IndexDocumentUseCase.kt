@@ -1,5 +1,6 @@
 package com.assistant.domain.knowledge
 
+import com.assistant.domain.residency.runWith
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.llm.EmbeddingEngine
@@ -89,11 +90,7 @@ class IndexDocumentUseCase(
         }
 
         try {
-            if (residencyManager != null) {
-                residencyManager.withModel(embeddingModel) { embedBlock() }
-            } else {
-                embedBlock()
-            }
+            residencyManager.runWith(embeddingModel) { embedBlock() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

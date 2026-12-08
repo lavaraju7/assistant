@@ -5,7 +5,7 @@ import com.assistant.domain.evaluation.BuiltInPacks
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.knowledge.DocumentChunk
-import com.assistant.domain.knowledge.RetrieveEvidenceUseCase
+import com.assistant.domain.retrieval.RetrieveEvidenceUseCase
 import com.assistant.domain.llm.EngineState
 import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.llm.GenerationRequest
@@ -349,7 +349,7 @@ class SessionOrchestratorTest {
             ),
             embeddingEngine = FakeEmbeddingEngineForOrchestrator(),
             modelRepository = FakeModelRepositoryForOrchestrator(listOf(fakeEmbeddingModel)),
-            similarityThreshold = 0.5f
+            config = com.assistant.domain.retrieval.RetrievalConfig(similarityThreshold = 0.5f)
         )
     }
 

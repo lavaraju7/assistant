@@ -16,6 +16,9 @@ interface TurnDao {
     @Query("SELECT * FROM turn WHERE session_id = :sessionId ORDER BY turn_index ASC")
     suspend fun getTurnsForSession(sessionId: String): List<TurnEntity>
 
+    @Query("SELECT COUNT(*) FROM turn WHERE session_id = :sessionId")
+    suspend fun countTurnsForSession(sessionId: String): Int
+
     @Query("SELECT * FROM turn WHERE id = :id LIMIT 1")
     suspend fun getTurn(id: String): TurnEntity?
 

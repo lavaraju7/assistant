@@ -1,5 +1,6 @@
 package com.assistant.domain.prompt
 
+import com.assistant.domain.speech.metrics.SpeechReport
 import com.assistant.domain.evaluation.PackExercise
 import com.assistant.domain.evaluation.Rubric
 import com.assistant.domain.llm.ChatMessage
@@ -9,7 +10,16 @@ data class SpeechFactsContext(
     val wpm: Double,
     val pauseCount: Int,
     val fillerCount: Int
-)
+) {
+    companion object {
+        /** The measured facts Call B may see from a recording's report (S3). */
+        fun from(report: SpeechReport) = SpeechFactsContext(
+            wpm = report.pace.value.overallWpm,
+            pauseCount = report.pauses.value.count,
+            fillerCount = report.fluency.value.fillersCount
+        )
+    }
+}
 
 object EvaluationPromptBuilder {
 

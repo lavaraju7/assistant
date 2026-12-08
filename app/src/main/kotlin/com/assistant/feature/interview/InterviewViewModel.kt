@@ -1,19 +1,16 @@
 package com.assistant.feature.interview
 
+import com.assistant.domain.interview.ScoreClosedQuestionUseCase
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.common.DomainResult
-import com.assistant.domain.evaluation.AssessmentConfidence
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
 import com.assistant.domain.evaluation.EvaluateInterviewContentUseCase
-import com.assistant.domain.evaluation.EvaluationProgress
 import com.assistant.domain.evaluation.EvaluationRepository
-import com.assistant.domain.evaluation.EvaluationRequest
-import com.assistant.domain.evaluation.InterviewContentEvaluationRequest
-import com.assistant.domain.interview.BehaviouralFramework
+import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.interview.CodingAnswer
 import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.interview.InterviewEngine
@@ -42,7 +39,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -74,13 +70,6 @@ data class StageProgress(
 
 /** Answering aloud (P2.5 Task 8, IS7). */
 enum class VoiceState { IDLE, RECORDING, TRANSCRIBING }
-
-/** Which packs are offered for each mode (F7.1/F7.2); the three technical packs also cover scenario-based reasoning (F7.3). */
-private val PACKS_BY_MODE: Map<InterviewMode, List<String>> = mapOf(
-    InterviewMode.TECHNICAL to listOf("pack-technical-interview", "pack-system-design-interview", "pack-senior-engineer-interview"),
-    InterviewMode.BEHAVIOURAL to listOf("pack-leadership-communication"),
-    InterviewMode.SCENARIO to listOf("pack-technical-interview", "pack-system-design-interview", "pack-senior-engineer-interview")
-)
 
 data class InterviewUiState(
     val screenPhase: InterviewScreenPhase = InterviewScreenPhase.CONFIGURING,
@@ -170,6 +159,9 @@ class InterviewViewModel @Inject constructor(
     private val interviewPreferences: InterviewPreferencesRepository? = null,
     private val spokenAnswers: SpokenAnswerInput? = null
 ) : ViewModel() {
+
+    /** Built from the two injected evaluation use cases; holds no state of its own (S3). */
+    private val closedQuestionScorer = ScoreClosedQuestionUseCase(evaluateInterviewContentUseCase, evaluateCommunicationUseCase)
 
     private val initialMode: InterviewMode = savedStateHandle.get<String>("mode")
         ?.let { runCatching { InterviewMode.valueOf(it) }.getOrNull() }
@@ -339,7 +331,7 @@ class InterviewViewModel @Inject constructor(
     }
 
     private suspend fun loadPacksForMode(mode: InterviewMode) {
-        val eligibleIds = PACKS_BY_MODE[mode].orEmpty()
+        val eligibleIds = com.assistant.domain.interview.InterviewPacks.eligibleFor(mode)
         val installed = coachingPackRepository.getInstalledPacks().first()
         val eligible = installed.filter { it.id in eligibleIds }
         _uiState.update {
@@ -538,58 +530,34 @@ class InterviewViewModel @Inject constructor(
         closed: InterviewQuestionRecord,
         stageState: InterviewState
     ) {
-        val combinedAnswer = closed.answerTexts.joinToString("\n\n").trim()
-        if (combinedAnswer.isBlank()) return
         val framework = if (stageState.mode == InterviewMode.BEHAVIOURAL) stageState.framework ?: _uiState.value.framework else null
-
-        val contentCompleted = llmLock.withLock {
-            evaluateInterviewContentUseCase.execute(
-                InterviewContentEvaluationRequest(
-                    question = closed.originalQuestionText,
-                    answer = combinedAnswer,
-                    pack = pack,
-                    turnId = closed.questionTurnId,
-                    recordingId = closed.answerRecordingIds.lastOrNull(),
-                    sessionId = sessionId,
-                    topic = stageState.topic.trim().ifBlank { null }
-                )
-            ).toList().filterIsInstance<EvaluationProgress.Completed>().firstOrNull()
-        }
-
-        if (!stageState.isLoop) _uiState.update { it.copy(statusMessage = "Scoring communication...") }
-        val commCompleted = llmLock.withLock {
-            evaluateCommunicationUseCase.execute(
-                EvaluationRequest(
-                    userAnswer = combinedAnswer,
-                    turnId = closed.questionTurnId,
-                    recordingId = closed.answerRecordingIds.lastOrNull(),
-                    sessionId = sessionId,
-                    questionOrPrompt = closed.originalQuestionText,
-                    behaviouralFramework = framework
-                )
-            ).toList().filterIsInstance<EvaluationProgress.Completed>().firstOrNull()
-        }
+        val result = closedQuestionScorer.execute(
+            sessionId = sessionId,
+            pack = pack,
+            question = closed,
+            framework = framework,
+            topic = stageState.topic,
+            modelLock = llmLock,
+            onCommunicationStarted = {
+                if (!stageState.isLoop) _uiState.update { it.copy(statusMessage = "Scoring communication...") }
+            }
+        ) ?: return
 
         // Scoring can fail validation twice and be legitimately unavailable for this answer
         // (E5/Hard Rule 4: never store unvalidated output) - tell the user plainly rather than
         // silently moving on, so "no score" is never mistaken for "not yet evaluated" (decision 15).
-        when {
-            contentCompleted == null && commCompleted == null ->
-                _uiState.update { it.copy(errorMessage = "Could not score this answer automatically this time (both content and communication scoring failed validation). Moving on to the next question.") }
-            contentCompleted == null ->
-                _uiState.update { it.copy(errorMessage = "Content scoring was unavailable for this answer (failed validation). Communication scoring succeeded.") }
-            commCompleted == null ->
-                _uiState.update { it.copy(errorMessage = "Communication scoring was unavailable for this answer (failed validation). Content scoring succeeded.") }
+        val failure = when (result.outcome) {
+            ScoreClosedQuestionUseCase.Outcome.BOTH_FAILED ->
+                "Could not score this answer automatically this time (both content and communication scoring failed validation). Moving on to the next question."
+            ScoreClosedQuestionUseCase.Outcome.CONTENT_FAILED ->
+                "Content scoring was unavailable for this answer (failed validation). Communication scoring succeeded."
+            ScoreClosedQuestionUseCase.Outcome.COMMUNICATION_FAILED ->
+                "Communication scoring was unavailable for this answer (failed validation). Content scoring succeeded."
+            ScoreClosedQuestionUseCase.Outcome.BOTH_SCORED -> null
         }
+        failure?.let { message -> _uiState.update { it.copy(errorMessage = message) } }
 
-        if (contentCompleted != null && contentCompleted.record.confidence != AssessmentConfidence.LOW) {
-            val band = contentCompleted.record.report.dimensions.map { it.band }
-                .takeIf { it.isNotEmpty() }
-                ?.let { bands -> Math.round(bands.average()).toInt() }
-            if (band != null) {
-                llmLock.withLock { interviewEngine.applyContentBand(sessionId, band) }
-            }
-        }
+        result.adaptiveBand?.let { band -> llmLock.withLock { interviewEngine.applyContentBand(sessionId, band) } }
     }
 
     /** One hint per question, for styles that allow it (IS1). */

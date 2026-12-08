@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.vad
 
+import com.assistant.domain.speech.SpeechAudio
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.residency.ModelResolver
@@ -50,7 +51,7 @@ class SherpaVadEngine @Inject constructor(
 
                 val vadConfig = VadModelConfig.builder()
                     .setSileroVadModelConfig(sileroConfig)
-                    .setSampleRate(16000)
+                    .setSampleRate(SpeechAudio.SAMPLE_RATE_HZ)
                     .build()
 
                 vad = Vad(vadConfig)
@@ -64,8 +65,8 @@ class SherpaVadEngine @Inject constructor(
                     while (!vad.empty()) {
                         val seg = vad.front()
                         vad.pop()
-                        val startMs = (seg.start * 1000L) / 16000L
-                        val endMs = startMs + (seg.samples.size * 1000L) / 16000L
+                        val startMs = SpeechAudio.durationMs(seg.start.toLong())
+                        val endMs = startMs + SpeechAudio.durationMs(seg.samples.size.toLong())
                         if (endMs > startMs) {
                             emit(SpeechSegment(startMs = startMs, endMs = endMs, isSpeech = true))
                         }
@@ -76,8 +77,8 @@ class SherpaVadEngine @Inject constructor(
                 while (!vad.empty()) {
                     val seg = vad.front()
                     vad.pop()
-                    val startMs = (seg.start * 1000L) / 16000L
-                    val endMs = startMs + (seg.samples.size * 1000L) / 16000L
+                    val startMs = SpeechAudio.durationMs(seg.start.toLong())
+                    val endMs = startMs + SpeechAudio.durationMs(seg.samples.size.toLong())
                     if (endMs > startMs) {
                         emit(SpeechSegment(startMs = startMs, endMs = endMs, isSpeech = true))
                     }
@@ -169,7 +170,7 @@ class SherpaVadEngine @Inject constructor(
                     .setMaxSpeechDuration(LIVE_MAX_SPEECH_S)
                     .build()
             )
-            .setSampleRate(16000)
+            .setSampleRate(SpeechAudio.SAMPLE_RATE_HZ)
             .build()
 
     private fun calculateFrameRmsDbfs(samples: ShortArray): Double {

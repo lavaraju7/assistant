@@ -211,14 +211,15 @@ private fun TrackOverviewHeader(label: String, progress: TrackProgress?, change:
 @Composable
 private fun MeasuredSummary(trend: MeasuredTrend?, label: String) {
     val comparison = trend?.comparison
+    val unit = trend?.let { stringResource(it.metric.unitRes) }.orEmpty()
     MeasuredValueRow(
         label = label,
-        value = trend?.points?.lastOrNull()?.label,
+        value = trend?.points?.lastOrNull()?.label?.let { "$it $unit" },
         trend = comparison?.let {
             stringResource(
                 R.string.track_measured_compare,
-                String.format(Locale.getDefault(), "%.1f %s", it.thisPeriodAvg, trend.unit),
-                String.format(Locale.getDefault(), "%.1f %s", it.previousPeriodAvg, trend.unit)
+                String.format(Locale.getDefault(), "%.1f %s", it.thisPeriodAvg, unit),
+                String.format(Locale.getDefault(), "%.1f %s", it.previousPeriodAvg, unit)
             )
         }
     )
