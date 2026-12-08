@@ -66,7 +66,8 @@ import com.assistant.ui.components.readableContentWidth
 fun ProgressDashboardScreen(
     viewModel: ProgressViewModel,
     modifier: Modifier = Modifier,
-    onOpenTrack: (com.assistant.domain.learning.LearningTrack) -> Unit = {}
+    onOpenTrack: (com.assistant.domain.learning.LearningTrack) -> Unit = {},
+    onOpenPlan: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -120,6 +121,12 @@ fun ProgressDashboardScreen(
             item { OverviewHeader(uiState) }
             item { TrackBars(uiState) }
             item { RecentImprovement(uiState) }
+            item {
+                androidx.compose.material3.OutlinedButton(onClick = onOpenPlan, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.progress_open_plan))
+                }
+            }
+            insightsItems(uiState.insights)
 
             // =========================================================================
             // PART 0: PRACTICE ACTIVITY (decision 29): what was done, not a skill measure

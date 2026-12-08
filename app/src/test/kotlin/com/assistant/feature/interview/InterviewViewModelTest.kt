@@ -330,4 +330,30 @@ class InterviewViewModelTest {
         assertTrue(fakeEvaluationRepository.saved.any { it.kind == com.assistant.domain.evaluation.AssessmentKind.CONTENT })
         assertTrue(fakeEvaluationRepository.saved.any { it.kind == com.assistant.domain.evaluation.AssessmentKind.COMMUNICATION })
     }
+
+    // --- P2.4: topic suggestions, weak topics first (decision 60) ---
+
+    @Test
+    fun testWeakTopicsAreSuggestedFirst() = runTest(testDispatcher) {
+        fun topic(name: String, level: Double) = com.assistant.domain.learning.Skill(
+            "topic:${name.lowercase()}", com.assistant.domain.learning.SkillCategory.TOPIC_KNOWLEDGE, name,
+            level = level, isProvisional = false, observationCount = 3, sessionCount = 2
+        )
+        val learning = com.assistant.feature.plan.InMemoryLearningRepository(listOf(topic("Caching", 4.0), topic("Databases", 2.0)))
+        val vm = InterviewViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("mode" to InterviewMode.TECHNICAL.name)),
+            interviewEngine = InterviewEngine(fakeSessionRepository, fakeLlmEngine, fakeModelRepository),
+            evaluateInterviewContentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository),
+            evaluateCommunicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository),
+            coachingPackRepository = fakeCoachingPackRepository,
+            modelRepository = fakeModelRepository,
+            knowledgeRepository = FakeKnowledgeRepository(),
+            ttsEngine = FakeTtsEngine(),
+            learningRepository = learning
+        )
+        advanceUntilIdle()
+        val suggestions = vm.uiState.value.topicSuggestions
+        assertEquals(listOf("Databases", "Caching"), suggestions.map { it.topic })
+        assertTrue(suggestions.first().isWeak)
+    }
 }

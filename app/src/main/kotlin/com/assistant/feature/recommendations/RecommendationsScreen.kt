@@ -161,6 +161,8 @@ private fun DrillFilter.labelRes(): Int = when (this) {
 private fun RecommendationReason.tagRes(): Int = when (this) {
     is RecommendationReason.ReviewDue -> R.string.drills_tag_review
     is RecommendationReason.WeakSkill -> R.string.drills_tag_weak
+    is RecommendationReason.RecentSlip -> R.string.drills_tag_slip
+    is RecommendationReason.WeakInContext -> R.string.drills_tag_context
     is RecommendationReason.FocusObjective -> R.string.drills_tag_focus
     is RecommendationReason.TrackPriority -> R.string.drills_tag_priority
     is RecommendationReason.NotPractisedRecently -> R.string.drills_tag_recent

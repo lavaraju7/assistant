@@ -382,6 +382,16 @@ Two kinds of memory, both evidence-backed:
 - **Skill intake (M10 Task 3a, decision 27):** after each validated assessment is saved with a session, `SkillIntake` records one observation per scored dimension. Not-assessable dimensions are skipped; the evidence is the first quote. It then recomputes each touched skill. When an established skill's level is below 3.0 and it has no card, it opens a review card. A due card is reviewed with the new observation: a pass is a band of 3 or more. Recurring-mistake detection runs with a "problem" defined as a band of 2 or less on a dimension. Practice recordings get a completed `PRACTICE` session (`practice-<recordingId>`). Speech metrics are not skills; they stay in speech reports.
 - **User control (F10.5):** the profile screen lists every memory item and skill with its evidence. The user can edit, mark wrong (status `rejected`, excluded everywhere, pattern suppressed), delete, export, or wipe all.
 
+- **Adaptive learning (P2.4, SPEC section 14):** pure rules in `domain.learning.adaptive`, all deterministic, none calling an LLM.
+  - *Context* (decision 55): `ObservationContext` = session type plus activity (drill id, chat, or interview mode) and, for interview answers, the recorded difficulty. Resolved by joining observations to sessions; no schema change.
+  - *Weak spots* (decision 56): `ContextWeaknesses`, rule AL1.
+  - *Recent slips*: `RegressionWatch` lists established skills with trend `REGRESSING` and, apart from them, speech metrics whose last 3 recordings' median is beyond the baseline interquartile range in the worse direction (AL2).
+  - *Topic knowledge* (decision 57): `SkillIntake` records one `TOPIC_KNOWLEDGE` observation per interview answer (skill id `topic:<normalised topic>`, score = mean of the answer's content bands); `TopicBackfill` adds them once for stored interviews.
+  - *Difficulty range* (decision 58): `InterviewQuestionRecord.difficulty`, recorded from P2.4 on; `DifficultyRange`, rule AL4.
+  - *Drill effects* (decision 59): `ExerciseEffect` compares each drill's target-skill observations in the 14 days before its first attempt with those after (at least 3 attempts and 3 observations each side). Descriptive only.
+  - *Ranking* (decision 60): `ActivityRanker` treats a slipping skill like a due review and adds the weakness weight to activities in a weak context, with reasons `RECENT_SLIP` and `WEAK_IN_CONTEXT`.
+  - *Plan* (decision 61): `LearningPlanner` builds 7 days from today with the ranker, filling the preferred daily minutes and counting its own earlier picks as practised. Not stored; an item is done when matching practice exists that day.
+
 The `<user_profile>` prompt section is built by code from confirmed items and non-provisional skills only.
 
 ## 12. Coaching packs (F9)
@@ -477,7 +487,7 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 
 | Phase 2 item | Seam it uses |
 |--------------|--------------|
-| G1 adaptive learning | `skill_observation` history already stores context (topic, mode, difficulty) |
+| G1 adaptive learning | context is derived from each observation's session (type, mode, pack); `skill_observation` itself stores none (corrected 2026-12-08, decision 55) |
 | G2 advanced speech, replay | `transcript_word` timings and `speech_observation` rows drive the synchronized replay; new metrics add fields under a new `metricsVersion` |
 | G3 live coach | consumes the live VAD segment flow and windowed rate; no LLM involved |
 | G4 advanced interviews | new states and personas in the interview state machine and policy block |
@@ -543,6 +553,13 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 52 | Live coach levels: gentle (default, one per 30 s, 4 per recording), active (one per 15 s, 8 per recording), off; none in the first 10 s; one type not repeated within 60 s. (Owner, 2026-12-08, P2.3 L4.) | unlimited nudges | G3: never constant interruption. |
 | 53 | Nudges shown are stored with the recording (`SpeechReport.liveNudges`) and marked in replay. (Owner, 2026-12-08, P2.3 L5.) | discard after display | The user can see what triggered each nudge. |
 | 54 | The live coach applies to Speaking practice only; voice interviews (P2.5) may reuse it. (Owner, 2026-12-08, P2.3 L6.) | all voice screens now | Interviews take typed answers until P2.5. |
+| 55 | Observation context is derived from the session (type, activity or interview mode, recorded difficulty); no schema change. (Owner, 2026-12-08, P2.4 A1.) | context columns on `skill_observation` | Needs a migration and old rows would still lack it. |
+| 56 | A context weakness needs 3+ observations from 2+ sessions in that context, a mean 1+ band below the skill elsewhere, and at most 3.0. (Owner, 2026-12-08, P2.4 A2.) | any lower average | Hard Rule 6 and F10.3: no conclusions from one session. |
+| 57 | Interview topics get `TOPIC_KNOWLEDGE` skills from each answer's mean content band, back-filled once from stored interviews. (Owner, 2026-12-08, P2.4 A3.) | no back-fill | Only adds new skills; existing skills are untouched. |
+| 58 | Difficulty is recorded per interview question from P2.4; the difficulty range uses only those answers. (Owner, 2026-12-08, P2.4 A4.) | guess past difficulty | Past per-question difficulty was never stored. |
+| 59 | Drill effects are shown as before-and-after associations with counts and are not used in ranking. (Owner, 2026-12-08, P2.4 A5.) | rank drills by effect | Little data and many causes; not proof. |
+| 60 | Ranking: a slipping skill weighs like a due review; a weak context boosts its activities; weak topics lead interview topic suggestions. (Owner, 2026-12-08, P2.4 A6.) | leave ranking unchanged | Slips were computed but never acted on. |
+| 61 | The learning plan covers 7 days, is recomputed daily from history within the preferred minutes, and is not stored. (Owner, 2026-12-08, P2.4 A7.) | a fixed weekly plan saved on Monday | Needs storage and goes stale when the user misses a day. |
 
 ## 18. Risk register
 

@@ -204,4 +204,37 @@ class ActivityRankerTest {
         id = id, type = SessionType.INTERVIEW, mode = mode, startedAt = now - day, endedAt = now - day,
         status = SessionStatus.COMPLETED
     )
+
+    // --- Adaptive factors (P2.4, decision 60) ---
+
+    @Test
+    fun aSlippingSkillOutranksAPlainWeakSkillAndSaysSo() {
+        val skills = listOf(
+            established("transitions", 1.5),
+            established("logical_structure", 3.5).copy(trend = SkillTrend.REGRESSING)
+        )
+        val rec = recommended(ActivityRanker.recommend(input(skills = skills)))
+        assertTrue(rec.activity.targetSkills.contains("logical_structure"))
+        assertEquals(RecommendationReason.RecentSlip("logical_structure", "Logical_structure"), rec.reason)
+    }
+
+    @Test
+    fun aDueReviewStillComesBeforeASlip() {
+        val skills = listOf(established("logical_structure", 3.5).copy(trend = SkillTrend.REGRESSING))
+        val cards = listOf(ReviewCard("c1", "logical_structure", nextReviewDue = now - day))
+        val rec = recommended(ActivityRanker.recommend(input(skills = skills, cards = cards)))
+        assertTrue(rec.reason is RecommendationReason.ReviewDue)
+    }
+
+    @Test
+    fun aWeakSpotInASituationPointsAtThatSituation() {
+        val weak = com.assistant.domain.learning.adaptive.ContextWeakness(
+            skillId = "clarity", skillName = "Clarity",
+            context = com.assistant.domain.learning.adaptive.ObservationContext(SessionType.INTERVIEW, "behavioural"),
+            contextMean = 2.0, elsewhereMean = 4.0, contextObservations = 3, contextSessions = 2
+        )
+        val rec = recommended(ActivityRanker.recommend(input().copy(contextWeaknesses = listOf(weak))))
+        assertEquals("interview:behavioural", rec.activity.id)
+        assertEquals(RecommendationReason.WeakInContext("clarity", "Clarity", 2.0, 2), rec.reason)
+    }
 }

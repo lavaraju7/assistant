@@ -20,6 +20,8 @@ import com.assistant.domain.learning.MemoryItemType
 import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.SkillCategory
 import com.assistant.domain.learning.SkillObservation
+import com.assistant.domain.learning.adaptive.LearningInsights
+import com.assistant.domain.learning.adaptive.LearningInsightsUseCase
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.practice.PracticeExercise
 import com.assistant.domain.session.SessionRepository
@@ -93,6 +95,8 @@ data class ProgressUiState(
     val previousPeriodExercisesCount: Int = 0,
     /** Day streak, estimated practice time, sessions this week (decision 29); same figures as Home. */
     val practiceStats: PracticeStats = PracticeStats(0, 0, 0, 0),
+    /** P2.4 Insights; null until loaded or when not available. */
+    val insights: LearningInsights? = null,
     val isLoading: Boolean = true
 )
 
@@ -101,7 +105,8 @@ class ProgressViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val learningRepository: LearningRepository,
     private val sessionRepository: SessionRepository? = null,
-    private val learningPreferencesRepository: LearningPreferencesRepository? = null
+    private val learningPreferencesRepository: LearningPreferencesRepository? = null,
+    private val insightsUseCase: LearningInsightsUseCase? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -129,6 +134,8 @@ class ProgressViewModel @Inject constructor(
 
     private fun loadProgress() {
         viewModelScope.launch {
+            // Topic observations for interviews evaluated before P2.4; a no-op once done.
+            runCatching { insightsUseCase?.backfillTopics() }
             combine(
                 learningRepository.getSkillsFlow(),
                 learningRepository.getMemoryItemsFlow(),
@@ -161,7 +168,8 @@ class ProgressViewModel @Inject constructor(
                         changes = ProgressChange.changes(preferences, skills, allObservations, now),
                         recentImprovements = ProgressChange.recentImprovements(skills),
                         communicationMistakes = communicationMistakes,
-                        interviewMistakes = interviewMistakes
+                        interviewMistakes = interviewMistakes,
+                        insights = insightsUseCase?.load(PracticeActivityCatalog.ALL)
                     )
                 }
             }.collect { state ->

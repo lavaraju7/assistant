@@ -409,7 +409,7 @@ H9 Home order: header and status → today's practice → progress → continue 
 | P2.1 Delivery replay | Synchronized waveform, transcript, pause and filler markers (G2). **Planned in detail below; started 2026-12-06.** | M4 data |
 | P2.2 Advanced speech | Better alignment, pause and hesitation classification, prosody, breath groups, pronunciation (G2). **Planned in detail below; approved 2026-12-06.** | P2.1, M1 findings |
 | P2.3 Live coach | Real-time pace, pause and hesitation nudges from the VAD stream, rate-limited, configurable (G3). **Planned in detail below; approved 2026-12-08.** | M4 |
-| P2.4 Adaptive learning | Context-specific weaknesses, regression, exercise effectiveness, learning plan (G1) | M8 history |
+| P2.4 Adaptive learning | Context-specific weaknesses, regression, exercise effectiveness, learning plan (G1). **Planned in detail below; approved 2026-12-08.** | M8 history |
 | P2.5 Interview simulation | Multi-stage loops, personas, follow-up trees, whiteboard and coding discussion, deep-dives (G4), coaching styles (G7) | M6 |
 | P2.6 Knowledge intelligence | Pack export, bundles, relations, conflict detection, quality assessment (G5) | M7 |
 | P2.7 Model personalization | Curation UI, export for external training, adapter load, evaluation, rollback (G6) | M5–M8 data; explicit owner go-ahead |
@@ -568,6 +568,65 @@ Context-aware delivery assessment and speaking-style comparison (also G2) are le
 | L4 | How often | Gentle (default): at most one nudge every 30 s and 4 per recording. Active: every 15 s, 8 per recording. Off. |
 | L5 | Keep nudges after recording | Yes, in the report JSON, marked in replay, so the user can see what triggered them. |
 | L6 | Where it applies | Speaking practice only, for now. Voice interviews (P2.5) can reuse it later. |
+
+## P2.4 — Adaptive learning (approved 2026-12-08)
+
+**Status:** drafted 2026-12-08 at the owner's request after P2.3; the owner accepted A1–A7 the same day (decisions 55–61). Tasks 1–10 done in code and JVM-tested; device checks deferred to the end.
+
+**Goal (G1, SPEC section 7):** the app learns from the user's history where they are weak (overall and in particular situations), notices when something slips, knows which interview topics need work and at what interview difficulty their answers hold up, shows whether a drill seems to help, and turns this into a short weekly plan. All of it is computed by code from stored assessments and measurements. No LLM, nothing about the user's psychology (Hard Rule 7), and no single response moves anything (Hard Rule 6).
+
+### Where we start (found 2026-12-08 reading code)
+
+- **Persistent weaknesses** exist: established skills below 3 open review cards, and recurring mistakes (the same problem in 3 of the last 8 sessions) become memory items (M8, M10 Task 3a).
+- **Regression is computed but not used:** `computeSkillStatus` sets `Skill.trend` (mean of the last 3 observations against the 3 before, ±1 band), and the Profile and Progress screens show it. Nothing alerts the user, and the ranking ignores it. Speech metrics are not skills, so they have no regression check.
+- **Context:** `SkillObservation` stores no context, contrary to ARCHITECTURE section 16 ("already stores context"). Context can be derived without a schema change: observation → `sessionId` → `Session.type` and `Session.mode` (drill id, chat, interview mode), plus `packId`.
+- **Topic knowledge:** category `TOPIC_KNOWLEDGE` exists but is never written. Interviews have a topic (`InterviewState.topic`, free text).
+- **Difficulty:** `InterviewState.difficulty` holds only the current level; per-question difficulty is not recorded (`InterviewQuestionRecord` has none). Past interviews cannot be split by difficulty.
+- **Exercise effectiveness:** `ExerciseAttempt` is recorded for every drill (`score` always null). Activities declare `targetSkills`, so target-skill observations before and after a drill's attempts can be compared.
+- **Plan:** Home shows one "today's practice" pick from `ActivityRanker`. There is no multi-day plan.
+
+### Tasks
+
+1. **Docs.** SPEC section 14 (AL1–AL9), ARCHITECTURE section 11 additions and decisions for A1–A7; correct the section 16 note about context. **Done 2026-12-08** (decisions 55–61).
+2. **Observation context (domain, pure).** `ObservationContext` (session type, activity or interview mode, difficulty when known) resolved from sessions; `LearningRepository` gets the sessions for a set of observations in one query. No schema change. JVM tests. **Done 2026-12-08.** Sessions come from the existing `SessionRepository.getAllSessions()`; no new repository query was needed.
+3. **Context-specific weaknesses.** `ContextWeaknesses`: a skill counts as weak in a context when that context has at least 3 observations from at least 2 sessions and its mean is at least 1 band below the same skill's mean elsewhere, and at most 3.0 (decision A2). JVM tests, including that one bad session never qualifies. **Done 2026-12-08.**
+4. **Regression watch.** `RegressionWatch`: established skills with trend `REGRESSING`, and speech metrics whose last 3 recordings' median is beyond the user's baseline interquartile range in the worse direction (F6.10, needs an established baseline). Measured and AI-judged results stay in separate lists (Hard Rule 5). JVM tests. **Done 2026-12-08.**
+5. **Topic knowledge.** `SkillIntake` writes one `TOPIC_KNOWLEDGE` observation per interview answer: skill `topic:<normalised topic>`, score the mean of that answer's content-dimension bands. Same provisional rule as other skills. A one-time back-fill from stored interview assessments (decision A3). JVM tests for normalisation, intake and back-fill. **Done 2026-12-08.** The back-fill runs when Progress opens and skips existing observations.
+6. **Difficulty range.** `InterviewQuestionRecord.difficulty` recorded from now on (stored in the existing state JSON); `DifficultyRange`: the highest difficulty at which the user's content bands average 3 or more over at least 3 answers from at least 2 interviews. Older interviews excluded (decision A4). JVM tests. **Done 2026-12-08.**
+7. **Exercise effectiveness.** `ExerciseEffect`: for each drill with at least 3 attempts, the mean of its target skills' observations in the 14 days before the first attempt against those after, with at least 3 observations on each side. Shown as "your clarity averaged 2.6 before and 3.3 since", labelled as an association, not proof. Not used in ranking (decision A5). JVM tests. **Done 2026-12-08.**
+8. **Ranking.** `ActivityRanker` gains two factors and reasons: a regressing skill scores like a due review ("slipped recently"); a context weakness adds the weakness weight to activities in that context. Interview topic suggestions put weak topics first (decision A6). Existing ranking tests keep passing; new tests for both factors. **Done 2026-12-08.**
+9. **Learning plan.** `LearningPlanner`: a 7-day plan from today. Each day gets activities filling the user's preferred minutes, chosen by `ActivityRanker` with the plan's own earlier picks counted as practised, so days vary and both tracks get their share. Recomputed each day from history, not stored; a day's item counts as done when matching practice exists that day (decision A7). JVM tests: the time budget, the track split over the week, determinism, and done marking. **Done 2026-12-08.**
+10. **UI.** A "Your plan" screen opened from Home and Progress. A Progress "Insights" section with weak spots by situation, recent slips, topics to work on, the difficulty range and drill effects. Each item is labelled measured or AI opinion and says "based on N sessions". Strings in resources. ViewModel tests. **Done 2026-12-08.**
+11. **Validation.** JVM tests and `./gradlew build`; offline guard. Device checks with the deferred P2.2/P2.3 checks at the end (owner, 2026-12-08). **JVM tests and build done 2026-12-08** (416 domain, 54 data, 123 app); device checks pending.
+
+### Requirements (docs/SPEC.md section 14)
+
+- **AL1** Context-specific weaknesses come only from at least 3 observations in at least 2 sessions of that context, compared with the same skill elsewhere.
+- **AL2** A recent slip is shown for an established skill whose recent observations fall at least 1 band below the earlier ones, or a speech metric beyond the user's own baseline range. Measured and AI-judged slips are shown apart.
+- **AL3** Interview topics get their own knowledge skills from content assessments, under the usual provisional rule.
+- **AL4** Difficulty range uses only answers whose difficulty was recorded.
+- **AL5** Drill effects are described as associations with counts, never as proof, and do not change rankings.
+- **AL6** Regressions and context weaknesses inform the ranking, each with its own reason shown.
+- **AL7** The weekly plan respects track priorities, preferred minutes and installed models, and is reproducible from the same history.
+- **AL8** No LLM is involved in any of it. Nothing is inferred about personality, psychology or intelligence (Hard Rule 7).
+- **AL9** Everything is exported with personal data and removed by delete-everything. Nothing new is stored except per-question difficulty and topic observations.
+
+### Acceptance
+
+- JVM tests for every new rule and for the ranker and planner changes; `./gradlew build` passes; offline guard passes.
+- **Device checks (deferred to the end):** with a seeded history (as in `DeviceLearningProgressionTest`), Insights shows the expected context weakness, slip, topic and difficulty range; the plan covers 7 days within the preferred minutes and marks a completed drill done.
+
+### Owner decisions (accepted 2026-12-08)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| A1 | Where context comes from | Derive it from each observation's session (type, drill or interview mode, difficulty when recorded). No database change. Alternative: add context columns to observations (a migration, and old rows still lack them). |
+| A2 | When a situation counts as a weak spot | At least 3 observations from at least 2 sessions there, mean at least 1 band below the same skill elsewhere, and at most 3.0. |
+| A3 | Topic knowledge | One observation per interview answer (mean of its content bands) for the answer's topic, with a one-time back-fill from stored interviews. It only adds new topic skills; existing skills are unchanged. |
+| A4 | Interview difficulty | Record difficulty with each question from now on; show the highest difficulty at which answers average band 3 or more over 3+ answers. Older interviews are left out. |
+| A5 | Drill effectiveness | Show before-and-after averages with counts, labelled an association, not proof. Do not use them in ranking yet; too little data and too many causes. |
+| A6 | Ranking changes | A slipping skill weighs like a due review; a weak spot boosts activities in that situation; weak topics come first in interview topic suggestions. |
+| A7 | Learning plan | A 7-day plan recomputed every day from history, filling the preferred minutes per day; nothing stored; done items ticked from actual practice. Alternative: a fixed weekly plan saved on Monday (needs storage, goes stale). |
 
 ## Requirement coverage
 

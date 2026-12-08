@@ -240,3 +240,19 @@ Part of G3. Applies to Speaking practice only for now (decision 54).
 | LC6 | Nudges are visual, and optionally haptic, never audible. |
 | LC7 | The full analysis after recording is unchanged. Nudges shown are kept with the recording and marked in replay. |
 | LC8 | All of it runs offline on the VAD model. Nothing about the speaker's state is inferred (Hard Rule 7). |
+
+## 14. Adaptive learning (P2.4; owner-approved 2026-12-08)
+
+Part of G1. Computed by code from stored assessments and measurements; no LLM.
+
+| ID | Requirement |
+|----|-------------|
+| AL1 | A context-specific weakness needs at least 3 observations from at least 2 sessions in that context, with a mean at least 1 band below the same skill elsewhere and at most 3.0. |
+| AL2 | A recent slip is shown for an established skill whose last 3 observations average at least 1 band below the 3 before, or for a speech metric whose last 3 recordings' median lies beyond the user's own baseline range in the worse direction. Measured and AI-judged slips are shown apart (Hard Rule 5). |
+| AL3 | Each interview topic gets its own knowledge skill from content assessments, under the usual provisional rule. Stored interviews are back-filled once. |
+| AL4 | The difficulty range uses only answers whose difficulty was recorded: the highest difficulty at which content bands average 3 or more over at least 3 answers from at least 2 interviews. |
+| AL5 | Drill effects are shown as before-and-after averages with counts, labelled as an association, not proof, and do not change rankings. |
+| AL6 | Recent slips and context weaknesses inform activity ranking, each with its own reason shown. Weak topics come first in interview topic suggestions. |
+| AL7 | The 7-day plan respects track priorities, preferred minutes and installed models, is recomputed from history each day, and is the same for the same history and date. |
+| AL8 | No LLM is involved. Nothing is inferred about personality, psychology or intelligence (Hard Rule 7). No single response moves a level (Hard Rule 6). |
+| AL9 | New data (per-question difficulty, topic observations) is included in export and removed by delete-everything. |

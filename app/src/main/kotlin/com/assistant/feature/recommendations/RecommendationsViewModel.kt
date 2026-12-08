@@ -11,6 +11,7 @@ import com.assistant.domain.learning.LearningTrack
 import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
+import com.assistant.domain.learning.adaptive.ContextWeaknesses
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
@@ -91,7 +92,8 @@ class RecommendationsViewModel @Inject constructor(
                     exerciseAttempts = attempts,
                     sessions = sessions,
                     installedRoles = installed,
-                    nowMs = clock()
+                    nowMs = clock(),
+                    contextWeaknesses = ContextWeaknesses.from(skills, learningRepository.getAllObservations(), sessions)
                 )
                 // Home's pick first (it applies starting points and model availability), then the rest.
                 val top = (ActivityRanker.recommend(input) as? RecommendationResult.Recommended)?.recommendation

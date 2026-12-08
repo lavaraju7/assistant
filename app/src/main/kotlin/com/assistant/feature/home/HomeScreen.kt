@@ -80,6 +80,7 @@ fun HomeScreen(
     onNavigateToProgress: () -> Unit,
     onOpenPriorities: () -> Unit,
     onStartActivity: (PracticeActivity) -> Unit,
+    onOpenPlan: () -> Unit = {},
     onContinueSession: (Session) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -108,7 +109,12 @@ fun HomeScreen(
         ) {
             if (uiState.isFirstTime) SetupCard(onOpenPriorities)
 
-            uiState.recommendation?.let { TodayCard(it, onStartActivity) }
+            uiState.recommendation?.let {
+                TodayCard(it, onStartActivity)
+                TextButton(onClick = onOpenPlan, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.home_open_plan))
+                }
+            }
 
             if (uiState.showProgress) {
                 uiState.progress?.let { ProgressSection(it, uiState.stats, onNavigateToProgress) }

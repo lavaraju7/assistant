@@ -52,7 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.interview.BehaviouralFramework
+import androidx.compose.ui.res.stringResource
+import com.assistant.R
 import com.assistant.domain.interview.InterviewDifficulty
+import com.assistant.ui.components.formatBand
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.ui.components.readableContentWidth
 
@@ -169,6 +172,29 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
             placeholder = { Text(topicPlaceholder(uiState.mode)) },
             modifier = Modifier.fillMaxWidth()
         )
+        if (uiState.topicSuggestions.isNotEmpty()) {
+            Text(
+                stringResource(R.string.interview_topic_suggestions),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(uiState.topicSuggestions.size) { i ->
+                    val suggestion = uiState.topicSuggestions[i]
+                    val level = suggestion.level
+                    val label = if (suggestion.isWeak && level != null) {
+                        stringResource(R.string.interview_topic_weak, suggestion.topic, formatBand(level))
+                    } else {
+                        suggestion.topic
+                    }
+                    FilterChip(
+                        selected = uiState.topic.equals(suggestion.topic, ignoreCase = true),
+                        onClick = { viewModel.updateTopic(suggestion.topic) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
 
         Text("Difficulty", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

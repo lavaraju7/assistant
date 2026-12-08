@@ -1,5 +1,7 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.learning.adaptive.ContextWeakness
+import com.assistant.domain.learning.adaptive.contextKey
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.practice.ActivityType
 import com.assistant.domain.practice.PracticeActivity
@@ -18,6 +20,11 @@ sealed interface RecommendationReason {
     data class TrackPriority(val track: LearningTrack, val weightPercent: Int) : RecommendationReason
     data class NotPractisedRecently(val days: Int) : RecommendationReason
     data object NewActivity : RecommendationReason
+    /** An established skill this activity trains has slipped recently (P2.4, decision 60). AI rating. */
+    data class RecentSlip(val skillId: String, val skillName: String) : RecommendationReason
+    /** A skill is weaker in this activity's situation than elsewhere (P2.4, AL1). AI rating. */
+    data class WeakInContext(val skillId: String, val skillName: String, val contextMean: Double, val sessions: Int) :
+        RecommendationReason
     /** The first activity in a track the user has not practised yet (SPEC.md H4, decision 24). */
     data class StartingPoint(val track: LearningTrack) : RecommendationReason
 }
@@ -60,7 +67,9 @@ data class RankingInput(
     val exerciseAttempts: List<ExerciseAttempt>,
     val sessions: List<Session>,
     val installedRoles: Set<ModelRole>,
-    val nowMs: Long
+    val nowMs: Long,
+    /** Weak spots by situation (P2.4); empty when not computed. */
+    val contextWeaknesses: List<ContextWeakness> = emptyList()
 )
 
 /**
@@ -173,6 +182,27 @@ object ActivityRanker {
                 contributions += Contribution(points, RecommendationReason.ReviewDue(card.skillId, name, daysOverdue), card.skillId)
             }
 
+        // A slipping established skill this activity trains weighs like a due review (decision 60).
+        activity.targetSkills
+            .mapNotNull { skillsById[it] }
+            .filter { !it.isProvisional && it.trend == SkillTrend.REGRESSING && it.category != SkillCategory.SPEECH }
+            .minByOrNull { it.id }
+            ?.let { skill ->
+                contributions += Contribution(DUE_REVIEW, RecommendationReason.RecentSlip(skill.id, skill.name), skill.id)
+            }
+
+        // A weak spot in this activity's situation adds the weakness weight (decision 60).
+        input.contextWeaknesses
+            .filter { it.context.key == activity.contextKey }
+            .minByOrNull { it.contextMean }
+            ?.let { weak ->
+                contributions += Contribution(
+                    WEAKNESS_PER_BAND_BELOW_TOP * (TOP_BAND - weak.contextMean).coerceAtLeast(0.0),
+                    RecommendationReason.WeakInContext(weak.skillId, weak.skillName, weak.contextMean, weak.contextSessions),
+                    weak.skillId
+                )
+            }
+
         // The weakest established skill this activity trains.
         activity.targetSkills
             .mapNotNull { skillsById[it] }
@@ -227,7 +257,7 @@ object ActivityRanker {
 
     /**
      * The reason shown follows the brief's precedence, not the largest score term: due review,
-     * weak skill, chosen objective, then track priority, but only when it set this track apart
+     * recent slip, weak spot in this situation, weak skill, chosen objective, then track priority, but only when it set this track apart
      * (both tracks on and this one weighted higher). Otherwise the gap since it was last practised,
      * or that it is new.
      */
@@ -237,6 +267,8 @@ object ActivityRanker {
         preferences: LearningPreferences
     ): RecommendationReason {
         reasons.firstOrNull { it is RecommendationReason.ReviewDue }?.let { return it }
+        reasons.firstOrNull { it is RecommendationReason.RecentSlip }?.let { return it }
+        reasons.firstOrNull { it is RecommendationReason.WeakInContext }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.WeakSkill }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.FocusObjective }?.let { return it }
         val own = preferences.forTrack(track)

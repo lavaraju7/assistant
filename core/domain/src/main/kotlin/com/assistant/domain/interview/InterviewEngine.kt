@@ -126,7 +126,8 @@ class InterviewEngine(
         val record = InterviewQuestionRecord(
             index = 0,
             questionText = questionText,
-            questionTurnId = questionTurn.id
+            questionTurnId = questionTurn.id,
+            difficulty = state.difficulty
         )
         val newState = state.copy(questions = listOf(record))
         val persistedSession = session.copy(stateJson = json.encodeToString(InterviewState.serializer(), newState))
@@ -333,7 +334,8 @@ class InterviewEngine(
             index = state.questions.size,
             questionText = nextQuestionText,
             originalQuestionText = nextQuestionText,
-            questionTurnId = nextQuestionTurn.id
+            questionTurnId = nextQuestionTurn.id,
+            difficulty = stateForNextQuestion.difficulty
         )
         val newState = stateForNextQuestion.copy(questions = state.questions + nextRecord)
         return persistAndReturn(session, newState, closingRecord)

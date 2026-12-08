@@ -77,6 +77,7 @@ object Destinations {
     const val HISTORY = "history"
     const val PRACTICE = "practice?exerciseId={exerciseId}"
     const val RECOMMENDATIONS = "recommendations"
+    const val PLAN = "plan"
     const val RECORDINGS = "recordings"
     const val KNOWLEDGE = "knowledge"
     const val PACKS = "packs"
@@ -222,6 +223,7 @@ fun AppNavHost(
                     onNavigateToProfile = { navController.navigate(Destinations.PROFILE) },
                     onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
                     onOpenPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
+                    onOpenPlan = { navController.navigate(Destinations.PLAN) },
                     onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
                     // Home only offers a session that can be continued, so an interview is always waiting.
                     onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session, true)) }
@@ -252,6 +254,15 @@ fun AppNavHost(
                 onNavigateToAnalytics = { recordingId ->
                     navController.navigate(Destinations.analyticsRoute(recordingId))
                 }
+            )
+        }
+
+        composable(Destinations.PLAN) {
+            val viewModel: com.assistant.feature.plan.PlanViewModel = hiltViewModel()
+            com.assistant.feature.plan.PlanScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) }
             )
         }
 
@@ -456,7 +467,8 @@ fun AppNavHost(
             val viewModel: ProgressViewModel = hiltViewModel()
             ProgressDashboardScreen(
                 viewModel = viewModel,
-                onOpenTrack = { track -> navController.navigate(Destinations.trackProgressRoute(track)) }
+                onOpenTrack = { track -> navController.navigate(Destinations.trackProgressRoute(track)) },
+                onOpenPlan = { navController.navigate(Destinations.PLAN) }
             )
         }
 

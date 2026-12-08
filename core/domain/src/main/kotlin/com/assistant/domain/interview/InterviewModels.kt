@@ -66,7 +66,9 @@ data class InterviewQuestionRecord(
     val answerTurnIds: List<String> = emptyList(),
     val answerTexts: List<String> = emptyList(),
     val contentAssessmentId: String? = null,
-    val communicationAssessmentId: String? = null
+    val communicationAssessmentId: String? = null,
+    /** Difficulty when this question was asked; null for interviews before P2.4 (AL4). */
+    val difficulty: InterviewDifficulty? = null
 )
 
 /**

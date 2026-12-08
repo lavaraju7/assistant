@@ -16,6 +16,7 @@ import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.RecommendationResult
 import com.assistant.domain.learning.ReviewCard
 import com.assistant.domain.learning.Skill
+import com.assistant.domain.learning.adaptive.ContextWeaknesses
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelAvailability
 import com.assistant.domain.model.ModelAvailabilityRule
@@ -137,7 +138,8 @@ class HomeViewModel @Inject constructor(
                 exerciseAttempts = learning.attempts,
                 sessions = base.sessions,
                 installedRoles = installedRoles,
-                nowMs = now
+                nowMs = now,
+                contextWeaknesses = ContextWeaknesses.from(learning.skills, observations, base.sessions)
             )
         )
         val requiredRoles = (recommendation as? RecommendationResult.Recommended)

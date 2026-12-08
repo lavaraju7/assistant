@@ -17,6 +17,8 @@ import com.assistant.ui.components.formatBand
 fun focusName(rec: ActivityRecommendation): String? = when (val reason = rec.reason) {
     is RecommendationReason.ReviewDue -> reason.skillName
     is RecommendationReason.WeakSkill -> reason.skillName
+    is RecommendationReason.RecentSlip -> reason.skillName
+    is RecommendationReason.WeakInContext -> reason.skillName
     else -> rec.targetSkillId?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
 }
 
@@ -27,6 +29,9 @@ fun reasonText(reason: RecommendationReason): String = when (reason) {
         else stringResource(R.string.reason_review_due, reason.skillName)
     is RecommendationReason.WeakSkill ->
         stringResource(R.string.reason_weak_skill, reason.skillName, formatBand(reason.level), reason.sessionCount)
+    is RecommendationReason.RecentSlip -> stringResource(R.string.reason_recent_slip, reason.skillName)
+    is RecommendationReason.WeakInContext ->
+        stringResource(R.string.reason_weak_in_context, reason.skillName, formatBand(reason.contextMean), reason.sessions)
     is RecommendationReason.FocusObjective -> stringResource(R.string.reason_focus_objective, stringResource(reason.objective.labelRes()))
     is RecommendationReason.TrackPriority ->
         stringResource(R.string.reason_track_priority, stringResource(reason.track.titleRes()), reason.weightPercent)

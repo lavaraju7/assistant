@@ -68,7 +68,9 @@ data class InterviewUiState(
     val errorMessage: String? = null,
     /** PLAN.md M6 Task 8 (optional): false hides the read-aloud control rather than showing a dead button. */
     val ttsAvailable: Boolean = false,
-    val isSpeaking: Boolean = false
+    val isSpeaking: Boolean = false,
+    /** Topics from earlier interviews, weak ones first (P2.4, decision 60). */
+    val topicSuggestions: List<com.assistant.domain.learning.adaptive.TopicKnowledge.Suggestion> = emptyList()
 )
 
 @HiltViewModel
@@ -80,7 +82,8 @@ class InterviewViewModel @Inject constructor(
     private val coachingPackRepository: CoachingPackRepository,
     private val modelRepository: ModelRepository,
     private val knowledgeRepository: com.assistant.domain.knowledge.KnowledgeRepository,
-    private val ttsEngine: TtsEngine
+    private val ttsEngine: TtsEngine,
+    private val learningRepository: com.assistant.domain.learning.LearningRepository? = null
 ) : ViewModel() {
 
     private val initialMode: InterviewMode = savedStateHandle.get<String>("mode")
@@ -100,8 +103,13 @@ class InterviewViewModel @Inject constructor(
             val chatModels = modelRepository.getInstalledModelsByRole(ModelRole.CHAT)
             val hasReadyDocuments = knowledgeRepository.observeDocuments().first()
                 .any { it.status == com.assistant.domain.knowledge.DocumentStatus.READY }
+            val topicSuggestions = learningRepository?.getSkillsFlow()?.first()
+                ?.let { com.assistant.domain.learning.adaptive.TopicKnowledge.suggestions(it) }.orEmpty()
             _uiState.update {
-                it.copy(hasChatModel = chatModels.isNotEmpty(), ttsAvailable = ttsEngine.available, hasLibraryDocuments = hasReadyDocuments)
+                it.copy(
+                    hasChatModel = chatModels.isNotEmpty(), ttsAvailable = ttsEngine.available,
+                    hasLibraryDocuments = hasReadyDocuments, topicSuggestions = topicSuggestions
+                )
             }
             loadPacksForMode(initialMode)
             resumeSessionId?.let { resume(it) }
@@ -329,7 +337,8 @@ class InterviewViewModel @Inject constructor(
                 answer = combinedAnswer,
                 pack = pack,
                 turnId = closed.questionTurnId,
-                sessionId = sessionId
+                sessionId = sessionId,
+                topic = _uiState.value.topic.trim().ifBlank { null }
             )
         ).toList()
         val contentCompleted = contentEvents.filterIsInstance<EvaluationProgress.Completed>().firstOrNull()

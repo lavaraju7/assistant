@@ -1,0 +1,138 @@
+package com.assistant.feature.plan
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.assistant.R
+import com.assistant.domain.learning.adaptive.PlanDay
+import com.assistant.domain.learning.adaptive.PlannedItem
+import com.assistant.domain.practice.PracticeActivity
+import com.assistant.feature.goals.titleRes
+import com.assistant.feature.home.reasonText
+import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.readableContentWidth
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/**
+ * "Your plan" (P2.4 Task 10): seven days, each with activities filling the daily minutes, the
+ * reason for each, and today's done items ticked from practice actually recorded.
+ */
+@Composable
+fun PlanScreen(
+    viewModel: PlanViewModel,
+    onNavigateBack: () -> Unit,
+    onStartActivity: (PracticeActivity) -> Unit
+) {
+    val state by viewModel.uiState.collectAsState()
+
+    Scaffold(topBar = { GradientTopBar(title = stringResource(R.string.plan_title), onBack = onNavigateBack) }) { innerPadding ->
+        val plan = state.plan
+        if (state.isLoading || plan == null) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Scaffold
+        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .readableContentWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.plan_intro, state.dailyMinutes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            plan.days.forEachIndexed { index, day ->
+                item(key = day.date.toString()) { DayHeader(day, index) }
+                if (day.items.isEmpty()) {
+                    item(key = "${day.date}-empty") {
+                        Text(stringResource(R.string.plan_day_empty), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(day.items, key = { "${day.date}-${it.activity.id}" }) { item ->
+                    PlanItemCard(item, onStart = { onStartActivity(item.activity) })
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(day: PlanDay, index: Int) {
+    val name = when (index) {
+        0 -> stringResource(R.string.plan_today)
+        1 -> stringResource(R.string.plan_tomorrow)
+        else -> day.date.format(DateTimeFormatter.ofPattern("EEEE"))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.plan_day_meta, day.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), day.plannedMinutes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit) {
+    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.activity.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.drills_row_meta, stringResource(item.activity.track.titleRes()), item.activity.estimatedMinutes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(reasonText(item.reason), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (item.done) {
+                Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.plan_done),
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            } else {
+                IconButton(onClick = onStart) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.drills_start))
+                }
+            }
+        }
+    }
+}

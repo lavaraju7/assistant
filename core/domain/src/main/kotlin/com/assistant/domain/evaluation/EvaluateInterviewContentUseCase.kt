@@ -22,7 +22,9 @@ data class InterviewContentEvaluationRequest(
     val turnId: String? = null,
     val recordingId: String? = null,
     val sessionId: String? = null,
-    val asrConfidenceLow: Boolean = false
+    val asrConfidenceLow: Boolean = false,
+    /** The interview's topic, for topic-knowledge intake only; never sent to the model (P2.4). */
+    val topic: String? = null
 )
 
 /**
@@ -237,7 +239,7 @@ class EvaluateInterviewContentUseCase(
         val sessionId = request.sessionId
         if (skillIntake != null && !sessionId.isNullOrBlank()) {
             try {
-                skillIntake.record(assessmentRecord, sessionId, rubric.dimensions.associate { it.key to it.name })
+                skillIntake.record(assessmentRecord, sessionId, rubric.dimensions.associate { it.key to it.name }, request.topic)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

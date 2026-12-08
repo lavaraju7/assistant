@@ -165,6 +165,19 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideLearningInsightsUseCase(
+        learningRepository: LearningRepository,
+        sessionRepository: SessionRepository,
+        evaluationRepository: EvaluationRepository,
+        recordingRepository: com.assistant.domain.speech.RecordingRepository,
+        skillIntake: SkillIntake
+    ): com.assistant.domain.learning.adaptive.LearningInsightsUseCase =
+        com.assistant.domain.learning.adaptive.LearningInsightsUseCase(
+            learningRepository, sessionRepository, evaluationRepository, recordingRepository, skillIntake
+        )
+
+    @Provides
+    @Singleton
     fun provideInterviewEngine(
         sessionRepository: SessionRepository,
         llmEngine: LlmEngine,

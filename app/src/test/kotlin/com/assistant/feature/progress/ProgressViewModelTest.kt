@@ -454,4 +454,60 @@ class ProgressViewModelTest {
         assertNotNull(change)
         assertTrue(change!! >= com.assistant.domain.learning.ProgressChange.MIN_CHANGE)
     }
+
+    // --- P2.4 Task 10: Insights ---
+
+    @Test
+    fun testInsightsShowARecentSlipLabelledAsAiOpinionData() = runTest(testDispatcher) {
+        learningRepository.skillsState.value = listOf(
+            Skill(id = "clarity", category = SkillCategory.COMMUNICATION, name = "Clarity", level = 3.0,
+                observationCount = 6, sessionCount = 6, trend = SkillTrend.REGRESSING, isProvisional = false)
+        )
+        listOf(4.0, 4.0, 4.0, 2.0, 2.0, 2.0).forEachIndexed { i, score ->
+            learningRepository.observations += SkillObservation("o$i", "clarity", "s$i", score, timestamp = i.toLong(), evidence = "")
+        }
+        val noSessions = object : com.assistant.domain.session.SessionRepository {
+            override fun getAllSessions() = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.session.Session>())
+            override fun getTurnsForSession(sessionId: String) =
+                kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.session.Turn>())
+            override suspend fun getSession(id: String): com.assistant.domain.session.Session? = null
+            override suspend fun getTurn(id: String): com.assistant.domain.session.Turn? = null
+            override suspend fun saveSession(session: com.assistant.domain.session.Session) = Unit
+            override suspend fun saveTurn(turn: com.assistant.domain.session.Turn) = Unit
+            override suspend fun deleteTurn(id: String) = Unit
+            override suspend fun deleteSession(id: String) = Unit
+            override suspend fun clearAll() = Unit
+        }
+        val noAssessments = object : com.assistant.domain.evaluation.EvaluationRepository {
+            override suspend fun saveAssessment(record: com.assistant.domain.evaluation.AssessmentRecord, recordingId: String?, sessionId: String?) =
+                com.assistant.domain.common.DomainResult.Success(Unit)
+            override suspend fun getAssessment(id: String): com.assistant.domain.evaluation.AssessmentRecord? = null
+            override suspend fun getAssessmentsForRecording(recordingId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
+            override fun observeAssessmentsForRecording(recordingId: String) =
+                kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override suspend fun getAssessmentsForTurn(turnId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
+            override fun observeAssessmentsForTurn(turnId: String) =
+                kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override suspend fun deleteAssessment(id: String) = com.assistant.domain.common.DomainResult.Success(Unit)
+        }
+        val insights = com.assistant.domain.learning.adaptive.LearningInsightsUseCase(
+            learningRepository, noSessions, noAssessments, recordingRepository,
+            com.assistant.domain.learning.SkillIntake(learningRepository)
+        )
+
+        viewModel = ProgressViewModel(recordingRepository, learningRepository, noSessions, null, insights)
+        advanceUntilIdle()
+
+        val loaded = viewModel.uiState.value.insights
+        assertNotNull(loaded)
+        assertEquals(listOf("clarity"), loaded!!.slips.aiJudged.map { it.skillId })
+        assertTrue(loaded.slips.measured.isEmpty())
+    }
+
+    @Test
+    fun testWithoutInsightsTheSectionHasNothingToShow() = runTest(testDispatcher) {
+        viewModel = ProgressViewModel(recordingRepository, learningRepository)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.insights)
+    }
 }
