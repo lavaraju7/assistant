@@ -99,9 +99,15 @@ fun interface AssessmentListener {                                              
     suspend fun onAssessmentStored(assessment: AssessmentRecord, sessionId: String,
                                    dimensionNames: Map<String, String>, topic: String?)
 }
+
+// domain.knowledge (decision 83)
+interface DocumentImporter {                                                     // implemented by data.knowledge.ImportDocumentUseCase
+    fun import(pickedName: String, category: String, inputStream: InputStream): Flow<IndexingProgress>
+    fun reindex(documentId: String): Flow<IndexingProgress>
+}
 ```
 
-The last two are internal seams rather than replaceable components: they keep the interview engine independent of the retrieval implementation, and evaluation independent of learning, so the domain packages do not depend on each other in a circle.
+The last three are internal seams rather than replaceable components: `EvidenceSource` and `AssessmentListener` keep the interview engine independent of the retrieval implementation, and evaluation independent of learning, so the domain packages do not depend on each other in a circle. `DocumentImporter` lets the library screen be tested without Android storage.
 
 `AsrCapabilities` matters: downstream metrics lower their confidence, or decline to report, when a capability is missing rather than guessing (F6.8).
 
@@ -607,6 +613,7 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 80 | Two internal ports are added to section 3: `EvidenceSource` (interviews ask for evidence without knowing the retrieval implementation) and `AssessmentListener` (evaluation tells learning about stored assessments without depending on it). (Owner, 2026-12-08, PRAGMA_FINDINGS S5.) | fold them back and keep the package cycles | Removes the evaluation-interview, evaluation-learning and knowledge-retrieval cycles. |
 | 81 | Imported documents are encrypted at rest with AES-256-GCM under their own AndroidKeyStore key; the picked file is read into memory (50 MB limit) and only ciphertext is written. Plaintext files from earlier imports are still readable and are encrypted in place at app start. (Owner, 2026-12-08, PRAGMA_FINDINGS G5.) | rely on Android file-based encryption, as section 13 said before | A user's notes and CV are as personal as the database, which is encrypted; leaving them plaintext was the one gap in N4. |
 | 82 | Dispatchers are injected: `domain.common.AppDispatchers` (io, default, main) is provided once by `AppModule` from `AppDispatchers.platform()`; no other main-source code names `Dispatchers.*`. Each native engine takes its own one-thread view of `io` (`newNativeEngineDispatcher()`); the audio recorder stays on `io` because its capture loop blocks for the whole recording. (Owner, 2026-12-08, PRAGMA_FINDINGS G6.) | a shared single native thread for all engines; qualifier annotations per dispatcher | One place decides threading and tests substitute it; per-engine serial dispatchers keep non-thread-safe native calls apart without making chat wait for speech recognition. sherpa ASR and the aligner were on plain `io` behind a mutex before; they are now also serial, which their mutex already made them. |
+| 83 | A third internal port, `domain.knowledge.DocumentImporter` (import and re-index as `Flow<IndexingProgress>`), implemented by `ImportDocumentUseCase` and bound in `KnowledgeDataModule`; `KnowledgeLibraryViewModel` depends on it instead of the use case. (Owner, 2026-12-08, PRAGMA_FINDINGS G3.) | keep the concrete dependency and leave the screen untested; add Robolectric or a mocking library | The use case and its parser factory need an Android `Context`, so the ViewModel could not be built in a JVM test. One narrow interface, no new dependency. |
 
 ## 18. Risk register
 

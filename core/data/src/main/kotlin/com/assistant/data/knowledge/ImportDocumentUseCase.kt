@@ -1,5 +1,6 @@
 package com.assistant.data.knowledge
 
+import com.assistant.domain.knowledge.DocumentImporter
 import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import com.assistant.domain.knowledge.DocumentStatus
@@ -34,10 +35,10 @@ class ImportDocumentUseCase @Inject constructor(
     private val parserFactory: DocumentParserFactory,
     private val documentCipher: DocumentFileCipher,
     private val dispatchers: AppDispatchers
-) {
+) : DocumentImporter {
     private val documentsDir: File by lazy { File(context.filesDir, "documents").apply { mkdirs() } }
 
-    fun import(pickedName: String, category: String, inputStream: InputStream): Flow<IndexingProgress> = flow {
+    override fun import(pickedName: String, category: String, inputStream: InputStream): Flow<IndexingProgress> = flow {
         val documentId = UUID.randomUUID().toString()
         val fileName = safeFileName(pickedName)
         val format = fileName?.let { DocumentParserFactory.formatForFileName(it) }
@@ -86,7 +87,7 @@ class ImportDocumentUseCase @Inject constructor(
     }
 
     /** Re-reads the stored file and re-runs the full pipeline, replacing any existing chunks. */
-    fun reindex(documentId: String): Flow<IndexingProgress> = flow {
+    override fun reindex(documentId: String): Flow<IndexingProgress> = flow {
         val document = knowledgeRepository.getDocument(documentId)
         if (document == null) {
             emit(IndexingProgress.Failed(documentId, "Document not found"))

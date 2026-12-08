@@ -113,6 +113,9 @@ class SpeechAnalysisPipeline @Inject constructor(
             emptyList()
         }
         val recognisedText = chunkResults.joinToString(" ") { it.second.text.trim() }.trim()
+        // Read before the aligner unloads the recogniser; empty when no model transcribed. It was a
+        // hardcoded model name, recorded even when another model (or none) did the work (G3).
+        val transcribedBy = if (chunkResults.isNotEmpty()) asrEngine.loadedModel?.id.orEmpty() else ""
 
         // 3b. Word timing from the optional speech-timing model (P2.2 Task 4, decision 47).
         // Whisper is unloaded first: the two are never resident together.
@@ -190,7 +193,7 @@ class SpeechAnalysisPipeline @Inject constructor(
             recording = recordingItem,
             words = asrResult.words,
             report = report,
-            asrModelId = asrEngine.loadedModel?.id ?: "whisper-base.en",
+            asrModelId = transcribedBy,
             sessionId = sessionId
         )
         return Result(recordingId, recognisedText, report)

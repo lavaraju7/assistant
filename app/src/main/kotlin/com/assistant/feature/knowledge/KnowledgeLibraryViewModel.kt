@@ -1,12 +1,12 @@
 package com.assistant.feature.knowledge
 
+import com.assistant.domain.knowledge.DocumentImporter
 import kotlinx.coroutines.flow.combine
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.knowledge.RetrievalEligibility
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.assistant.data.knowledge.ImportDocumentUseCase
 import com.assistant.domain.knowledge.DocumentChunk
 import com.assistant.domain.knowledge.IndexingProgress
 import com.assistant.domain.knowledge.KnowledgeDocument
@@ -76,7 +76,7 @@ data class KnowledgeLibraryUiState(
 @HiltViewModel
 class KnowledgeLibraryViewModel @Inject constructor(
     private val knowledgeRepository: KnowledgeRepository,
-    private val importDocumentUseCase: ImportDocumentUseCase,
+    private val documentImporter: DocumentImporter,
     private val modelRepository: ModelRepository
 ) : ViewModel() {
 
@@ -117,7 +117,7 @@ class KnowledgeLibraryViewModel @Inject constructor(
 
     fun importFile(fileName: String, category: String, inputStream: InputStream) {
         viewModelScope.launch {
-            importDocumentUseCase.import(fileName, category, inputStream).collect { progress ->
+            documentImporter.import(fileName, category, inputStream).collect { progress ->
                 applyProgress(progress, fallbackTitle = fileName)
             }
         }
@@ -125,7 +125,7 @@ class KnowledgeLibraryViewModel @Inject constructor(
 
     fun reindex(documentId: String) {
         viewModelScope.launch {
-            importDocumentUseCase.reindex(documentId).collect { progress -> applyProgress(progress) }
+            documentImporter.reindex(documentId).collect { progress -> applyProgress(progress) }
         }
     }
 
