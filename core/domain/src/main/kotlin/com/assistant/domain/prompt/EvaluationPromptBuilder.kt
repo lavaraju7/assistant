@@ -5,6 +5,7 @@ import com.assistant.domain.evaluation.PackExercise
 import com.assistant.domain.evaluation.Rubric
 import com.assistant.domain.llm.ChatMessage
 import com.assistant.domain.llm.ChatRole
+import java.util.Locale
 
 data class SpeechFactsContext(
     val wpm: Double,
@@ -51,7 +52,8 @@ object EvaluationPromptBuilder {
         if (speechFacts != null) {
             userPromptBuilder.append("<speech_facts>\n")
             userPromptBuilder.append("(Deterministic audio measurements provided for read-only reference)\n")
-            userPromptBuilder.append("- Pace: %.1f words per minute\n".format(speechFacts.wpm))
+            // Locale.ROOT: on a decimal-comma phone the model was told "142,5 words per minute".
+            userPromptBuilder.append(String.format(Locale.ROOT, "- Pace: %.1f words per minute\n", speechFacts.wpm))
             userPromptBuilder.append("- Pauses detected: ${speechFacts.pauseCount}\n")
             userPromptBuilder.append("- Filler words: ${speechFacts.fillerCount}\n")
             userPromptBuilder.append("</speech_facts>\n\n")
