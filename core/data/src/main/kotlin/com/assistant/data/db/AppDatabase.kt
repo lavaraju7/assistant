@@ -62,7 +62,7 @@ import com.assistant.data.db.entity.UserProfileEntity
         ExerciseAttemptEntity::class,
         LearningTrackPreferenceEntity::class
     ],
-    version = 7,
+    version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -85,6 +85,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "assistant.db"
+
+        /** The one place the schema version lives; exports record it too (F23). */
+        const val SCHEMA_VERSION = 7
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

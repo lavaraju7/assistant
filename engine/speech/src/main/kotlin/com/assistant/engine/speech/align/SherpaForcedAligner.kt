@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.align
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.speech.AlignedInterval
@@ -55,6 +56,8 @@ class SherpaForcedAligner @Inject constructor() : ForcedAlignmentEngine {
                 aligner = ForcedAligner(config)
                 loadedId = model.id
                 LoadResult.Success(model.id)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LoadResult.Failed("Speech timing model could not be loaded: ${e.message}")
             }
@@ -81,6 +84,8 @@ class SherpaForcedAligner @Inject constructor() : ForcedAlignmentEngine {
                         )
                     }
                     ForcedAlignment(words = tier("words"), phones = tier("phones"))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     ForcedAlignment.EMPTY
                 } finally {

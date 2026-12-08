@@ -4,15 +4,14 @@ import android.content.Context
 import android.os.StatFs
 import com.assistant.data.db.dao.InstalledModelDao
 import com.assistant.data.db.entity.InstalledModelEntity
+import com.assistant.data.files.safeFileName
 import com.assistant.data.models.catalog.ModelCatalogDataSource
 import com.assistant.data.models.catalog.ModelCatalogSource
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.llm.ChatMessage
 import com.assistant.domain.llm.ChatRole
 import com.assistant.domain.llm.GenerationRequest
-import com.assistant.domain.llm.LlmConfig
 import com.assistant.domain.llm.LlmEngine
-import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.llm.Sampling
 import com.assistant.domain.model.CatalogModel
 import com.assistant.domain.model.InstalledModel
@@ -20,7 +19,9 @@ import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.model.StorageStats
+import com.assistant.domain.residency.ModelResidencyManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -32,6 +33,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
@@ -39,7 +41,9 @@ class ModelRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val catalogDataSource: ModelCatalogSource,
     private val installedModelDao: InstalledModelDao,
-    private val llmEngine: LlmEngine
+    private val llmEngine: LlmEngine,
+    // A Provider breaks the cycle ModelResidencyManager -> ModelResolver -> ModelRepository.
+    private val residencyManager: Provider<ModelResidencyManager>
 ) : ModelRepository {
 
     private val modelsDir: File
@@ -73,31 +77,28 @@ class ModelRepositoryImpl @Inject constructor(
 
     override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = withContext(Dispatchers.IO) {
         if (model.role == ModelRole.CHAT || model.role == ModelRole.CHAT_FALLBACK) {
-            // ponytail: LiteRT-LM's compiled-model executor fails to allocate tensors at very
-            // small context sizes (512 reproduced "Failed to allocate tensors" on-device,
-            // 2026-11-20); 2048 is the smallest value confirmed to work, raise if that changes.
-            val loadResult = llmEngine.load(model, LlmConfig(contextTokens = 2048, threads = 4))
-            if (loadResult !is LoadResult.Success) {
-                return@withContext DomainResult.Failure("Model load failed: $loadResult")
-            }
+            // Through the residency manager, so a smoke test never unloads a model another
+            // caller is using: it waits for that lease to end (PRAGMA_FINDINGS F3).
             try {
-                val request = GenerationRequest(
-                    messages = listOf(ChatMessage(ChatRole.USER, "Hello")),
-                    maxTokens = 8
-                )
-                var tokensGenerated = 0
-                llmEngine.generate(request).collect {
-                    tokensGenerated++
+                residencyManager.get().withModel(model) {
+                    val request = GenerationRequest(
+                        messages = listOf(ChatMessage(ChatRole.USER, "Hello")),
+                        maxTokens = 8
+                    )
+                    var tokensGenerated = 0
+                    llmEngine.generate(request).collect {
+                        tokensGenerated++
+                    }
+                    if (tokensGenerated > 0) {
+                        DomainResult.Success(Unit)
+                    } else {
+                        DomainResult.Failure("Smoke test failed: 0 tokens generated")
+                    }
                 }
-                if (tokensGenerated > 0) {
-                    DomainResult.Success(Unit)
-                } else {
-                    DomainResult.Failure("Smoke test failed: 0 tokens generated")
-                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                DomainResult.Failure("Smoke test generation error: ${e.message}")
-            } finally {
-                llmEngine.unload()
+                DomainResult.Failure("Smoke test error: ${e.message}")
             }
         } else {
             val file = File(model.path)
@@ -120,6 +121,16 @@ class ModelRepositoryImpl @Inject constructor(
         expectedSha256: String?,
         onProgress: (bytesCopied: Long) -> Unit
     ): DomainResult<InstalledModel> = withContext(Dispatchers.IO) {
+        // Only the last path segment is used, so a picked name cannot write outside models/ (F9).
+        val fileName = safeFileName(fileName)
+            ?: return@withContext DomainResult.Failure("Import failed: the file has no usable name")
+        val importedId = fileName.removeSuffix(".gguf").removeSuffix(".litertlm")
+        // An import must never overwrite a verified catalog model's row (F9).
+        if (catalogDataSource.loadCatalog().any { it.id == importedId }) {
+            return@withContext DomainResult.Failure(
+                "Import failed: \"$importedId\" is the name of a catalog model. Rename the file and try again."
+            )
+        }
         val tempFile = File(modelsDir, "${fileName}.tmp")
         if (tempFile.exists()) tempFile.delete()
 
@@ -179,12 +190,11 @@ class ModelRepositoryImpl @Inject constructor(
                 tempFile.delete()
             }
 
-            val baseName = fileName.removeSuffix(".gguf").removeSuffix(".litertlm")
             val candidate = InstalledModel(
-                id = baseName,
+                id = importedId,
                 role = ModelRole.CHAT,
                 runtime = runtime,
-                displayName = baseName,
+                displayName = importedId,
                 fileName = fileName,
                 path = destinationFile.absolutePath,
                 sizeBytes = destinationFile.length(),
@@ -202,6 +212,8 @@ class ModelRepositoryImpl @Inject constructor(
 
             installedModelDao.upsertModel(InstalledModelEntity.fromDomain(candidate))
             DomainResult.Success(candidate)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (tempFile.exists()) tempFile.delete()
             DomainResult.Failure("Import failed: ${e.message}")
@@ -366,6 +378,8 @@ class ModelRepositoryImpl @Inject constructor(
 
         val smokeResult = try {
             smokeTestModel(candidate)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DomainResult.Failure(e.message ?: e.javaClass.simpleName)
         }

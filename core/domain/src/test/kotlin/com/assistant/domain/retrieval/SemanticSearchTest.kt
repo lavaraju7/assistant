@@ -39,4 +39,23 @@ class SemanticSearchTest {
         val results = SemanticSearch().search(floatArrayOf(1f, 0f), emptyList())
         assertEquals(0, results.size)
     }
+
+    @Test
+    fun equalScoresKeepCandidateOrderWhenTrimmedToTheLimit() {
+        val query = floatArrayOf(1f, 0f)
+        val candidates = (0..9).map { chunk(it) to floatArrayOf(1f, 0f) } +
+            listOf(chunk(10) to floatArrayOf(0f, 1f))
+
+        val results = SemanticSearch().search(query, candidates, limit = 3)
+
+        assertEquals(listOf(0, 1, 2), results.map { it.chunk.index })
+    }
+
+    @Test
+    fun scoresMatchCosineSimilarity() {
+        val query = floatArrayOf(0.3f, -0.8f, 0.5f)
+        val vector = floatArrayOf(0.9f, 0.1f, -0.4f)
+        val result = SemanticSearch().search(query, listOf(chunk(0) to vector)).single()
+        assertEquals(CosineSimilarity.of(query, vector), result.score, 0f)
+    }
 }

@@ -1,5 +1,6 @@
 package com.assistant.feature.progress
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
@@ -45,7 +46,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +69,7 @@ fun ProgressDashboardScreen(
     onOpenTrack: (com.assistant.domain.learning.LearningTrack) -> Unit = {},
     onOpenPlan: () -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {

@@ -78,7 +78,8 @@ class DeviceM6InterviewTest {
                 context = context,
                 catalogDataSource = catalogSource,
                 installedModelDao = database.installedModelDao(),
-                llmEngine = llmEngine
+                llmEngine = llmEngine,
+                residencyManager = testResidencyManager(llmEngine)
             )
             sessionRepository = SessionRepositoryImpl(database.sessionDao(), database.turnDao())
             evaluationRepository = EvaluationRepositoryImpl(database.assessmentDao())

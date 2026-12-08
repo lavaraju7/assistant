@@ -1,5 +1,8 @@
 package com.assistant.feature.progress
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.update
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.learning.ExerciseAttempt
@@ -100,6 +103,13 @@ data class ProgressUiState(
     val isLoading: Boolean = true
 )
 
+private data class ProgressInputs(
+    val skills: List<Skill>,
+    val memoryItems: List<MemoryItem>,
+    val attempts: List<ExerciseAttempt>,
+    val sessions: List<com.assistant.domain.session.Session>
+)
+
 @HiltViewModel
 class ProgressViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
@@ -121,11 +131,11 @@ class ProgressViewModel @Inject constructor(
     }
 
     fun selectTab(tab: ProgressTab) {
-        _uiState.value = _uiState.value.copy(selectedTab = tab)
+        _uiState.update { it.copy(selectedTab = tab) }
     }
 
     fun selectTrackTab(tab: TrackTab) {
-        _uiState.value = _uiState.value.copy(selectedTrackTab = tab)
+        _uiState.update { it.copy(selectedTrackTab = tab) }
     }
 
     fun refresh() {
@@ -141,7 +151,10 @@ class ProgressViewModel @Inject constructor(
                 learningRepository.getMemoryItemsFlow(),
                 learningRepository.getExerciseAttemptsFlow(),
                 sessionRepository?.getAllSessions() ?: flowOf(emptyList())
-            ) { skills, memoryItems, attempts, sessions ->
+            ) { skills, memoryItems, attempts, sessions -> ProgressInputs(skills, memoryItems, attempts, sessions) }
+                // One recording emits several of these at once; rebuild once per burst (O8).
+                .conflate()
+                .map { (skills, memoryItems, attempts, sessions) ->
                 val allObservations = learningRepository.getAllObservations()
                 val speechReports = recordingRepository.getAllSpeechReports()
 
@@ -159,8 +172,6 @@ class ProgressViewModel @Inject constructor(
                     val (interviewMistakes, communicationMistakes) = base.recurringMistakes
                         .partition { categoryById[it.skillId] in interviewCategories }
                     base.copy(
-                        selectedTab = _uiState.value.selectedTab,
-                        selectedTrackTab = _uiState.value.selectedTrackTab,
                         practiceStats = PracticeStatsCalculator.stats(sessions, attempts, now, zone),
                         overview = ProgressAggregator.overview(
                             preferences, skills, allObservations, sessions, attempts, PracticeActivityCatalog.ALL
@@ -173,7 +184,10 @@ class ProgressViewModel @Inject constructor(
                     )
                 }
             }.collect { state ->
-                _uiState.value = state
+                // Keep the tab choices made while this state was computed (F20).
+                _uiState.update { current ->
+                    state.copy(selectedTab = current.selectedTab, selectedTrackTab = current.selectedTrackTab)
+                }
             }
         }
     }

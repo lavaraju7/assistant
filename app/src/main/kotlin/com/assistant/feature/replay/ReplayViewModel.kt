@@ -1,5 +1,6 @@
 package com.assistant.feature.replay
 
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -103,6 +104,8 @@ class ReplayViewModel @Inject constructor(
                 withContext(workDispatcher) {
                     WaveformEnvelope.compute(audioCipher.decryptToShortArray(file), ENVELOPE_BUCKETS)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 null
             }

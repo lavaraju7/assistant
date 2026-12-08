@@ -3,8 +3,14 @@ package com.assistant.domain.residency
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRole
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 data class DeviceProfile(
     val totalRamMb: Int
@@ -35,9 +41,12 @@ class ModelResidencyManager(
     val deviceProfile: DeviceProfile,
     private val modelResolver: ModelResolver,
     private val engines: Map<ModelRole, ManagedEngine>,
-    private val idleTimeoutMs: Long = 5 * 60 * 1000L // 5 minutes
+    private val idleTimeoutMs: Long = 5 * 60 * 1000L, // 5 minutes
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val mutex = Mutex()
+    /** Bumped on every lease release so waiting acquirers re-check for conflicts. */
+    private val releaseCount = MutableStateFlow(0L)
     private val activeLeases = mutableMapOf<ModelRole, Int>()
     private val lastReleasedTimeMs = mutableMapOf<ModelRole, Long>()
     private var isBackgrounded: Boolean = false
@@ -74,44 +83,77 @@ class ModelResidencyManager(
         return withModel(model, block)
     }
 
+    /**
+     * Runs [block] with [model] loaded. A heavy model that conflicts with a loaded model
+     * holding an active lease waits until that lease is released (PRAGMA_FINDINGS F16).
+     * The one exception is a coroutine that itself holds the conflicting lease: waiting
+     * would never end, so that still throws [IllegalStateException].
+     */
     suspend fun <T> withModel(model: InstalledModel, block: suspend () -> T): T {
         val role = model.role
         val engine = engines[role]
             ?: throw IllegalStateException("No engine registered for role $role")
+        val heldByCaller = currentCoroutineContext()[HeldLeases]?.roles.orEmpty()
 
-        mutex.withLock {
-            unloadConflictingModels(model)
+        while (true) {
+            val seenReleases = releaseCount.value
+            val acquired = mutex.withLock {
+                val blocking = leasedConflicts(model)
+                if (blocking.isNotEmpty()) {
+                    if (blocking.any { it in heldByCaller }) {
+                        throw IllegalStateException(
+                            "Cannot acquire lease for ${model.role}: this caller holds a conflicting lease on $blocking"
+                        )
+                    }
+                    return@withLock false
+                }
+                unloadConflictingModels(model)
 
-            if (!engine.isLoaded || engine.loadedModel?.id != model.id) {
-                if (engine.isLoaded) {
-                    engine.unload()
+                if (!engine.isLoaded || engine.loadedModel?.id != model.id) {
+                    if (engine.isLoaded) {
+                        engine.unload()
+                    }
+                    val result = engine.load(model)
+                    if (result is LoadResult.Failed) {
+                        throw IllegalStateException("Failed to load model ${model.id}: ${result.reason}")
+                    }
                 }
-                val result = engine.load(model)
-                if (result is LoadResult.Failed) {
-                    throw IllegalStateException("Failed to load model ${model.id}: ${result.reason}")
-                }
+
+                activeLeases[role] = (activeLeases[role] ?: 0) + 1
+                true
             }
-
-            activeLeases[role] = (activeLeases[role] ?: 0) + 1
+            if (acquired) break
+            releaseCount.first { it != seenReleases }
         }
 
         return try {
-            block()
+            withContext(HeldLeases(heldByCaller + role)) { block() }
         } finally {
             mutex.withLock {
                 val current = (activeLeases[role] ?: 1) - 1
                 if (current <= 0) {
                     activeLeases.remove(role)
-                    lastReleasedTimeMs[role] = System.currentTimeMillis()
+                    lastReleasedTimeMs[role] = clock()
                 } else {
                     activeLeases[role] = current
                 }
+                releaseCount.value++
             }
         }
     }
 
+    /** Roles of loaded models that conflict with [targetModel] and are leased now. Call under [mutex]. */
+    private fun leasedConflicts(targetModel: InstalledModel): Set<ModelRole> {
+        val targetIsHeavy = isHeavy(targetModel)
+        return engines.filter { (role, engine) ->
+            val loadedModel = engine.loadedModel
+            engine.isLoaded && loadedModel != null && (activeLeases[role] ?: 0) > 0 &&
+                hasConflict(targetModel, targetIsHeavy, loadedModel, isHeavy(loadedModel))
+        }.keys
+    }
+
+    /** Unloads idle loaded models that conflict with [targetModel]. Call under [mutex] after [leasedConflicts]. */
     private suspend fun unloadConflictingModels(targetModel: InstalledModel) {
-        val targetRole = targetModel.role
         val targetIsHeavy = isHeavy(targetModel)
 
         for ((role, engine) in engines) {
@@ -126,14 +168,15 @@ class ModelResidencyManager(
             )
 
             if (conflict) {
-                val leases = activeLeases[role] ?: 0
-                if (leases > 0) {
-                    throw IllegalStateException("Cannot acquire lease for ${targetModel.role}: conflicting model ${loadedModel.id} has $leases active lease(s)")
-                }
                 engine.unload()
                 lastReleasedTimeMs.remove(role)
             }
         }
+    }
+
+    /** The roles whose leases the current coroutine holds. */
+    private class HeldLeases(val roles: Set<ModelRole>) : AbstractCoroutineContextElement(HeldLeases) {
+        companion object Key : CoroutineContext.Key<HeldLeases>
     }
 
     private fun hasConflict(
@@ -181,7 +224,7 @@ class ModelResidencyManager(
         }
     }
 
-    suspend fun onAppBackgrounded(now: Long = System.currentTimeMillis()) {
+    suspend fun onAppBackgrounded(now: Long = clock()) {
         mutex.withLock {
             isBackgrounded = true
             backgroundedTimestampMs = now
@@ -194,7 +237,7 @@ class ModelResidencyManager(
         }
     }
 
-    suspend fun checkIdleTimeout(now: Long = System.currentTimeMillis()) {
+    suspend fun checkIdleTimeout(now: Long = clock()) {
         mutex.withLock {
             for ((role, engine) in engines) {
                 if (!engine.isLoaded) continue

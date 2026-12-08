@@ -1,5 +1,6 @@
 package com.assistant.domain.interview
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.evaluation.CoachingPackRepository
@@ -74,6 +75,28 @@ class InterviewEngine(
 ) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    companion object {
+        /** One try plus one retry for model output that fails validation. */
+        private const val GENERATION_ATTEMPTS = 2
+
+        private val strictJson = Json { ignoreUnknownKeys = false; isLenient = false }
+
+        /** Strictly parses a Decide reply; null when it is not valid JSON with a known action (F14). */
+        internal fun parseDecide(raw: String): DecideAction? {
+            val parsed = try {
+                strictJson.decodeFromString(DecideResponse.serializer(), raw.trim())
+            } catch (e: IllegalArgumentException) {
+                return null // SerializationException is an IllegalArgumentException
+            }
+            return when (parsed.action) {
+                "follow_up" -> DecideAction.FOLLOW_UP
+                "challenge" -> DecideAction.CHALLENGE
+                "next" -> DecideAction.NEXT
+                else -> null
+            }
+        }
+    }
 
     private val questionSampling = Sampling(temperature = 0.8f, topP = 0.9f, topK = 40, repeatPenalty = 1.1f)
     private val decideSampling = Sampling(temperature = 0.1f, topP = 0.9f, topK = 40, repeatPenalty = 1.1f)
@@ -153,17 +176,20 @@ class InterviewEngine(
             packId = pack.id,
             packVersion = pack.version
         )
+        // Generate before saving anything, so a failed first question leaves no empty session (F11).
+        val openingProbe = openingProbe(state)
+        val questionText = try {
+            generateQuestion(model, state, pack, QuestionKind.NEW, null, null, openingProbe)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return DomainResult.Failure("Failed to generate the first question: ${e.message}")
+        }
+
         // Persist the session row first: Turn has a foreign key on session_id, so the session
         // must exist before the first question's Turn can be inserted (found via device testing -
         // the in-memory fakes used in unit tests don't enforce foreign keys, so this was missed).
         sessionRepository.saveSession(session)
-
-        val openingProbe = openingProbe(state)
-        val questionText = try {
-            generateQuestion(model, state, pack, QuestionKind.NEW, null, null, openingProbe)
-        } catch (e: Exception) {
-            return DomainResult.Failure("Failed to generate the first question: ${e.message}")
-        }
 
         val questionTurn = Turn(
             id = UUID.randomUUID().toString(),
@@ -214,7 +240,8 @@ class InterviewEngine(
         val model = resolveChatModel()
             ?: return DomainResult.Failure("No installed chat model available for the interview")
 
-        // 1. Persist the answer turn immediately.
+        // 1. The answer turn is saved only once the next step has its text, so a failed step
+        //    leaves the session exactly as it was and the answer can be sent again (F11).
         val existingTurns = sessionRepository.getTurnsForSession(sessionId).first()
         val answerTurn = Turn(
             id = UUID.randomUUID().toString(),
@@ -223,22 +250,40 @@ class InterviewEngine(
             role = TurnRole.USER,
             text = answerText.trim()
         )
-        sessionRepository.saveTurn(answerTurn)
 
         val updatedRecord = currentRecord.copy(
             answerTurnIds = currentRecord.answerTurnIds + answerTurn.id,
             answerTexts = currentRecord.answerTexts + answerTurn.text,
             answerRecordingIds = currentRecord.answerRecordingIds + listOfNotNull(recordingId)
         )
-        var workingState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
-        sessionRepository.saveSession(session.copy(stateJson = encodeState(workingState)))
+        val workingState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
+
+        return try {
+            advanceAfterAnswer(session, workingState, pack, updatedRecord, answerText, answerTurn, model)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DomainResult.Failure("Could not prepare the next question: ${e.message}")
+        }
+    }
+
+    private suspend fun advanceAfterAnswer(
+        session: Session,
+        workingState: InterviewState,
+        pack: CoachingPack,
+        answeredRecord: InterviewQuestionRecord,
+        answerText: String,
+        answerTurn: Turn,
+        model: com.assistant.domain.model.InstalledModel
+    ): DomainResult<InterviewSnapshot> {
+        var updatedRecord = answeredRecord
 
         // 2a. A deep-dive asks its probes in a fixed order, chosen by code (decision 65, IS5).
         if (workingState.currentStage.kind == StageKind.DEEP_DIVE) {
             val probe = DeepDiveProbe.next(updatedRecord.probesCovered)
-                ?: return advanceToNextOrComplete(session, workingState, pack, model)
+                ?: return advanceToNextOrComplete(session, workingState, pack, model, answerTurn)
             val probeText = generateQuestion(model, workingState, pack, QuestionKind.FOLLOW_UP, updatedRecord.questionText, answerText, probe)
-            val probeTurn = appendQuestionTurn(session.id, probeText)
+            val probeTurn = appendQuestionTurn(session.id, probeText, pendingAnswer = answerTurn)
             val probed = updatedRecord.copy(
                 questionTurnId = probeTurn.id,
                 questionText = probeText,
@@ -251,11 +296,19 @@ class InterviewEngine(
         val followUpBudgetRemaining = followUpBudgetRemaining(workingState.style, updatedRecord)
         val challengeAllowed = challengeAllowed(workingState.style, workingState.challengeModeEnabled, updatedRecord)
 
-        val requestedAction = try {
+        val decision = try {
             decide(model, updatedRecord.questionText, answerText, challengeAllowed, followUpBudgetRemaining)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            DecideAction.NEXT // Decide failures fall back to moving on rather than stalling the interview.
+            Decision(DecideAction.NEXT, usedFallback = true) // never stall the interview on a Decide failure
         }
+        val requestedAction = decision.action
+        if (decision.usedFallback) {
+            // Recorded so a model that keeps failing Decide is visible, not silent (F14).
+            updatedRecord = updatedRecord.copy(decideFallbacks = updatedRecord.decideFallbacks + 1)
+        }
+        val decidedState = workingState.copy(questions = workingState.questions.dropLast(1) + updatedRecord)
 
         val effectiveAction = when {
             requestedAction == DecideAction.FOLLOW_UP && followUpBudgetRemaining <= 0 -> DecideAction.NEXT
@@ -265,9 +318,9 @@ class InterviewEngine(
         }
 
         return when (effectiveAction) {
-            DecideAction.FOLLOW_UP -> advanceWithFollowUp(session, workingState, pack, updatedRecord, answerText, model)
-            DecideAction.CHALLENGE -> advanceWithChallenge(session, workingState, pack, updatedRecord, answerText, model)
-            DecideAction.NEXT -> advanceToNextOrComplete(session, workingState, pack, model)
+            DecideAction.FOLLOW_UP -> advanceWithFollowUp(session, decidedState, pack, updatedRecord, answerText, model, answerTurn)
+            DecideAction.CHALLENGE -> advanceWithChallenge(session, decidedState, pack, updatedRecord, answerText, model, answerTurn)
+            DecideAction.NEXT -> advanceToNextOrComplete(session, decidedState, pack, model, answerTurn)
         }
     }
 
@@ -291,11 +344,12 @@ class InterviewEngine(
             record.questionText, partialAnswer, state.style?.let(InterviewStylePrompts::policyFor)
         )
         val hint = try {
-            runGeneration(model, GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 128)).trim()
+            generateValidated(model, GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 128))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             return DomainResult.Failure("Could not produce a hint: ${e.message}")
         }
-        if (hint.isBlank()) return DomainResult.Failure("Could not produce a hint")
         appendQuestionTurn(sessionId, hint, sourceLabel = "Hint")
         val newState = state.copy(questions = state.questions.dropLast(1) + record.copy(hintText = hint))
         return persistAndReturn(session, newState)
@@ -381,10 +435,11 @@ class InterviewEngine(
         pack: CoachingPack,
         currentRecord: InterviewQuestionRecord,
         previousAnswer: String,
-        model: com.assistant.domain.model.InstalledModel
+        model: com.assistant.domain.model.InstalledModel,
+        pendingAnswer: Turn
     ): DomainResult<InterviewSnapshot> {
         val followUpText = generateQuestion(model, state, pack, QuestionKind.FOLLOW_UP, currentRecord.questionText, previousAnswer)
-        val followUpTurn = appendQuestionTurn(session.id, followUpText)
+        val followUpTurn = appendQuestionTurn(session.id, followUpText, pendingAnswer = pendingAnswer)
 
         val updatedRecord = currentRecord.copy(
             followUpCount = currentRecord.followUpCount + 1,
@@ -401,10 +456,11 @@ class InterviewEngine(
         pack: CoachingPack,
         currentRecord: InterviewQuestionRecord,
         previousAnswer: String,
-        model: com.assistant.domain.model.InstalledModel
+        model: com.assistant.domain.model.InstalledModel,
+        pendingAnswer: Turn
     ): DomainResult<InterviewSnapshot> {
         val challengeText = generateQuestion(model, state, pack, QuestionKind.CHALLENGE, currentRecord.questionText, previousAnswer)
-        val challengeTurn = appendQuestionTurn(session.id, challengeText)
+        val challengeTurn = appendQuestionTurn(session.id, challengeText, pendingAnswer = pendingAnswer)
 
         val updatedRecord = currentRecord.copy(
             challengeUsed = true,
@@ -419,7 +475,8 @@ class InterviewEngine(
         session: Session,
         state: InterviewState,
         pack: CoachingPack,
-        model: com.assistant.domain.model.InstalledModel
+        model: com.assistant.domain.model.InstalledModel,
+        pendingAnswer: Turn
     ): DomainResult<InterviewSnapshot> {
         val closingRecord = state.questions.last()
         val askedSummaries = state.askedQuestionSummaries + summarize(closingRecord.originalQuestionText)
@@ -430,6 +487,7 @@ class InterviewEngine(
         if (stageDone && lastStage) {
             val completedState = state.copy(phase = InterviewPhase.COMPLETED, askedQuestionSummaries = askedSummaries)
             val completedSession = session.copy(endedAt = System.currentTimeMillis())
+            sessionRepository.saveTurn(pendingAnswer)
             return persistAndReturn(completedSession, completedState, closingRecord, endedStage)
         }
 
@@ -441,7 +499,7 @@ class InterviewEngine(
         }
         val nextProbe = openingProbe(stateForNextQuestion)
         val nextQuestionText = generateQuestion(model, stateForNextQuestion, nextPack, QuestionKind.NEW, null, null, nextProbe)
-        val nextQuestionTurn = appendQuestionTurn(session.id, nextQuestionText)
+        val nextQuestionTurn = appendQuestionTurn(session.id, nextQuestionText, pendingAnswer = pendingAnswer)
 
         val nextRecord = InterviewQuestionRecord(
             index = state.questions.size,
@@ -470,7 +528,14 @@ class InterviewEngine(
         return persistAndReturn(session, newState)
     }
 
-    private suspend fun appendQuestionTurn(sessionId: String, text: String, sourceLabel: String = "Interview question"): Turn {
+    /** Saves [pendingAnswer] (when given) and then the question turn after it. */
+    private suspend fun appendQuestionTurn(
+        sessionId: String,
+        text: String,
+        sourceLabel: String = "Interview question",
+        pendingAnswer: Turn? = null
+    ): Turn {
+        pendingAnswer?.let { sessionRepository.saveTurn(it) }
         val existingTurns = sessionRepository.getTurnsForSession(sessionId).first()
         val turn = Turn(
             id = UUID.randomUUID().toString(),
@@ -560,7 +625,25 @@ class InterviewEngine(
             carryOverNote = if (kind == QuestionKind.NEW) carryOverNote(state) else null
         )
         val request = GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 256)
-        return runGeneration(model, request).trim()
+        return generateValidated(model, request)
+    }
+
+    /**
+     * Generates interview text and validates it (Hard Rule 4, F12): one retry, then
+     * [InvalidGeneratedTextException], which callers turn into a typed failure.
+     */
+    private suspend fun generateValidated(
+        model: com.assistant.domain.model.InstalledModel,
+        request: GenerationRequest
+    ): String {
+        var lastReason = ""
+        repeat(GENERATION_ATTEMPTS) {
+            when (val result = GeneratedTextValidator.validate(runGeneration(model, request))) {
+                is GeneratedTextValidator.Result.Valid -> return result.text
+                is GeneratedTextValidator.Result.Invalid -> lastReason = result.reason
+            }
+        }
+        throw InvalidGeneratedTextException(lastReason)
     }
 
     /** The probe a new question opens with: [DeepDiveProbe.CONTEXT] for a deep-dive stage. */
@@ -581,7 +664,7 @@ class InterviewEngine(
         answer: String,
         challengeAllowed: Boolean,
         followUpBudgetRemaining: Int
-    ): DecideAction {
+    ): Decision {
         val messages = InterviewPromptBuilder.buildDecidePrompt(question, answer, challengeAllowed, followUpBudgetRemaining)
         val request = GenerationRequest(
             messages = messages,
@@ -589,18 +672,15 @@ class InterviewEngine(
             maxTokens = 128,
             jsonSchema = InterviewPromptBuilder.DECIDE_JSON_SCHEMA
         )
-        val raw = runGeneration(model, request)
-        val parsed = try {
-            json.decodeFromString(DecideResponse.serializer(), raw)
-        } catch (e: Exception) {
-            return DecideAction.NEXT // Unparseable Decide output defaults to moving on, never stalls the interview.
+        repeat(GENERATION_ATTEMPTS) {
+            val parsed = parseDecide(runGeneration(model, request))
+            if (parsed != null) return Decision(parsed, usedFallback = false)
         }
-        return when (parsed.action.lowercase()) {
-            "follow_up" -> DecideAction.FOLLOW_UP
-            "challenge" -> DecideAction.CHALLENGE
-            else -> DecideAction.NEXT
-        }
+        // Still invalid after a retry: move on rather than stall, and say so (F14).
+        return Decision(DecideAction.NEXT, usedFallback = true)
     }
+
+    private data class Decision(val action: DecideAction, val usedFallback: Boolean)
 
     private suspend fun runGeneration(model: com.assistant.domain.model.InstalledModel, request: GenerationRequest): String {
         ensureModelLoaded(model)
@@ -641,6 +721,8 @@ class InterviewEngine(
         if (stateJson.isNullOrBlank()) return null
         return try {
             json.decodeFromString(InterviewState.serializer(), stateJson)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }

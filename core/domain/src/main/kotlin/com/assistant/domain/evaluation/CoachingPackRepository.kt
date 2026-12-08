@@ -17,6 +17,9 @@ interface CoachingPackRepository {
      */
     fun getInstalledPacks(): Flow<List<CoachingPack>>
 
+    /** Re-reads installed packs from storage, for example after personal data was deleted. */
+    suspend fun reload() {}
+
     /**
      * Retrieves a specific pack by id and optional version (defaults to latest installed version if omitted).
      */

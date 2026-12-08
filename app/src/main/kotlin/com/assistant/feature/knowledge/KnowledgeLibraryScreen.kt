@@ -1,5 +1,6 @@
 package com.assistant.feature.knowledge
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Folder
 import android.content.Context
@@ -48,7 +49,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,7 +83,7 @@ fun KnowledgeLibraryScreen(
     viewModel: KnowledgeLibraryViewModel,
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -358,7 +358,7 @@ private fun PassageViewerDialog(chunks: List<com.assistant.domain.knowledge.Docu
                 Text("No passages were produced from this document.")
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(chunks) { chunk ->
+                    items(chunks, key = { it.index }) { chunk ->
                         Column {
                             val label = listOfNotNull(
                                 chunk.sectionTitle,

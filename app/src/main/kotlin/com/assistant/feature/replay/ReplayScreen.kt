@@ -1,5 +1,6 @@
 package com.assistant.feature.replay
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +62,7 @@ private val LiveNudgeMark = Color(0xFF7E57C2)
  */
 @Composable
 fun ReplayScreen(viewModel: ReplayViewModel, onNavigateBack: () -> Unit) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     DisposableEffect(Unit) { onDispose { viewModel.stopPlayback() } }
 
     Column(Modifier.fillMaxSize()) {

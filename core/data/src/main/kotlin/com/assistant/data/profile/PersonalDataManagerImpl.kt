@@ -1,11 +1,13 @@
 package com.assistant.data.profile
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.speech.live.LiveCoachLevel
 import android.content.Context
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.assistant.data.db.AppDatabase
 import com.assistant.domain.common.DomainResult
+import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.profile.EncryptedAudioHelper
 import com.assistant.domain.profile.ExportSummary
 import com.assistant.domain.profile.PersonalDataManager
@@ -31,7 +33,8 @@ class PersonalDataManagerImpl @Inject constructor(
     private val database: AppDatabase,
     private val encryptedAudioHelper: EncryptedAudioHelper,
     private val speechSettingsRepository: SpeechSettingsRepository,
-    private val interviewPreferencesRepository: InterviewPreferencesRepository
+    private val interviewPreferencesRepository: InterviewPreferencesRepository,
+    private val coachingPackRepository: CoachingPackRepository
 ) : PersonalDataManager {
 
     override suspend fun exportAllToZip(outputStream: OutputStream): DomainResult<ExportSummary> =
@@ -72,7 +75,7 @@ class PersonalDataManagerImpl @Inject constructor(
                     val manifest = JSONObject().apply {
                         put("formatVersion", 1)
                         put("exportedAtMs", System.currentTimeMillis())
-                        put("schemaVersion", 6)
+                        put("schemaVersion", AppDatabase.SCHEMA_VERSION)
                         put("sessions", summary.sessionCount)
                         put("turns", summary.turnCount)
                         put("assessments", summary.assessmentCount)
@@ -130,18 +133,42 @@ class PersonalDataManagerImpl @Inject constructor(
                         JSONObject().apply { put("documents", documentsArr) }.toString(2)
                     )
 
-                    for (rec in recordings) {
-                        zip.putNextEntry(ZipEntry("audio/${rec.id}.wav"))
-                        encryptedAudioHelper.decryptRecordingToWavStream(
-                            encryptedPath = rec.path,
-                            sampleRate = rec.sampleRate,
-                            outputStream = zip
+                    // Each recording is decrypted to a temporary file first, so a missing or corrupt
+                    // one is left out and listed instead of becoming an empty entry (F23).
+                    val unreadableRecordings = JSONArray()
+                    val scratch = File.createTempFile("export_audio", ".wav", context.cacheDir)
+                    try {
+                        for (rec in recordings) {
+                            val decrypted = scratch.outputStream().use { out ->
+                                encryptedAudioHelper.decryptRecordingToWavStream(
+                                    encryptedPath = rec.path,
+                                    sampleRate = rec.sampleRate,
+                                    outputStream = out
+                                )
+                            }
+                            if (!decrypted) {
+                                unreadableRecordings.put(rec.id)
+                                continue
+                            }
+                            zip.putNextEntry(ZipEntry("audio/${rec.id}.wav"))
+                            scratch.inputStream().use { it.copyTo(zip) }
+                            zip.closeEntry()
+                        }
+                    } finally {
+                        scratch.delete()
+                    }
+                    if (unreadableRecordings.length() > 0) {
+                        writeJsonEntry(
+                            zip,
+                            "audio/unreadable_recordings.json",
+                            JSONObject().apply { put("recordingIds", unreadableRecordings) }.toString(2)
                         )
-                        zip.closeEntry()
                     }
                 }
 
                 DomainResult.Success(summary)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 DomainResult.Failure("Failed to export personal data: ${e.message}", e)
             }
@@ -179,6 +206,7 @@ class PersonalDataManagerImpl @Inject constructor(
             encryptedAudioHelper.wipeAudioKeysAndFiles()
             File(context.filesDir, "documents").deleteRecursively()
             File(context.filesDir, "packs").deleteRecursively()
+            coachingPackRepository.reload() // deleted packs must stop being listed (F22)
 
             speechSettingsRepository.resetFillerLexicon()
             speechSettingsRepository.setAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER)
@@ -187,6 +215,8 @@ class PersonalDataManagerImpl @Inject constructor(
             interviewPreferencesRepository.reset()
 
             DomainResult.Success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DomainResult.Failure("Failed to delete personal data: ${e.message}", e)
         }

@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.vad
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.residency.ModelResolver
 import com.assistant.domain.speech.AudioFrame
@@ -84,6 +85,8 @@ class SherpaVadEngine @Inject constructor(
             } finally {
                 try {
                     vad?.release()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (ignored: Exception) {
                 }
             }

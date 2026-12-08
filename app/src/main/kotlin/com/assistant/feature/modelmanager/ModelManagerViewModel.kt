@@ -1,5 +1,6 @@
 package com.assistant.feature.modelmanager
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.assistant.domain.model.ModelAvailability
 import com.assistant.domain.model.ModelAvailabilityRule
 import com.assistant.domain.model.ModelRole
@@ -71,24 +72,16 @@ class ModelManagerViewModel @Inject constructor(
     val uiState: StateFlow<ModelManagerUiState> = _uiState.asStateFlow()
 
     init {
+        // Storage and residency are recomputed only when the installed list changes, not on
+        // every download progress tick (O9).
         viewModelScope.launch {
-            val catalog = modelRepository.getCatalog().first()
-            combine(modelRepository.getInstalledModels(), installer.states) { installed, states ->
-                installed to catalog.map { model ->
-                    CatalogEntry(
-                        model = model,
-                        isInstalled = installed.any { it.id == model.id && it.status == ModelStatus.INSTALLED },
-                        installState = states[model.id]
-                    )
-                }
-            }.collect { (installed, entries) ->
+            modelRepository.getInstalledModels().distinctUntilChanged().collect { installed ->
                 val stats = modelRepository.getStorageStats()
                 val installedRoles = installed.filter { it.status == ModelStatus.INSTALLED }.map { it.role }.toSet()
                 val loaded = ModelRole.entries.mapNotNull { residencyManager?.getLoadedModel(it) }
                 _uiState.update {
                     it.copy(
                         installedModels = installed,
-                        catalog = entries,
                         storageStats = stats,
                         isLoading = false,
                         availability = ModelAvailabilityRule.availability(
@@ -99,6 +92,20 @@ class ModelManagerViewModel @Inject constructor(
                         loadedModelIds = loaded.map { m -> m.id }.toSet()
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            val catalog = modelRepository.getCatalog().first()
+            combine(modelRepository.getInstalledModels(), installer.states) { installed, states ->
+                catalog.map { model ->
+                    CatalogEntry(
+                        model = model,
+                        isInstalled = installed.any { it.id == model.id && it.status == ModelStatus.INSTALLED },
+                        installState = states[model.id]
+                    )
+                }
+            }.collect { entries ->
+                _uiState.update { it.copy(catalog = entries) }
             }
         }
         viewModelScope.launch {

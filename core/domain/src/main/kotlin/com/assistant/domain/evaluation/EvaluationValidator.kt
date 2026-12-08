@@ -1,5 +1,6 @@
 package com.assistant.domain.evaluation
 
+import com.assistant.domain.common.PsychologicalLanguage
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -35,29 +36,6 @@ object EvaluationValidator {
         ignoreUnknownKeys = false
         isLenient = false
     }
-
-    private val forbiddenPsychologicalTerms = listOf(
-        "confident",
-        "confidence",
-        "nervous",
-        "nervousness",
-        "anxious",
-        "anxiety",
-        "shy",
-        "shyness",
-        "timid",
-        "introvert",
-        "introverted",
-        "extrovert",
-        "extroverted",
-        "arrogant",
-        "smart",
-        "stupid",
-        "personality",
-        "psychological",
-        "fearful",
-        "insecure"
-    )
 
     fun parseAndValidate(
         jsonString: String,
@@ -105,10 +83,10 @@ object EvaluationValidator {
      * Every quote that survives is verbatim, so Hard Rule 4 holds. Nothing else is changed.
      */
     fun dropUnverifiedQuotes(report: EvaluationReport, userAnswer: String): EvaluationReport {
-        val normalizedAnswer = normalizeForEvidenceMatching(userAnswer)
+        val answerText = AnswerText(normalizeForEvidenceMatching(userAnswer))
         fun verbatim(quote: String): Boolean {
             val errors = mutableListOf<EvaluationValidationError>()
-            validateEvidenceQuote("", quote, normalizedAnswer, errors)
+            validateEvidenceQuote("", quote, answerText, errors)
             return errors.isEmpty()
         }
 
@@ -140,6 +118,7 @@ object EvaluationValidator {
     ): EvaluationValidationResult {
         val errors = mutableListOf<EvaluationValidationError>()
         val normalizedAnswer = normalizeForEvidenceMatching(userAnswer)
+        val answerText = AnswerText(normalizedAnswer)
         val answerWords = tokenizeWords(normalizedAnswer)
         val answerWordCount = answerWords.size
 
@@ -162,7 +141,7 @@ object EvaluationValidator {
 
             // Check evidence quotes for dimension
             dim.evidence.forEachIndexed { evIndex, quote ->
-                validateEvidenceQuote("$prefix.evidence[$evIndex]", quote, normalizedAnswer, errors)
+                validateEvidenceQuote("$prefix.evidence[$evIndex]", quote, answerText, errors)
             }
 
             // Check psychological terms in rationale
@@ -212,7 +191,7 @@ object EvaluationValidator {
                 errors.add(EvaluationValidationError("$prefix.point", "Strength point cannot be blank"))
             }
             checkForbiddenPsychologicalTerms("$prefix.point", strength.point, errors)
-            validateEvidenceQuote("$prefix.evidence", strength.evidence, normalizedAnswer, errors)
+            validateEvidenceQuote("$prefix.evidence", strength.evidence, answerText, errors)
         }
 
         // 5. Problems check
@@ -230,7 +209,7 @@ object EvaluationValidator {
             checkForbiddenPsychologicalTerms("$prefix.point", problem.point, errors)
             checkForbiddenPsychologicalTerms("$prefix.impact", problem.impact, errors)
             checkForbiddenPsychologicalTerms("$prefix.suggestion", problem.suggestion, errors)
-            validateEvidenceQuote("$prefix.evidence", problem.evidence, normalizedAnswer, errors)
+            validateEvidenceQuote("$prefix.evidence", problem.evidence, answerText, errors)
         }
 
         // 6. Improved Example single passage rewrite check (F4.3)
@@ -238,7 +217,7 @@ object EvaluationValidator {
             if (example.original.isBlank()) {
                 errors.add(EvaluationValidationError("improved_example.original", "Original passage cannot be blank"))
             } else {
-                validateEvidenceQuote("improved_example.original", example.original, normalizedAnswer, errors)
+                validateEvidenceQuote("improved_example.original", example.original, answerText, errors)
 
                 val normalizedOriginal = normalizeForEvidenceMatching(example.original)
                 val originalWords = tokenizeWords(normalizedOriginal)
@@ -301,7 +280,7 @@ object EvaluationValidator {
     private fun validateEvidenceQuote(
         field: String,
         quote: String,
-        normalizedAnswer: String,
+        answer: AnswerText,
         errors: MutableList<EvaluationValidationError>
     ) {
         if (quote.isBlank()) {
@@ -317,11 +296,10 @@ object EvaluationValidator {
             return
         }
 
-        val directMatch = normalizedAnswer.contains(normalizedQuote)
+        val directMatch = answer.normalized.contains(normalizedQuote)
         if (!directMatch) {
-            val strippedAnswer = normalizePunctuation(normalizedAnswer)
             val strippedQuote = normalizePunctuation(normalizedQuote)
-            if (strippedQuote.isBlank() || !strippedAnswer.contains(strippedQuote)) {
+            if (strippedQuote.isBlank() || !answer.withoutPunctuation.contains(strippedQuote)) {
                 errors.add(
                     EvaluationValidationError(
                         field,
@@ -332,8 +310,18 @@ object EvaluationValidator {
         }
     }
 
+    /** The answer normalised once per validation pass; the punctuation-free form only when needed. */
+    private class AnswerText(val normalized: String) {
+        val withoutPunctuation: String by lazy { normalizePunctuation(normalized) }
+    }
+
+    // Compiled once, not per call (PRAGMA_FINDINGS O5).
+    private val punctuationExceptApostrophe = Regex("[\\p{Punct}&&[^']]")
+    private val whitespaceRun = Regex("\\s+")
+    private val wordSeparators = Regex("[\\s\\p{Punct}]+")
+
     private fun normalizePunctuation(text: String): String {
-        return text.replace(Regex("[\\p{Punct}&&[^']]"), " ").replace(Regex("\\s+"), " ").trim()
+        return text.replace(punctuationExceptApostrophe, " ").replace(whitespaceRun, " ").trim()
     }
 
     private fun checkForbiddenPsychologicalTerms(
@@ -341,20 +329,13 @@ object EvaluationValidator {
         text: String,
         errors: MutableList<EvaluationValidationError>
     ) {
-        if (text.isBlank()) return
-        val normalized = text.lowercase()
-        for (term in forbiddenPsychologicalTerms) {
-            val pattern = Regex("\\b${Regex.escape(term)}\\b", RegexOption.IGNORE_CASE)
-            if (pattern.containsMatchIn(normalized)) {
-                errors.add(
-                    EvaluationValidationError(
-                        field,
-                        "Evaluation contains forbidden psychological/personality term: '$term' (Hard Rule 7, F6.9)"
-                    )
-                )
-                break
-            }
-        }
+        val term = PsychologicalLanguage.firstTermIn(text) ?: return
+        errors.add(
+            EvaluationValidationError(
+                field,
+                "Evaluation contains forbidden psychological/personality term: '$term' (Hard Rule 7, F6.9)"
+            )
+        )
     }
 
     private fun cleanQuote(quote: String): String {
@@ -371,10 +352,10 @@ object EvaluationValidator {
     }
 
     fun normalizeForEvidenceMatching(text: String): String {
-        return text.replace(Regex("\\s+"), " ").trim().lowercase()
+        return text.replace(whitespaceRun, " ").trim().lowercase()
     }
 
     private fun tokenizeWords(text: String): List<String> {
-        return text.split(Regex("[\\s\\p{Punct}]+")).filter { it.isNotBlank() }
+        return text.split(wordSeparators).filter { it.isNotBlank() }
     }
 }

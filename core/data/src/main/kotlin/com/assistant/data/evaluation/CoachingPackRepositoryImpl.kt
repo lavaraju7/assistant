@@ -1,5 +1,6 @@
 package com.assistant.data.evaluation
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -12,6 +13,7 @@ import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.evaluation.PackValidationResult
 import com.assistant.domain.evaluation.PackValidator
+import com.assistant.domain.evaluation.PackVersion
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +21,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,23 +49,34 @@ class CoachingPackRepositoryImpl @Inject constructor(
 
     private val mutex = Mutex()
     private val installedPacksState = MutableStateFlow<List<CoachingPack>>(emptyList())
+    @Volatile
     private var isInitialized = false
 
     private val defaultActivePackId = "pack-communication-mastery"
     private val defaultActivePackVersion = "1.0.0"
 
-    init {
-        refreshInstalledPacksLocked()
-        isInitialized = true
-    }
-
+    /**
+     * Packs are read on first use, on [ioDispatcher] under the lock, not in a constructor that
+     * may run on the main thread (PRAGMA_FINDINGS F22).
+     */
     private suspend fun ensureInitialized() {
-        if (!isInitialized) {
+        if (isInitialized) return
+        withContext(ioDispatcher) {
             mutex.withLock {
                 if (!isInitialized) {
                     refreshInstalledPacksLocked()
                     isInitialized = true
                 }
+            }
+        }
+    }
+
+    /** Re-reads the packs folder, for example after "delete everything" removed it (F22). */
+    override suspend fun reload() {
+        withContext(ioDispatcher) {
+            mutex.withLock {
+                refreshInstalledPacksLocked()
+                isInitialized = true
             }
         }
     }
@@ -88,6 +103,8 @@ class CoachingPackRepositoryImpl @Inject constructor(
                 if (result is PackValidationResult.Valid) {
                     packsMap[Pair(result.pack.id, result.pack.version)] = result.pack
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // Skip invalid or corrupt file on disk
             }
@@ -116,6 +133,8 @@ class CoachingPackRepositoryImpl @Inject constructor(
                     if (result is PackValidationResult.Valid) {
                         loaded.add(result.pack)
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     // If asset loading fails, fall back to domain constants
                 }
@@ -125,8 +144,9 @@ class CoachingPackRepositoryImpl @Inject constructor(
         return if (loaded.isNotEmpty()) loaded else BuiltInPacks.ALL_BUILT_IN_PACKS
     }
 
-    override fun getInstalledPacks(): Flow<List<CoachingPack>> {
-        return installedPacksState
+    override fun getInstalledPacks(): Flow<List<CoachingPack>> = flow {
+        ensureInitialized()
+        emitAll(installedPacksState)
     }
 
     override suspend fun getPack(id: String, version: String?): CoachingPack? = withContext(ioDispatcher) {
@@ -137,8 +157,8 @@ class CoachingPackRepositoryImpl @Inject constructor(
         if (version != null) {
             all.firstOrNull { it.version == version }
         } else {
-            // Return latest semver
-            all.maxByOrNull { it.version }
+            // Latest by semantic version, not text order (F21)
+            all.maxWithOrNull(compareBy(PackVersion) { it.version })
         }
     }
 
@@ -157,7 +177,7 @@ class CoachingPackRepositoryImpl @Inject constructor(
                 Pair(id, ver)
             }
 
-        return combine(activePointerFlow, installedPacksState) { pointer, packs ->
+        return combine(activePointerFlow, getInstalledPacks()) { pointer, packs ->
             val match = packs.firstOrNull { it.id == pointer.first && it.version == pointer.second }
                 ?: packs.firstOrNull { it.id == defaultActivePackId }
                 ?: packs.firstOrNull()
@@ -178,6 +198,8 @@ class CoachingPackRepositoryImpl @Inject constructor(
                 prefs[PreferencesKeys.ACTIVE_PACK_VERSION] = version
             }
             DomainResult.Success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DomainResult.Failure("Failed to update active pack: ${e.message}", e)
         }
@@ -191,6 +213,13 @@ class CoachingPackRepositoryImpl @Inject constructor(
         }
 
         val pack = (validationResult as PackValidationResult.Valid).pack
+        // An import must not silently replace a built-in pack of the same id and version (F22).
+        if (BuiltInPacks.ALL_BUILT_IN_PACKS.any { it.id == pack.id && it.version == pack.version }) {
+            return@withContext DomainResult.Failure(
+                "Pack '${pack.id}' version ${pack.version} is built in. Give the imported pack a new id or version."
+            )
+        }
+        ensureInitialized()
 
         mutex.withLock {
             try {
@@ -201,6 +230,8 @@ class CoachingPackRepositoryImpl @Inject constructor(
                 targetFile.writeText(jsonContent)
                 refreshInstalledPacksLocked()
                 DomainResult.Success(pack)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 DomainResult.Failure("Failed to persist coaching pack to disk: ${e.message}", e)
             }
@@ -234,6 +265,8 @@ class CoachingPackRepositoryImpl @Inject constructor(
 
                 refreshInstalledPacksLocked()
                 DomainResult.Success(Unit)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 DomainResult.Failure("Failed to delete coaching pack: ${e.message}", e)
             }

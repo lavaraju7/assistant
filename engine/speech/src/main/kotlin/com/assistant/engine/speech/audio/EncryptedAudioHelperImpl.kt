@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import com.assistant.domain.profile.EncryptedAudioHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,6 +32,8 @@ class EncryptedAudioHelperImpl @Inject constructor(
                 channels = 1
             )
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         }

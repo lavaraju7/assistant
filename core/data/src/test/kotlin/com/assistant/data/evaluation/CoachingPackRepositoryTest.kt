@@ -344,4 +344,56 @@ class CoachingPackRepositoryTest {
         assertEquals("rubric_dimension_v1", activeAfterRollback?.rubrics?.first()?.dimensions?.first()?.key)
         assertEquals("V1 coaching policy", activeAfterRollback?.instructions)
     }
+
+    private fun packJson(id: String, version: String) = """
+        {
+          "id": "$id",
+          "version": "$version",
+          "name": "Pack $version",
+          "description": "Test pack.",
+          "instructions": "Coach the user.",
+          "questionGuidance": "Ask questions.",
+          "rubrics": [
+            {
+              "id": "rubric-test",
+              "version": "1.0.0",
+              "dimensions": [
+                {
+                  "key": "clarity",
+                  "name": "Clarity",
+                  "bandDescriptors": ["One", "Two", "Three", "Four", "Five"]
+                }
+              ]
+            }
+          ],
+          "exercises": [],
+          "references": []
+        }
+    """.trimIndent()
+
+    @Test
+    fun latestVersionIsChosenBySemverNotText() = testScope.runTest {
+        assertTrue(repository.installPack(packJson("pack-versions", "1.9.0")) is DomainResult.Success)
+        assertTrue(repository.installPack(packJson("pack-versions", "1.10.0")) is DomainResult.Success)
+
+        assertEquals("1.10.0", repository.getPack("pack-versions")?.version)
+    }
+
+    @Test
+    fun importCannotReplaceABuiltInPack() = testScope.runTest {
+        val result = repository.installPack(packJson("pack-storytelling", "1.0.0"))
+
+        assertTrue(result is DomainResult.Failure)
+        assertEquals("Storytelling", repository.getPack("pack-storytelling", "1.0.0")?.name)
+    }
+
+    @Test
+    fun reloadDropsPacksWhoseFilesWereDeleted() = testScope.runTest {
+        assertTrue(repository.installPack(packJson("pack-gone", "1.0.0")) is DomainResult.Success)
+        packsDir.deleteRecursively()
+
+        repository.reload()
+
+        assertNull(repository.getPack("pack-gone"))
+    }
 }

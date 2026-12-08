@@ -1,5 +1,6 @@
 package com.assistant.domain.evaluation
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.learning.SkillIntake
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.llm.GenerationRequest
@@ -139,6 +140,8 @@ class EvaluateInterviewContentUseCase(
         emit(EvaluationProgress.Evaluating(0))
         val rawOutput = try {
             executeCall(generationRequest) { _, tokenCount -> emit(EvaluationProgress.Evaluating(tokenCount)) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emit(EvaluationProgress.Failed("Inference error: ${e.message}"))
             return@flow
@@ -172,6 +175,8 @@ class EvaluateInterviewContentUseCase(
 
                 val retryOutput = try {
                     executeCall(retryRequest) { _, tokenCount -> emit(EvaluationProgress.Evaluating(tokenCount)) }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     emit(EvaluationProgress.Failed("Retry inference error: ${e.message}"))
                     return@flow

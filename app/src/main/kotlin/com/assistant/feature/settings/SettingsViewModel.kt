@@ -1,5 +1,6 @@
 package com.assistant.feature.settings
 
+import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.speech.live.LiveCoachLevel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.io.OutputStream
 import javax.inject.Inject
 
@@ -49,20 +49,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val profile = profileRepository.getProfile()
             if (profile != null) {
-                var temp = 0.7f
-                var ctx = 4096
-                try {
-                    val json = JSONObject(profile.preferencesJson)
-                    temp = json.optDouble("temperature", 0.7).toFloat()
-                    ctx = json.optInt("contextLength", 4096)
-                } catch (_: Exception) {}
-
+                val settings = ProfilePreferences.generationSettings(profile.preferencesJson)
                 _uiState.update {
                     it.copy(
                         name = profile.name,
                         goals = profile.goals,
-                        temperature = temp,
-                        contextLength = ctx
+                        temperature = settings.temperature,
+                        contextLength = settings.contextLength
                     )
                 }
             }
@@ -149,23 +142,18 @@ class SettingsViewModel @Inject constructor(
 
     fun saveProfile() {
         viewModelScope.launch {
-            val current = profileRepository.getProfile() ?: UserProfile(name = "", goals = "")
-            val json = try {
-                JSONObject(current.preferencesJson)
-            } catch (_: Exception) {
-                JSONObject()
-            }
-            json.put("temperature", _uiState.value.temperature.toDouble())
-            json.put("contextLength", _uiState.value.contextLength)
-
-            profileRepository.saveProfile(
+            val state = _uiState.value
+            profileRepository.updateProfile { current ->
                 current.copy(
-                    name = _uiState.value.name.trim(),
-                    goals = _uiState.value.goals.trim(),
-                    preferencesJson = json.toString(),
+                    name = state.name.trim(),
+                    goals = state.goals.trim(),
+                    preferencesJson = ProfilePreferences.withGenerationSettings(
+                        current.preferencesJson,
+                        ProfilePreferences.GenerationSettings(state.temperature, state.contextLength)
+                    ),
                     updatedAt = System.currentTimeMillis()
                 )
-            )
+            }
             _uiState.update { it.copy(isSaved = true) }
         }
     }

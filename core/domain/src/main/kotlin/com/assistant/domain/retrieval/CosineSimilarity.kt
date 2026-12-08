@@ -18,4 +18,21 @@ object CosineSimilarity {
         if (normA == 0.0 || normB == 0.0) return 0f
         return (dot / (sqrt(normA) * sqrt(normB))).toFloat()
     }
+
+    /** A query vector with its norm computed once, for scoring many candidates (O3). */
+    class Query(private val vector: FloatArray) {
+        private val norm: Double = sqrt(vector.fold(0.0) { sum, x -> sum + x * x })
+
+        fun similarityTo(candidate: FloatArray): Float {
+            require(vector.size == candidate.size) { "Vector dimension mismatch: ${vector.size} vs ${candidate.size}" }
+            var dot = 0.0
+            var candidateNorm = 0.0
+            for (i in vector.indices) {
+                dot += vector[i] * candidate[i]
+                candidateNorm += candidate[i] * candidate[i]
+            }
+            if (norm == 0.0 || candidateNorm == 0.0) return 0f
+            return (dot / (norm * sqrt(candidateNorm))).toFloat()
+        }
+    }
 }

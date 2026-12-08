@@ -101,6 +101,8 @@ class LiteRtLmEngine @Inject constructor(
                 currentModel = model
                 _state.value = EngineState.Ready(model.id)
                 LoadResult.Success(model.id)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val err = e.message ?: "Unknown error loading model"
                 _state.value = EngineState.Failed(err)
@@ -110,63 +112,71 @@ class LiteRtLmEngine @Inject constructor(
     }
 
     override fun generate(request: GenerationRequest): Flow<Token> = flow {
-        val model = currentModel
-        val activeEngine = engine
-        check(model != null && activeEngine != null && _state.value is EngineState.Ready) {
-            "Cannot generate when engine state is ${_state.value}"
-        }
-
-        val modelId = model.id
-        _state.value = EngineState.Generating(modelId)
-
-        val systemMessage = request.messages.firstOrNull { it.role == ChatRole.SYSTEM }
-        val finalMessage = request.messages.last()
-        val initialMessages = request.messages
-            .filter { it !== systemMessage && it !== finalMessage }
-            .map(::toLiteRtMessage)
-
-        val conversation = activeEngine.createConversation(
-            ConversationConfig(
-                systemInstruction = systemMessage?.let { Contents.of(it.content) },
-                initialMessages = initialMessages,
-                samplerConfig = SamplerConfig(
-                    topK = request.sampling.topK,
-                    topP = request.sampling.topP.toDouble(),
-                    temperature = request.sampling.temperature.toDouble(),
-                    // LiteRT-LM's SamplerConfig.seed is a literal PRNG seed with no documented
-                    // "randomize" sentinel (unlike llama.cpp's seed=-1 convention the old engine
-                    // relied on) — defaulting to a fixed value here made every call without an
-                    // explicit seed byte-for-byte reproducible instead of naturally varying.
-                    // Generate a fresh seed per call to restore that variability.
-                    seed = request.sampling.seed?.toInt() ?: kotlin.random.Random.nextInt()
-                ),
-                enableResponseFormat = request.jsonSchema != null,
-                maxOutputToken = request.maxTokens
-            )
-        )
-
-        try {
-            var tokenIndex = 0
-            conversation.sendMessageAsync(
-                message = toLiteRtMessage(finalMessage),
-                repetitionPenaltyConfig = RepetitionPenaltyConfig(repetitionPenalty = request.sampling.repeatPenalty),
-                maxOutputToken = request.maxTokens,
-                responseFormat = request.jsonSchema?.let { ResponseFormat.json(it) }
-            ).collect { message ->
-                val text = message.toString()
-                if (text.isNotEmpty()) {
-                    emit(Token(text = text, index = tokenIndex, isFinished = false))
-                    tokenIndex++
-                }
+        // The whole reply holds the engine lock, so load/unload (including a smoke test)
+        // cannot close the native engine while a conversation streams, and two replies
+        // cannot both pass the Ready check (PRAGMA_FINDINGS F1).
+        mutex.withLock {
+            val model = currentModel
+            val activeEngine = engine
+            check(model != null && activeEngine != null && _state.value is EngineState.Ready) {
+                "Cannot generate when engine state is ${_state.value}"
             }
-            emit(Token(text = "", index = tokenIndex, isFinished = true))
-        } catch (e: CancellationException) {
-            conversation.cancelProcess()
-            throw e
-        } finally {
-            conversation.close()
-            if (_state.value is EngineState.Generating) {
-                _state.value = EngineState.Ready(modelId)
+
+            val modelId = model.id
+            _state.value = EngineState.Generating(modelId)
+            var conversation: Conversation? = null
+            try {
+                // Message mapping and conversation setup sit inside the try so a failure
+                // there still restores Ready (F2).
+                val systemMessage = request.messages.firstOrNull { it.role == ChatRole.SYSTEM }
+                val finalMessage = request.messages.last()
+                val initialMessages = request.messages
+                    .filter { it !== systemMessage && it !== finalMessage }
+                    .map(::toLiteRtMessage)
+
+                val activeConversation = activeEngine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = systemMessage?.let { Contents.of(it.content) },
+                        initialMessages = initialMessages,
+                        samplerConfig = SamplerConfig(
+                            topK = request.sampling.topK,
+                            topP = request.sampling.topP.toDouble(),
+                            temperature = request.sampling.temperature.toDouble(),
+                            // LiteRT-LM's SamplerConfig.seed is a literal PRNG seed with no documented
+                            // "randomize" sentinel (unlike llama.cpp's seed=-1 convention the old engine
+                            // relied on) — defaulting to a fixed value here made every call without an
+                            // explicit seed byte-for-byte reproducible instead of naturally varying.
+                            // Generate a fresh seed per call to restore that variability.
+                            seed = request.sampling.seed?.toInt() ?: kotlin.random.Random.nextInt()
+                        ),
+                        enableResponseFormat = request.jsonSchema != null,
+                        maxOutputToken = request.maxTokens
+                    )
+                )
+                conversation = activeConversation
+
+                var tokenIndex = 0
+                activeConversation.sendMessageAsync(
+                    message = toLiteRtMessage(finalMessage),
+                    repetitionPenaltyConfig = RepetitionPenaltyConfig(repetitionPenalty = request.sampling.repeatPenalty),
+                    maxOutputToken = request.maxTokens,
+                    responseFormat = request.jsonSchema?.let { ResponseFormat.json(it) }
+                ).collect { message ->
+                    val text = message.toString()
+                    if (text.isNotEmpty()) {
+                        emit(Token(text = text, index = tokenIndex, isFinished = false))
+                        tokenIndex++
+                    }
+                }
+                emit(Token(text = "", index = tokenIndex, isFinished = true))
+            } catch (e: CancellationException) {
+                conversation?.cancelProcess()
+                throw e
+            } finally {
+                conversation?.close()
+                if (_state.value is EngineState.Generating) {
+                    _state.value = EngineState.Ready(modelId)
+                }
             }
         }
     }.flowOn(dispatcher)

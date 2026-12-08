@@ -242,6 +242,8 @@ class SessionOrchestrator(
                 emit(ChatStreamEvent.Cancelled(partialTurn))
             }
             throw e
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val partial = if (accumulator.isNotEmpty()) {
                 val partialTurn = Turn(

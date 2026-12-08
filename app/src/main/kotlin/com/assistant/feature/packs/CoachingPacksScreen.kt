@@ -1,5 +1,7 @@
 package com.assistant.feature.packs
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +47,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,7 @@ fun CoachingPacksScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -85,6 +86,8 @@ fun CoachingPacksScreen(
                 if (json != null) {
                     viewModel.importPack(json)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 importErrorDialogText = "Failed to read file: ${e.message}"
             }
@@ -392,7 +395,7 @@ private fun PackDetailsDialog(
                     Text("Rubrics (${pack.rubrics.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 }
 
-                items(pack.rubrics) { rubric ->
+                items(pack.rubrics, key = { it.id }) { rubric ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("${rubric.id} (v${rubric.version})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -415,7 +418,7 @@ private fun PackDetailsDialog(
                         Text("Exercises (${pack.exercises.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                     }
 
-                    items(pack.exercises) { ex ->
+                    items(pack.exercises, key = { it.id }) { ex ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(

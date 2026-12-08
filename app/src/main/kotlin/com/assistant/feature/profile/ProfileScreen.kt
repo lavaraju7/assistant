@@ -194,7 +194,7 @@ fun ProfileScreen(
                     }
                 }
             } else {
-                items(uiState.skills) { skill ->
+                items(uiState.skills, key = { it.id }) { skill ->
                     SkillCard(skill = skill)
                 }
             }
@@ -233,7 +233,7 @@ fun ProfileScreen(
                     }
                 }
             } else {
-                items(uiState.memoryItems) { itemWithEvidence ->
+                items(uiState.memoryItems, key = { it.item.id }) { itemWithEvidence ->
                     MemoryItemCard(
                         itemWithEvidence = itemWithEvidence,
                         onViewEvidence = { onSelectForEvidence(itemWithEvidence) },
@@ -521,7 +521,7 @@ private fun EvidenceDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(itemWithEvidence.evidenceList) { ev ->
+                    items(itemWithEvidence.evidenceList, key = { it.id }) { ev ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                             modifier = Modifier.fillMaxWidth()

@@ -76,7 +76,9 @@ data class InterviewQuestionRecord(
     /** Deep-dive probes asked so far for this question, in order (P2.5, IS5). */
     val probesCovered: List<DeepDiveProbe> = emptyList(),
     /** Recordings of spoken answers to this question (P2.5, IS7); empty for typed answers. */
-    val answerRecordingIds: List<String> = emptyList()
+    val answerRecordingIds: List<String> = emptyList(),
+    /** Times Decide output stayed invalid after a retry and the engine moved on (F14). */
+    val decideFallbacks: Int = 0
 )
 
 /**

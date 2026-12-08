@@ -1,5 +1,7 @@
 package com.assistant.feature.recordings
 
+import com.assistant.ui.components.formatListDateTime
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,8 +58,6 @@ import androidx.compose.ui.unit.dp
 import com.assistant.R
 import com.assistant.domain.speech.PlaybackStatus
 import com.assistant.domain.speech.RecordingItem
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import com.assistant.ui.components.readableContentWidth
 
@@ -68,7 +67,7 @@ fun RecordingStorageScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     RecordingStorageContent(
         uiState = uiState,
         onPlayRecording = viewModel::playRecording,
@@ -378,7 +377,4 @@ private fun formatDuration(ms: Long): String {
     return String.format(Locale.US, "%02d:%02d", min, sec)
 }
 
-private fun formatDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("MMM dd, yyyy · HH:mm:ss", Locale.US)
-    return sdf.format(Date(timestamp))
-}
+private fun formatDate(timestamp: Long): String = formatListDateTime(timestamp)

@@ -18,7 +18,7 @@ import com.assistant.domain.speech.live.LiveCoachSession
 import com.assistant.domain.speech.live.LiveNudge
 import com.assistant.domain.speech.live.SyllableRateEstimator
 import com.assistant.engine.speech.audio.AudioStorageCipher
-import com.assistant.feature.practice.PreferenceJsonHelper
+import com.assistant.domain.profile.ProfilePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -84,17 +84,16 @@ class SpokenAnswerRecorder @Inject constructor(
 
     override suspend fun hasConsent(): Boolean {
         val profile = profileRepository.getProfile() ?: return false
-        return PreferenceJsonHelper.getBoolean(profile.preferencesJson, CONSENT_KEY, false)
+        return ProfilePreferences.hasRecordingConsent(profile.preferencesJson)
     }
 
     override suspend fun grantConsent() {
-        val current = profileRepository.getProfile() ?: UserProfile(name = "", goals = "")
-        profileRepository.saveProfile(
+        profileRepository.updateProfile { current ->
             current.copy(
-                preferencesJson = PreferenceJsonHelper.setBoolean(current.preferencesJson, CONSENT_KEY, true),
+                preferencesJson = ProfilePreferences.withRecordingConsent(current.preferencesJson, true),
                 updatedAt = System.currentTimeMillis()
             )
-        )
+        }
     }
 
     override suspend fun record(liveCoach: Boolean, onNudge: (LiveNudge) -> Unit, onElapsedMs: (Long) -> Unit) {
@@ -146,8 +145,4 @@ class SpokenAnswerRecorder @Inject constructor(
 
     private suspend fun installed(role: ModelRole): Boolean =
         modelRepository.getInstalledModelsByRole(role).any { it.status == ModelStatus.INSTALLED }
-
-    private companion object {
-        const val CONSENT_KEY = "recordingConsent"
-    }
 }

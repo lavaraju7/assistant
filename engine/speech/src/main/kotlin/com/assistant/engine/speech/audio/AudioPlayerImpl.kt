@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -47,6 +48,8 @@ class AudioPlayerImpl @Inject constructor(
                 name.startsWith("playback_temp_") && name.endsWith(".wav")
             }
             cacheFiles?.forEach { it.delete() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (ignored: Exception) {
         }
     }
@@ -108,6 +111,8 @@ class AudioPlayerImpl @Inject constructor(
                 currentPositionMs = 0L,
                 durationMs = duration
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             cleanUp()
             _state.value = PlaybackState(
@@ -127,6 +132,8 @@ class AudioPlayerImpl @Inject constructor(
             player.start()
             _state.update { it.copy(status = PlaybackStatus.PLAYING) }
             startProgressUpdates()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = e.message) }
         }
@@ -141,6 +148,8 @@ class AudioPlayerImpl @Inject constructor(
             stopProgressUpdates()
             val pos = player.currentPosition.toLong().coerceAtLeast(0L)
             _state.update { it.copy(status = PlaybackStatus.PAUSED, currentPositionMs = pos) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = e.message) }
         }
@@ -152,6 +161,8 @@ class AudioPlayerImpl @Inject constructor(
             val targetPos = positionMs.coerceIn(0L, _state.value.durationMs).toInt()
             player.seekTo(targetPos)
             _state.update { it.copy(currentPositionMs = targetPos.toLong()) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = e.message) }
         }
@@ -166,6 +177,8 @@ class AudioPlayerImpl @Inject constructor(
             }
             player.seekTo(0)
             _state.update { it.copy(status = PlaybackStatus.PAUSED, currentPositionMs = 0L) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.update { it.copy(status = PlaybackStatus.ERROR, errorMessage = e.message) }
         }
@@ -205,6 +218,8 @@ class AudioPlayerImpl @Inject constructor(
                 }
                 player.release()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (ignored: Exception) {
         } finally {
             mediaPlayer = null
@@ -216,6 +231,8 @@ class AudioPlayerImpl @Inject constructor(
                     file.delete()
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (ignored: Exception) {
         } finally {
             tempWavFile = null

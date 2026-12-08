@@ -1,5 +1,8 @@
 package com.assistant.feature.recordings
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.speech.AudioPlayer
@@ -115,7 +118,9 @@ class RecordingStorageViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        viewModelScope.launch {
+        // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
+        // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.
+        CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
             audioPlayer.release()
         }
     }

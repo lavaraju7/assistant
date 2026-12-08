@@ -26,11 +26,16 @@ class KeywordSearchImpl @Inject constructor(
         val ftsQuery = buildFtsQuery(terms)
         if (ftsQuery.isBlank()) return emptyList()
 
-        val candidates = chunkDao.searchFts(ftsQuery, limit = limit * 3)
+        // FTS4 returns matches in row order, not by relevance: fetch a wide set and rank here (O4).
+        val candidates = chunkDao.searchFts(ftsQuery, limit = limit * CANDIDATE_FACTOR)
         return candidates
             .map { entity -> ScoredChunk(entity.toDocumentChunk(), termFrequencyScore(entity.text, terms)) }
             .sortedByDescending { it.score }
             .take(limit)
+    }
+
+    private companion object {
+        const val CANDIDATE_FACTOR = 20
     }
 
     private fun buildFtsQuery(terms: List<String>): String =

@@ -1,5 +1,6 @@
 package com.assistant.data.evaluation
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.data.db.dao.AssessmentDao
 import com.assistant.data.db.entity.AssessmentEntity
 import com.assistant.domain.common.DomainResult
@@ -55,6 +56,8 @@ class EvaluationRepositoryImpl @Inject constructor(
             )
             assessmentDao.insertAssessment(entity)
             DomainResult.Success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DomainResult.Failure("Failed to persist assessment: ${e.message}", e)
         }
@@ -88,6 +91,8 @@ class EvaluationRepositoryImpl @Inject constructor(
         try {
             assessmentDao.deleteAssessmentById(id)
             DomainResult.Success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             DomainResult.Failure("Failed to delete assessment: ${e.message}", e)
         }
@@ -96,6 +101,8 @@ class EvaluationRepositoryImpl @Inject constructor(
     private fun AssessmentEntity.toDomain(): AssessmentRecord {
         val parsedEvidence = try {
             json.decodeFromString<List<String>>(evidenceJson)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
@@ -104,12 +111,16 @@ class EvaluationRepositoryImpl @Inject constructor(
 
         val parsedKind = try {
             AssessmentKind.valueOf(kind.uppercase())
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             AssessmentKind.COMMUNICATION
         }
 
         val parsedConfidence = try {
             AssessmentConfidence.valueOf(confidence.uppercase())
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             AssessmentConfidence.MEDIUM
         }

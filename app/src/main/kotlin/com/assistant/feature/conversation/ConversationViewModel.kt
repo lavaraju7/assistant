@@ -1,5 +1,6 @@
 package com.assistant.feature.conversation
 
+import com.assistant.domain.profile.ProfilePreferences
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import javax.inject.Inject
 
 data class ConversationUiState(
@@ -98,16 +98,8 @@ class ConversationViewModel @Inject constructor(
 
     private suspend fun getGenerationSettings(): Pair<Float, Int> {
         val profile = profileRepository.getProfile()
-        var temp = 0.7f
-        var ctx = 4096
-        if (profile != null && profile.preferencesJson.isNotBlank()) {
-            try {
-                val json = JSONObject(profile.preferencesJson)
-                temp = json.optDouble("temperature", 0.7).toFloat()
-                ctx = json.optInt("contextLength", 4096)
-            } catch (_: Exception) {}
-        }
-        return Pair(temp, ctx)
+        val settings = ProfilePreferences.generationSettings(profile?.preferencesJson.orEmpty())
+        return Pair(settings.temperature, settings.contextLength)
     }
 
     fun sendMessage(userText: String) {

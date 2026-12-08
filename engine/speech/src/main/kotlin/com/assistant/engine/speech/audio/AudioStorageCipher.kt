@@ -13,15 +13,66 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-@Singleton
-class AudioStorageCipher @Inject constructor() {
+/** Where the recording key lives. Production uses [AndroidKeyStoreAudioKeySource]; tests inject their own. */
+interface AudioKeySource {
+    fun getOrCreateKey(): SecretKey
+    fun deleteKey()
+}
 
+/** Thrown when the recording key cannot be obtained, so a recording fails instead of being lost. */
+class AudioKeyUnavailableException(cause: Throwable) :
+    IllegalStateException("The audio encryption key is unavailable; recording cannot be stored safely", cause)
+
+/**
+ * The recording key in AndroidKeyStore. There is deliberately no in-memory fallback: audio
+ * encrypted with a key that dies with the process could never be decrypted (PRAGMA_FINDINGS F4).
+ */
+class AndroidKeyStoreAudioKeySource : AudioKeySource {
     private val keyAlias = "com.assistant.audio_encryption_key"
     private val keyStoreProvider = "AndroidKeyStore"
+
+    @Synchronized
+    override fun getOrCreateKey(): SecretKey = try {
+        val keyStore = KeyStore.getInstance(keyStoreProvider).apply { load(null) }
+        if (keyStore.containsAlias(keyAlias)) {
+            val entry = keyStore.getEntry(keyAlias, null) as KeyStore.SecretKeyEntry
+            entry.secretKey
+        } else {
+            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, keyStoreProvider)
+            val spec = KeyGenParameterSpec.Builder(
+                keyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+            keyGenerator.init(spec)
+            keyGenerator.generateKey()
+        }
+    } catch (e: Exception) {
+        throw AudioKeyUnavailableException(e)
+    }
+
+    @Synchronized
+    override fun deleteKey() {
+        val keyStore = KeyStore.getInstance(keyStoreProvider).apply { load(null) }
+        if (keyStore.containsAlias(keyAlias)) {
+            keyStore.deleteEntry(keyAlias)
+        }
+    }
+}
+
+@Singleton
+class AudioStorageCipher(private val keySource: AudioKeySource) {
+
+    @Inject
+    constructor() : this(AndroidKeyStoreAudioKeySource())
+
     private val transformation = "AES/GCM/NoPadding"
     private val gcmTagLength = 128
     private val ivLength = 12
@@ -30,42 +81,15 @@ class AudioStorageCipher @Inject constructor() {
         val MAGIC = byteArrayOf(
             0x45, 0x4E, 0x43, 0x57, 0x41, 0x56, 0x30, 0x31
         ) // "ENCWAV01"
+
+        /** The writer never encrypts more than this many plaintext bytes in one chunk. */
+        const val MAX_CHUNK_PLAINTEXT_BYTES = 1 shl 20 // 1 MiB
+
+        /** Ciphertext of one chunk: plaintext plus the 16-byte GCM tag. */
+        const val MAX_CHUNK_CIPHERTEXT_BYTES = MAX_CHUNK_PLAINTEXT_BYTES + 16
     }
 
-    private var fallbackKey: SecretKey? = null
-
-    @Synchronized
-    fun getOrCreateKey(): SecretKey {
-        return try {
-            val keyStore = KeyStore.getInstance(keyStoreProvider).apply { load(null) }
-            if (keyStore.containsAlias(keyAlias)) {
-                val entry = keyStore.getEntry(keyAlias, null) as KeyStore.SecretKeyEntry
-                entry.secretKey
-            } else {
-                val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, keyStoreProvider)
-                val spec = KeyGenParameterSpec.Builder(
-                    keyAlias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .setRandomizedEncryptionRequired(true)
-                    .build()
-                keyGenerator.init(spec)
-                keyGenerator.generateKey()
-            }
-        } catch (e: Exception) {
-            // Fallback for JVM test environments where AndroidKeyStore is not present
-            fallbackKey ?: run {
-                val keyGen = KeyGenerator.getInstance("AES")
-                keyGen.init(256)
-                val key = keyGen.generateKey()
-                fallbackKey = key
-                key
-            }
-        }
-    }
+    fun getOrCreateKey(): SecretKey = keySource.getOrCreateKey()
 
     fun createEncryptedWriter(
         outputFile: File,
@@ -82,57 +106,66 @@ class AudioStorageCipher @Inject constructor() {
         )
     }
 
+    /**
+     * Decrypts a recording. A chunk cut short at the end of the file (the app died while
+     * recording) ends the data instead of failing the whole recording; a chunk length above
+     * the writer's maximum is rejected before anything is allocated (PRAGMA_FINDINGS F5).
+     */
     fun decryptToShortArray(encryptedFile: File): ShortArray {
         FileInputStream(encryptedFile).buffered().use { input ->
             val magic = ByteArray(MAGIC.size)
-            var bytesRead = input.read(magic)
-            if (bytesRead != MAGIC.size || !magic.contentEquals(MAGIC)) {
+            if (input.readFully(magic) != MAGIC.size || !magic.contentEquals(MAGIC)) {
                 throw IllegalArgumentException("Invalid encrypted audio file: magic header mismatch")
             }
 
             val meta = ByteArray(8)
-            bytesRead = input.read(meta)
-            if (bytesRead != 8) {
+            if (input.readFully(meta) != meta.size) {
                 throw IllegalArgumentException("Invalid encrypted audio file: incomplete metadata")
             }
 
-            val allSamples = mutableListOf<Short>()
+            var samples = ShortArray(16_000 * 60) // one minute at 16 kHz; grows as needed
+            var sampleCount = 0
             val key = getOrCreateKey()
             val lenBuf = ByteArray(4)
+            val iv = ByteArray(ivLength)
 
-            while (input.read(lenBuf) == 4) {
+            while (input.readFully(lenBuf) == lenBuf.size) {
                 val cipherLen = ByteBuffer.wrap(lenBuf).order(ByteOrder.LITTLE_ENDIAN).int
                 if (cipherLen <= 0) break
-
-                val iv = ByteArray(ivLength)
-                if (input.read(iv) != ivLength) {
-                    throw IllegalStateException("Premature EOF reading IV")
+                if (cipherLen > MAX_CHUNK_CIPHERTEXT_BYTES) {
+                    throw IllegalArgumentException("Invalid encrypted audio file: chunk of $cipherLen bytes")
                 }
+                if (input.readFully(iv) != ivLength) break // truncated final chunk
 
                 val ciphertext = ByteArray(cipherLen)
-                var totalRead = 0
-                while (totalRead < cipherLen) {
-                    val r = input.read(ciphertext, totalRead, cipherLen - totalRead)
-                    if (r == -1) break
-                    totalRead += r
-                }
-                if (totalRead != cipherLen) {
-                    throw IllegalStateException("Premature EOF reading ciphertext")
-                }
+                if (input.readFully(ciphertext) != cipherLen) break // truncated final chunk
 
                 val cipher = Cipher.getInstance(transformation)
-                val spec = GCMParameterSpec(gcmTagLength, iv)
-                cipher.init(Cipher.DECRYPT_MODE, key, spec)
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(gcmTagLength, iv))
                 val plaintext = cipher.doFinal(ciphertext)
 
-                val sampleBuf = ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN)
-                while (sampleBuf.hasRemaining()) {
-                    allSamples.add(sampleBuf.short)
+                val chunkSamples = plaintext.size / 2
+                if (sampleCount + chunkSamples > samples.size) {
+                    samples = samples.copyOf(maxOf(samples.size * 2, sampleCount + chunkSamples))
                 }
+                ByteBuffer.wrap(plaintext).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    .get(samples, sampleCount, chunkSamples)
+                sampleCount += chunkSamples
             }
 
-            return allSamples.toShortArray()
+            return samples.copyOf(sampleCount)
         }
+    }
+
+    /** Reads until [buffer] is full or the stream ends; returns the number of bytes read. */
+    private fun java.io.InputStream.readFully(buffer: ByteArray): Int {
+        var total = 0
+        while (total < buffer.size) {
+            val r = read(buffer, total, buffer.size - total)
+            if (r == -1) break
+            total += r
+        }
+        return total
     }
 
     fun decryptToWavFile(
@@ -158,17 +191,8 @@ class AudioStorageCipher @Inject constructor() {
         writeStandardWavToStream(out, samples, sampleRate, channels)
     }
 
-    @Synchronized
     fun deleteKey() {
-        fallbackKey = null
-        try {
-            val keyStore = KeyStore.getInstance(keyStoreProvider).apply { load(null) }
-            if (keyStore.containsAlias(keyAlias)) {
-                keyStore.deleteEntry(keyAlias)
-            }
-        } catch (_: Exception) {
-            // Ignore in JVM test environments
-        }
+        keySource.deleteKey()
     }
 
     private fun writeStandardWavToStream(
@@ -198,9 +222,7 @@ class AudioStorageCipher @Inject constructor() {
         out.write(header.array())
 
         val pcmBytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-        for (s in samples) {
-            pcmBytes.putShort(s)
-        }
+        pcmBytes.asShortBuffer().put(samples)
         out.write(pcmBytes.array())
     }
 }
@@ -213,11 +235,14 @@ class EncryptedWavWriter(
     val bitsPerSample: Int = 16
 ) : AutoCloseable {
 
-    private val outputStream = FileOutputStream(outputFile).buffered()
+    // The folder is created before the file is opened: "delete all audio" removes it (F6).
+    private val outputStream = run {
+        outputFile.parentFile?.mkdirs()
+        FileOutputStream(outputFile).buffered()
+    }
     private val transformation = "AES/GCM/NoPadding"
 
     init {
-        outputFile.parentFile?.mkdirs()
         outputStream.write(AudioStorageCipher.MAGIC)
         val headerBuf = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
         headerBuf.putInt(sampleRate)
@@ -230,11 +255,19 @@ class EncryptedWavWriter(
     @Synchronized
     fun writeChunk(pcmSamples: ShortArray) {
         if (pcmSamples.isEmpty()) return
+        val maxSamples = AudioStorageCipher.MAX_CHUNK_PLAINTEXT_BYTES / 2
+        if (pcmSamples.size > maxSamples) {
+            var from = 0
+            while (from < pcmSamples.size) {
+                val to = minOf(from + maxSamples, pcmSamples.size)
+                writeChunk(pcmSamples.copyOfRange(from, to))
+                from = to
+            }
+            return
+        }
 
         val byteBuf = ByteBuffer.allocate(pcmSamples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-        for (s in pcmSamples) {
-            byteBuf.putShort(s)
-        }
+        byteBuf.asShortBuffer().put(pcmSamples)
         val pcmBytes = byteBuf.array()
 
         val cipher = Cipher.getInstance(transformation)

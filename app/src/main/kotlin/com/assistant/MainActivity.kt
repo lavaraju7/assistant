@@ -1,5 +1,6 @@
 package com.assistant
 
+import kotlinx.coroutines.CancellationException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -27,7 +28,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 recordingRepository.enforceRetentionPolicy()
-            } catch (_: Exception) {}
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Retention runs again at the next start; a failure must not block the app opening.
+            }
         }
 
         setContent {

@@ -9,9 +9,12 @@ import com.assistant.domain.speech.AudioRecorder
 import com.assistant.domain.speech.RecordingInfo
 import com.assistant.domain.speech.RecordingTarget
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -33,196 +36,168 @@ class AudioRecorderImpl @Inject constructor(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
     private val mutex = Mutex()
 
-    private var activeTarget: RecordingTarget? = null
-    private var activeWriter: EncryptedWavWriter? = null
-    private var audioRecord: AudioRecord? = null
-
-    private val isRecording = AtomicBoolean(false)
-    private val isPaused = AtomicBoolean(false)
-
-    private var totalSamplesRecorded = 0L
-    private var recordingStartTimeMs = 0L
-    private var totalPausedDurationMs = 0L
-    private var pauseStartTimeMs = 0L
+    /** The recording in progress. Only its capture loop touches the AudioRecord and writer. */
+    private var activeSession: CaptureSession? = null
 
     companion object {
         const val SAMPLE_RATE = 16000
         const val FRAME_SIZE_SAMPLES = 1600 // 100 ms frames at 16 kHz
+
+        /**
+         * Frames buffered for a slow collector (30 s). Beyond that the oldest live frames are
+         * dropped rather than blocking the mic loop; the file still gets every sample (F7).
+         */
+        const val FRAME_BUFFER = 300
+    }
+
+    /**
+     * One recording. The capture loop owns [audioRecord] and [writer] and releases them
+     * itself, so [stop] never releases a recorder or closes a stream the loop is using
+     * (PRAGMA_FINDINGS F7).
+     */
+    private class CaptureSession(
+        val target: RecordingTarget,
+        val audioRecord: AudioRecord,
+        val writer: EncryptedWavWriter
+    ) {
+        val isRecording = AtomicBoolean(true)
+        val isPaused = AtomicBoolean(false)
+        val startTimeMs = System.currentTimeMillis()
+        @Volatile var totalPausedDurationMs = 0L
+        @Volatile var pauseStartTimeMs = 0L
+
+        /** Completed with the number of samples written once the loop has released everything. */
+        val finished = CompletableDeferred<Long>()
+        private var released = false
+
+        fun release(samplesWritten: Long) {
+            if (released) return
+            released = true
+            try {
+                if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) audioRecord.stop()
+                audioRecord.release()
+            } catch (_: Exception) {
+                // Releasing a recorder that failed mid-recording: nothing more can be done.
+            }
+            try {
+                writer.close()
+            } catch (_: Exception) {
+                // The samples already written stay readable; a truncated last chunk is tolerated.
+            }
+            finished.complete(samplesWritten)
+        }
     }
 
     @SuppressLint("MissingPermission")
     override fun start(target: RecordingTarget): Flow<AudioFrame> = channelFlow {
-        mutex.withLock {
-            if (isRecording.get()) {
+        val session = mutex.withLock {
+            if (activeSession != null) {
                 throw IllegalStateException("Audio recording is already in progress")
             }
-
-            activeTarget = target
-            totalSamplesRecorded = 0L
-            totalPausedDurationMs = 0L
-            recordingStartTimeMs = System.currentTimeMillis()
-            isRecording.set(true)
-            isPaused.set(false)
-
-            val outputPath = if (target.outputUri.startsWith("file://")) {
-                target.outputUri.removePrefix("file://")
-            } else {
-                target.outputUri
-            }
-            val outputFile = File(outputPath)
-            activeWriter = audioCipher.createEncryptedWriter(outputFile, SAMPLE_RATE, 1, 16)
-
-            val minBufferSize = AudioRecord.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
-            )
-            val bufferSize = maxOf(minBufferSize, FRAME_SIZE_SAMPLES * 2 * 2)
-
-            audioRecord = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufferSize
-            )
-
-            if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-                audioRecord?.release()
-                audioRecord = null
-                activeWriter?.close()
-                activeWriter = null
-                isRecording.set(false)
-                throw IllegalStateException("Failed to initialize AudioRecord (check permissions and device state)")
-            }
-
-            audioRecord?.startRecording()
+            openSession(target).also { activeSession = it }
         }
 
         val buffer = ShortArray(FRAME_SIZE_SAMPLES)
-
+        var samplesWritten = 0L
+        var endedNormally = false
         try {
-            while (isActive && isRecording.get()) {
-                if (isPaused.get()) {
-                    kotlinx.coroutines.delay(50)
+            session.audioRecord.startRecording()
+            while (isActive && session.isRecording.get()) {
+                if (session.isPaused.get()) {
+                    delay(50)
                     continue
                 }
 
-                val record = audioRecord ?: break
-                val readCount = record.read(buffer, 0, buffer.size)
-
+                val readCount = session.audioRecord.read(buffer, 0, buffer.size)
                 if (readCount > 0) {
                     val frameSamples = buffer.copyOf(readCount)
-                    val currentElapsedMs = System.currentTimeMillis() - recordingStartTimeMs - totalPausedDurationMs
+                    val elapsedMs = System.currentTimeMillis() - session.startTimeMs - session.totalPausedDurationMs
 
-                    activeWriter?.writeChunk(frameSamples)
-                    totalSamplesRecorded += readCount
+                    session.writer.writeChunk(frameSamples)
+                    samplesWritten += readCount
 
-                    send(
-                        AudioFrame(
-                            samples = frameSamples,
-                            sampleRate = SAMPLE_RATE,
-                            timestampMs = currentElapsedMs
-                        )
-                    )
+                    send(AudioFrame(samples = frameSamples, sampleRate = SAMPLE_RATE, timestampMs = elapsedMs))
                 } else if (readCount < 0) {
-                    // AudioRecord read error
-                    break
+                    break // AudioRecord read error
                 }
             }
+            endedNormally = true
         } finally {
-            // Channel closure cleanup
+            session.release(samplesWritten)
+            if (!endedNormally) {
+                // Cancelled or failed without stop(): free the recorder for the next start.
+                withContext(NonCancellable) {
+                    mutex.withLock { if (activeSession === session) activeSession = null }
+                }
+            }
         }
 
         awaitClose {
-            // When collector cancels without calling stop()
-            if (isRecording.get()) {
-                cleanupRecording()
-            }
+            // Kept open until the collector leaves, as before; resources are already released.
         }
-    }.flowOn(dispatcher)
+    }.buffer(FRAME_BUFFER, BufferOverflow.DROP_OLDEST).flowOn(dispatcher)
+
+    @SuppressLint("MissingPermission")
+    private fun openSession(target: RecordingTarget): CaptureSession {
+        val outputPath = target.outputUri.removePrefix("file://")
+        val writer = audioCipher.createEncryptedWriter(File(outputPath), SAMPLE_RATE, 1, 16)
+
+        val minBufferSize = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        val bufferSize = maxOf(minBufferSize, FRAME_SIZE_SAMPLES * 2 * 2)
+        val record = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferSize
+        )
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            writer.close()
+            throw IllegalStateException("Failed to initialize AudioRecord (check permissions and device state)")
+        }
+        return CaptureSession(target, record, writer)
+    }
 
     override suspend fun pause() = withContext(dispatcher) {
         mutex.withLock {
-            if (isRecording.get() && !isPaused.get()) {
-                isPaused.set(true)
-                pauseStartTimeMs = System.currentTimeMillis()
+            val session = activeSession ?: return@withLock
+            if (session.isRecording.get() && !session.isPaused.get()) {
+                session.pauseStartTimeMs = System.currentTimeMillis()
+                session.isPaused.set(true)
             }
         }
     }
 
     override suspend fun resume() = withContext(dispatcher) {
         mutex.withLock {
-            if (isRecording.get() && isPaused.get()) {
-                isPaused.set(false)
-                totalPausedDurationMs += (System.currentTimeMillis() - pauseStartTimeMs)
+            val session = activeSession ?: return@withLock
+            if (session.isRecording.get() && session.isPaused.get()) {
+                session.totalPausedDurationMs += System.currentTimeMillis() - session.pauseStartTimeMs
+                session.isPaused.set(false)
             }
         }
     }
 
     override suspend fun stop(): RecordingInfo = withContext(dispatcher) {
-        mutex.withLock {
-            val target = activeTarget
-                ?: throw IllegalStateException("No active recording session to stop")
-
-            isRecording.set(false)
-
-            try {
-                audioRecord?.apply {
-                    if (recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                        stop()
-                    }
-                    release()
-                }
-            } catch (ignored: Exception) {
-            } finally {
-                audioRecord = null
-            }
-
-            try {
-                activeWriter?.close()
-            } catch (ignored: Exception) {
-            } finally {
-                activeWriter = null
-            }
-
-            val durationMs = (totalSamplesRecorded * 1000L) / SAMPLE_RATE
-            val info = RecordingInfo(
-                id = target.id,
-                durationMs = durationMs,
-                sampleCount = totalSamplesRecorded,
-                uri = target.outputUri
-            )
-
-            isPaused.set(false)
-            activeTarget = null
-
-            info
+        val session = mutex.withLock {
+            activeSession ?: throw IllegalStateException("No active recording session to stop")
         }
-    }
+        // Ask the loop to finish and wait for it to release the recorder and close the file,
+        // so the count includes the last frames.
+        session.isRecording.set(false)
+        val samples = session.finished.await()
+        mutex.withLock { if (activeSession === session) activeSession = null }
 
-    private fun cleanupRecording() {
-        try {
-            audioRecord?.apply {
-                if (recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    stop()
-                }
-                release()
-            }
-        } catch (ignored: Exception) {
-        } finally {
-            audioRecord = null
-        }
-
-        try {
-            activeWriter?.close()
-        } catch (ignored: Exception) {
-        } finally {
-            activeWriter = null
-        }
-
-        isRecording.set(false)
-        isPaused.set(false)
-        activeTarget = null
+        RecordingInfo(
+            id = session.target.id,
+            durationMs = (samples * 1000L) / SAMPLE_RATE,
+            sampleCount = samples,
+            uri = session.target.outputUri
+        )
     }
 }

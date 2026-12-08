@@ -1,5 +1,7 @@
 package com.assistant.engine.speech
 
+import com.assistant.engine.speech.audio.AudioKeySource
+import com.assistant.engine.speech.audio.AudioKeyUnavailableException
 import com.assistant.engine.speech.audio.AudioStorageCipher
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -23,7 +25,7 @@ class AudioStorageCipherTest {
 
     @Before
     fun setUp() {
-        cipher = AudioStorageCipher()
+        cipher = AudioStorageCipher(TestAudioKeySource())
     }
 
     @Test
@@ -93,6 +95,65 @@ class AudioStorageCipherTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             cipher.decryptToShortArray(corruptFile)
+        }
+    }
+
+    @Test
+    fun truncatedFinalChunkKeepsEarlierAudio() {
+        val encryptedFile = tempFolder.newFile("truncated.enc")
+        val samples = ShortArray(3200) { (it % 300).toShort() }
+        cipher.createEncryptedWriter(encryptedFile).use { writer ->
+            writer.writeChunk(samples.copyOfRange(0, 1600))
+            writer.writeChunk(samples.copyOfRange(1600, 3200))
+        }
+        val bytes = encryptedFile.readBytes()
+        encryptedFile.writeBytes(bytes.copyOf(bytes.size - 100)) // the app died mid-write
+
+        val decrypted = cipher.decryptToShortArray(encryptedFile)
+        assertArrayEquals(samples.copyOfRange(0, 1600), decrypted)
+    }
+
+    @Test
+    fun oversizedChunkLengthIsRejectedBeforeAllocating() {
+        val encryptedFile = tempFolder.newFile("huge.enc")
+        cipher.createEncryptedWriter(encryptedFile).close()
+        val length = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(Int.MAX_VALUE).array()
+        encryptedFile.appendBytes(length + ByteArray(12))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            cipher.decryptToShortArray(encryptedFile)
+        }
+    }
+
+    @Test
+    fun largeChunkIsSplitAndRoundTrips() {
+        val encryptedFile = tempFolder.newFile("large.enc")
+        val samples = ShortArray(AudioStorageCipher.MAX_CHUNK_PLAINTEXT_BYTES / 2 + 10) { (it % 1000).toShort() }
+        cipher.createEncryptedWriter(encryptedFile).use { it.writeChunk(samples) }
+
+        assertArrayEquals(samples, cipher.decryptToShortArray(encryptedFile))
+    }
+
+    @Test
+    fun writerCreatesMissingFolder() {
+        val folder = File(tempFolder.root, "recordings")
+        folder.deleteRecursively()
+        val target = File(folder, "new.enc")
+
+        cipher.createEncryptedWriter(target).use { it.writeChunk(ShortArray(10) { 1 }) }
+
+        assertTrue(target.isFile)
+    }
+
+    @Test
+    fun unavailableKeyFailsTheRecordingInsteadOfUsingATemporaryKey() {
+        val broken = AudioStorageCipher(object : AudioKeySource {
+            override fun getOrCreateKey() = throw AudioKeyUnavailableException(IllegalStateException("no keystore"))
+            override fun deleteKey() = Unit
+        })
+
+        assertThrows(AudioKeyUnavailableException::class.java) {
+            broken.createEncryptedWriter(tempFolder.newFile("x.enc"))
         }
     }
 }

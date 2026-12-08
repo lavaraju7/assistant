@@ -135,7 +135,15 @@ class DevicePersonalDataManagerTest {
             database = database,
             encryptedAudioHelper = fakeAudioHelper,
             speechSettingsRepository = fakeSpeechSettings,
-            interviewPreferencesRepository = fakeInterviewPreferences
+            interviewPreferencesRepository = fakeInterviewPreferences,
+            coachingPackRepository = object : com.assistant.domain.evaluation.CoachingPackRepository {
+                override fun getInstalledPacks() = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.CoachingPack>())
+                override suspend fun getPack(id: String, version: String?) = null
+                override fun getActivePack() = kotlinx.coroutines.flow.flowOf(null)
+                override suspend fun setActivePack(id: String, version: String) = com.assistant.domain.common.DomainResult.Success(Unit)
+                override suspend fun installPack(jsonContent: String) = com.assistant.domain.common.DomainResult.Failure("unused")
+                override suspend fun deletePack(id: String, version: String) = com.assistant.domain.common.DomainResult.Success(Unit)
+            }
         )
     }
 

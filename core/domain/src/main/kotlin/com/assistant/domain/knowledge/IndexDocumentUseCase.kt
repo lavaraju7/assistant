@@ -1,5 +1,6 @@
 package com.assistant.domain.knowledge
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.model.ModelRepository
@@ -75,10 +76,14 @@ class IndexDocumentUseCase(
 
         var completed = allChunks.size - remaining.size
         val embedBlock: suspend () -> Unit = {
-            for (chunk in remaining) {
-                val vector = embeddingEngine.embed(listOf(chunk.text)).first()
-                knowledgeRepository.saveChunks(listOf(EmbeddedChunk(chunk, vector, embeddingModel.id)))
-                completed++
+            // Saved in batches: each save rebuilds the whole keyword index, so one save per
+            // passage made import time grow with the square of the library (O1). Each batch is
+            // still saved as it finishes, so an interrupted import resumes where it stopped.
+            for (batch in remaining.chunked(SAVE_BATCH_SIZE)) {
+                val vectors = embeddingEngine.embed(batch.map { it.text })
+                check(vectors.size == batch.size) { "Embedding returned ${vectors.size} vectors for ${batch.size} passages" }
+                knowledgeRepository.saveChunks(batch.zip(vectors) { chunk, vector -> EmbeddedChunk(chunk, vector, embeddingModel.id) })
+                completed += batch.size
                 emit(IndexingProgress.Embedding(documentId, completed, allChunks.size))
             }
         }
@@ -89,6 +94,8 @@ class IndexDocumentUseCase(
             } else {
                 embedBlock()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val reason = e.message ?: "Embedding failed"
             knowledgeRepository.updateStatus(documentId, DocumentStatus.FAILED, reason)
@@ -98,5 +105,10 @@ class IndexDocumentUseCase(
 
         knowledgeRepository.updateStatus(documentId, DocumentStatus.READY)
         emit(IndexingProgress.Completed(documentId, allChunks.size))
+    }
+
+    companion object {
+        /** Passages embedded and saved together; bounds both keyword-index rebuilds and lost work. */
+        const val SAVE_BATCH_SIZE = 16
     }
 }

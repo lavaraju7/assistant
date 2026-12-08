@@ -1,8 +1,8 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.PsychologicalLanguage
 import com.assistant.domain.practice.PracticeExercise
 import com.assistant.domain.prompt.HeuristicTokenizer
-import com.assistant.domain.prompt.Tokenizer
 import com.assistant.domain.speech.metrics.MetricBaseline
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -20,33 +20,7 @@ import kotlin.math.sqrt
  */
 object LearningEngine {
 
-    private val tokenizer: Tokenizer = HeuristicTokenizer()
-
-    // Forbidden psychological / personality words per Hard Rule 7 & F6.9
-    val FORBIDDEN_PSYCHOLOGICAL_TERMS: Set<String> = setOf(
-        "confident",
-        "confidence",
-        "nervous",
-        "nervousness",
-        "anxious",
-        "anxiety",
-        "shy",
-        "shyness",
-        "timid",
-        "introvert",
-        "introverted",
-        "extrovert",
-        "extroverted",
-        "arrogant",
-        "smart",
-        "stupid",
-        "personality",
-        "psychological",
-        "fearful",
-        "insecure",
-        "neurotic",
-        "neuroticism"
-    )
+    private val tokenizer = HeuristicTokenizer()
 
     /**
      * Computes a skill's level, provisional status, spread, and performance trend.
@@ -353,30 +327,22 @@ object LearningEngine {
             }
         }
 
-        var result = lines.joinToString("\n")
-        var currentTokens = tokenizer.countTokens(result)
-
-        // Truncate from bottom if exceeding token budget
-        if (currentTokens > maxTokens) {
-            val truncatedLines = lines.toMutableList()
-            while (truncatedLines.isNotEmpty() && currentTokens > maxTokens) {
-                truncatedLines.removeAt(truncatedLines.size - 1)
-                result = truncatedLines.joinToString("\n")
-                currentTokens = tokenizer.countTokens(result)
-            }
+        // Count each line once and drop lines from the bottom until the summary fits; the
+        // counts add up exactly across lines joined with newlines (PRAGMA_FINDINGS O6).
+        val lineCounts = lines.map(tokenizer::counts)
+        var total = lineCounts.fold(HeuristicTokenizer.Counts.ZERO, HeuristicTokenizer.Counts::plus)
+        var keptLines = lines.size
+        while (keptLines > 0 && total.tokens > maxTokens) {
+            keptLines--
+            total -= lineCounts[keptLines]
         }
-
-        return result
+        return lines.take(keptLines).joinToString("\n")
     }
 
     /**
      * Checks whether text contains any forbidden psychological or personality terms (Hard Rule 7 & F6.9).
      */
     fun containsForbiddenPsychologicalTerms(text: String): Boolean {
-        if (text.isBlank()) return false
-        val normalized = text.lowercase()
-        return FORBIDDEN_PSYCHOLOGICAL_TERMS.any { term ->
-            Regex("\\b${Regex.escape(term)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized)
-        }
+        return PsychologicalLanguage.containsAny(text)
     }
 }

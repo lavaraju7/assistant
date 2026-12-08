@@ -80,7 +80,8 @@ class DeviceInterviewGoldenSetTest {
                 context = context,
                 catalogDataSource = catalogSource,
                 installedModelDao = database.installedModelDao(),
-                llmEngine = llmEngine
+                llmEngine = llmEngine,
+                residencyManager = testResidencyManager(llmEngine)
             )
 
             coachingPackRepository = CoachingPackRepositoryFactory.create(context)

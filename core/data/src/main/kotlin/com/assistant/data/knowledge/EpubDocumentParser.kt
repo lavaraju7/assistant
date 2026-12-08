@@ -11,8 +11,12 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.zip.ZipInputStream
+import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 private const val MAX_ENTRY_BYTES = 30L * 1024 * 1024
 private const val MAX_TOTAL_EXTRACTED_BYTES = 200L * 1024 * 1024
@@ -107,10 +111,15 @@ class EpubDocumentParser : DocumentParser {
             var entry = zis.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
-                    val data = zis.readBytes()
+                    // Inflate through a bounded copy so a zip bomb stops at the limit instead of
+                    // filling memory first (PRAGMA_FINDINGS F8).
+                    val limit = minOf(MAX_ENTRY_BYTES, MAX_TOTAL_EXTRACTED_BYTES - totalExtracted)
+                    val data = readBounded(zis, limit)
+                        ?: error(
+                            if (limit < MAX_ENTRY_BYTES) "exceeds the total extracted-size limit"
+                            else "zip entry '${entry.name}' exceeds the per-entry size limit"
+                        )
                     totalExtracted += data.size
-                    check(data.size <= MAX_ENTRY_BYTES) { "zip entry '${entry.name}' exceeds the per-entry size limit" }
-                    check(totalExtracted <= MAX_TOTAL_EXTRACTED_BYTES) { "exceeds the total extracted-size limit" }
                     result[entry.name] = data
                 }
                 zis.closeEntry()
@@ -119,6 +128,20 @@ class EpubDocumentParser : DocumentParser {
         }
         check(result.isNotEmpty()) { "not a valid zip archive" }
         return result
+    }
+
+    /** Reads [input] to its end, or returns null as soon as more than [limit] bytes arrive. */
+    private fun readBounded(input: InputStream, limit: Long): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) return out.toByteArray()
+            total += read
+            if (total > limit) return null
+            out.write(buffer, 0, read)
+        }
     }
 
     private fun findOpfPath(containerXml: ByteArray): String? {
@@ -152,10 +175,32 @@ class EpubDocumentParser : DocumentParser {
         return hrefs
     }
 
+    /**
+     * Parses XML from the archive. Entity declarations are refused outright, so a "billion
+     * laughs" payload never reaches the parser; EPUB content has no use for them (XHTML named
+     * entities come from the external DTD, which is never loaded). Secure-processing features
+     * are also requested where the platform parser supports them (PRAGMA_FINDINGS F8).
+     */
     private fun parseXml(bytes: ByteArray): Document {
+        check(!String(bytes, Charsets.ISO_8859_1).contains("<!ENTITY", ignoreCase = true)) {
+            "XML entity declarations are not allowed"
+        }
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = false
+        factory.isExpandEntityReferences = false
+        trySetFeature(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        trySetFeature(factory, "http://xml.org/sax/features/external-general-entities", false)
+        trySetFeature(factory, "http://xml.org/sax/features/external-parameter-entities", false)
+        trySetFeature(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
         return factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+    }
+
+    private fun trySetFeature(factory: DocumentBuilderFactory, name: String, value: Boolean) {
+        try {
+            factory.setFeature(name, value)
+        } catch (_: ParserConfigurationException) {
+            // Android's parser does not support every feature; the ENTITY check above still applies.
+        }
     }
 
     private fun stripXhtmlTags(xhtmlBytes: ByteArray): String {

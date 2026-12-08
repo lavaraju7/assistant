@@ -1,5 +1,8 @@
 package com.assistant.feature.history
 
+import androidx.compose.runtime.remember
+import com.assistant.ui.components.formatListDateTime
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.assistant.R
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionType
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.assistant.ui.components.readableContentWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,7 +52,7 @@ fun HistoryScreen(
     onSessionClick: (session: Session) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -122,8 +121,7 @@ fun SessionItemCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateFormat = SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault())
-    val formattedDate = dateFormat.format(Date(session.startedAt))
+    val formattedDate = remember(session.startedAt) { formatListDateTime(session.startedAt) }
 
     val icon = when (session.type) {
         SessionType.CHAT -> Icons.AutoMirrored.Filled.Chat

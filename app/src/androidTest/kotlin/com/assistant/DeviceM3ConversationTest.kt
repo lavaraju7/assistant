@@ -80,7 +80,8 @@ class DeviceM3ConversationTest {
             context = context,
             catalogDataSource = catalogSource,
             installedModelDao = database.installedModelDao(),
-            llmEngine = llmEngine
+            llmEngine = llmEngine,
+            residencyManager = testResidencyManager(llmEngine)
         )
         profileRepository = UserProfileRepositoryImpl(database.userProfileDao())
         sessionRepository = SessionRepositoryImpl(database.sessionDao(), database.turnDao())

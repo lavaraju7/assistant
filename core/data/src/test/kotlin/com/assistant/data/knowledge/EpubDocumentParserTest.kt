@@ -118,4 +118,37 @@ class EpubDocumentParserTest {
         val result = parser.parse(ByteArray((com.assistant.domain.knowledge.MAX_DOCUMENT_BYTES + 1).toInt()))
         assertTrue(result is DomainResult.Failure)
     }
+
+    @Test
+    fun aHighlyCompressedOversizeEntryIsRejected() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("OEBPS/bomb.xhtml"))
+            val zeros = ByteArray(1024 * 1024)
+            repeat(31) { zip.write(zeros) } // 31 MB inflated, a few KB compressed
+            zip.closeEntry()
+        }
+        val result = parser.parse(out.toByteArray())
+        assertTrue(result is DomainResult.Failure)
+        assertTrue((result as DomainResult.Failure).message.contains("size limit"))
+    }
+
+    @Test
+    fun entityDeclarationsAreNeverExpanded() {
+        val laughs = """<?xml version="1.0"?><!DOCTYPE p [<!ENTITY a "LOL"><!ENTITY b "&a;&a;&a;&a;&a;">]>"""
+        // An OPF with entity declarations is refused.
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+            zip.write("""<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>""".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("content.opf"))
+            zip.write("$laughs<package><manifest><item id=\"c\" href=\"c.xhtml\"/></manifest><spine><itemref idref=\"c\"/></spine></package>".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("c.xhtml"))
+            zip.write("<html><body>Text</body></html>".toByteArray())
+            zip.closeEntry()
+        }
+        assertTrue(parser.parse(out.toByteArray()) is DomainResult.Failure)
+    }
 }

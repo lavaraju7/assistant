@@ -229,12 +229,14 @@ class IndexDocumentUseCaseTest {
             id = "doc-1", title = "t", category = "general", format = DocumentFormat.TXT,
             path = "/x", status = DocumentStatus.PENDING, createdAtMs = 0
         )
-        val text = (1..200).joinToString(" ") { "word$it" }
+        val text = (1..2000).joinToString(" ") { "word$it" }
         val chunker = DocumentChunker(targetTokens = 50, overlapTokens = 5)
         val allChunks = chunker.chunk("doc-1", ParsedDocument(listOf(ParsedSection(null, text))))
-        assertTrue(allChunks.size > 1)
+        val batch = IndexDocumentUseCase.SAVE_BATCH_SIZE
+        assertTrue(allChunks.size > batch)
 
-        val embeddingEngine = FakeEmbeddingEngine().apply { failOn = allChunks[1].text }
+        // Fails on the first passage of the second batch.
+        val embeddingEngine = FakeEmbeddingEngine().apply { failOn = allChunks[batch].text }
         val useCase = IndexDocumentUseCase(
             knowledgeRepository = knowledgeRepository,
             embeddingEngine = embeddingEngine,
@@ -246,7 +248,7 @@ class IndexDocumentUseCaseTest {
 
         assertTrue(events.last() is IndexingProgress.Failed)
         assertEquals(DocumentStatus.FAILED, knowledgeRepository.documents["doc-1"]?.status)
-        // Chunk 0 was embedded and saved before chunk 1 failed; that progress must survive for resume.
-        assertEquals(1, knowledgeRepository.getChunks("doc-1").size)
+        // The first batch was embedded and saved before the second failed; it must survive for resume.
+        assertEquals(batch, knowledgeRepository.getChunks("doc-1").size)
     }
 }

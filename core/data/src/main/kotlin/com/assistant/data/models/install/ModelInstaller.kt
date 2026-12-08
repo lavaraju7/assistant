@@ -167,6 +167,8 @@ class ModelInstaller @Inject constructor(
 
     private fun enqueue(model: CatalogModel, url: String, fileName: String, wifiOnly: Boolean): Long? = try {
         downloads.startDownload(url, fileName, wifiOnly).also { remember(model.id, it, fileName) }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         setState(model.id, ModelInstallState.Failed(e.message ?: "Could not start the download."))
         null

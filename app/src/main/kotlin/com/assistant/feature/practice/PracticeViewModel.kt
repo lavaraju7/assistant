@@ -1,5 +1,9 @@
 package com.assistant.feature.practice
 
+import kotlinx.coroutines.CancellationException
+import com.assistant.domain.profile.ProfilePreferences
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.delay
@@ -134,11 +138,7 @@ class PracticeViewModel @Inject constructor(
     private fun loadConsentStatus() {
         viewModelScope.launch {
             val profile = profileRepository.getProfile()
-            val hasConsent = if (profile != null) {
-                PreferenceJsonHelper.getBoolean(profile.preferencesJson, "recordingConsent", false)
-            } else {
-                false
-            }
+            val hasConsent = profile != null && ProfilePreferences.hasRecordingConsent(profile.preferencesJson)
             _uiState.update { it.copy(hasConsent = hasConsent) }
         }
     }
@@ -179,14 +179,12 @@ class PracticeViewModel @Inject constructor(
 
     fun grantConsent(andStartRecording: Boolean = false, onRequestPermission: () -> Unit = {}) {
         viewModelScope.launch {
-            val current = profileRepository.getProfile() ?: UserProfile(name = "", goals = "")
-            val updatedJson = PreferenceJsonHelper.setBoolean(current.preferencesJson, "recordingConsent", true)
-            profileRepository.saveProfile(
+            profileRepository.updateProfile { current ->
                 current.copy(
-                    preferencesJson = updatedJson,
+                    preferencesJson = ProfilePreferences.withRecordingConsent(current.preferencesJson, true),
                     updatedAt = System.currentTimeMillis()
                 )
-            )
+            }
             _uiState.update { it.copy(hasConsent = true, showConsentDialog = false) }
 
             if (andStartRecording) {
@@ -270,11 +268,13 @@ class PracticeViewModel @Inject constructor(
                         .map { act -> act.frame to coach.accept(act.frame.samples, act.frame.timestampMs, act.isSpeech) }
                         .flowOn(workDispatcher)
                 }
-                stream.collect { (frame, nudge) ->
+                // The level is computed on the work dispatcher, not per frame on the main thread (O7).
+                stream.map { (frame, nudge) -> LevelFrame(frame.timestampMs, nudge, calculateRmsDbfs(frame.samples)) }
+                    .flowOn(workDispatcher)
+                    .collect { (timestampMs, nudge, dbfs) ->
                     nudge?.let(::showNudge)
-                    val dbfs = calculateRmsDbfs(frame.samples)
                     val normalized = dbfsToNormalized(dbfs)
-                    val elapsedSec = frame.timestampMs / 1000L
+                    val elapsedSec = timestampMs / 1000L
 
                     _uiState.update { state ->
                         val updatedAmplitudes = (state.recentAmplitudes + normalized).takeLast(30)
@@ -326,6 +326,8 @@ class PracticeViewModel @Inject constructor(
             try {
                 audioRecorder.pause()
                 _uiState.update { it.copy(recordingState = RecordingState.PAUSED) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = e.message) }
             }
@@ -338,6 +340,8 @@ class PracticeViewModel @Inject constructor(
             try {
                 audioRecorder.resume()
                 _uiState.update { it.copy(recordingState = RecordingState.RECORDING) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = e.message) }
             }
@@ -371,6 +375,8 @@ class PracticeViewModel @Inject constructor(
 
                 // Prepare audio player for reviewing the recording
                 audioPlayer.prepare(info.uri)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -392,10 +398,16 @@ class PracticeViewModel @Inject constructor(
             return
         }
 
-        if (_uiState.value.isAnalyzing) return
+        // Claim the analysis atomically before launching, so a second tap cannot start a
+        // duplicate run that saves the session twice (F18).
+        var claimed = false
+        _uiState.update {
+            claimed = !it.isAnalyzing
+            if (claimed) it.copy(isAnalyzing = true, analysisProgress = "Reading audio...") else it
+        }
+        if (!claimed) return
 
         viewModelScope.launch(workDispatcher) {
-            _uiState.update { it.copy(isAnalyzing = true, analysisProgress = "Reading audio...") }
             try {
                 val exerciseId = _uiState.value.selectedExercise.id
                 val result = analysisPipeline.analyse(
@@ -443,6 +455,8 @@ class PracticeViewModel @Inject constructor(
                 }
             } catch (e: SpeechAnalysisPipeline.RecordingMissing) {
                 _uiState.update { it.copy(isAnalyzing = false, errorMessage = e.message) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -510,10 +524,14 @@ class PracticeViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         recordingJob?.cancel()
-        viewModelScope.launch {
+        // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
+        // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.
+        CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
             audioPlayer.release()
         }
     }
+
+    private data class LevelFrame(val timestampMs: Long, val nudge: LiveNudge?, val dbfs: Double)
 
     companion object {
         /** How long a live nudge stays on screen (decision 51). */
@@ -535,30 +553,6 @@ class PracticeViewModel @Inject constructor(
         fun dbfsToNormalized(dbfs: Double): Float {
             val clamped = dbfs.coerceIn(-60.0, 0.0)
             return ((clamped + 60.0) / 60.0).toFloat()
-        }
-    }
-}
-
-internal object PreferenceJsonHelper {
-    fun getBoolean(json: String, key: String, default: Boolean = false): Boolean {
-        val regex = Regex("\"$key\"\\s*:\\s*(true|false)", RegexOption.IGNORE_CASE)
-        val match = regex.find(json) ?: return default
-        return match.groupValues[1].toBoolean()
-    }
-
-    fun setBoolean(json: String, key: String, value: Boolean): String {
-        val regex = Regex("\"$key\"\\s*:\\s*(true|false)", RegexOption.IGNORE_CASE)
-        return if (regex.containsMatchIn(json)) {
-            json.replace(regex, "\"$key\": $value")
-        } else {
-            val trimmed = json.trim()
-            if (trimmed == "{}" || trimmed.isEmpty()) {
-                "{\"$key\": $value}"
-            } else if (trimmed.endsWith("}")) {
-                trimmed.dropLast(1) + ", \"$key\": $value}"
-            } else {
-                "{\"$key\": $value}"
-            }
         }
     }
 }

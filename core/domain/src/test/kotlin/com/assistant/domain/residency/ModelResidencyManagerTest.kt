@@ -4,6 +4,9 @@ import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -284,6 +287,68 @@ class ModelResidencyManagerTest {
 
         // Check after 5 minutes in background (t0 + 7 min): unloaded!
         manager.checkIdleTimeout(now = t0 + 7 * 60 * 1000L + 1L)
+        assertFalse(chatEngine.isLoaded)
+    }
+
+    @Test
+    fun `conflicting request waits for the active lease instead of failing`() = runTest {
+        val manager = createManager(totalRamMb = 8192)
+        val chatMayFinish = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+
+        val chat = launch {
+            manager.withModel(ModelRole.CHAT) {
+                events += "chat started"
+                chatMayFinish.await()
+                events += "chat finished"
+            }
+        }
+        runCurrent()
+        val asr = launch {
+            manager.withModel(ModelRole.ASR) {
+                events += "asr ran"
+            }
+        }
+        runCurrent()
+        assertEquals(listOf("chat started"), events)
+        assertFalse(asrEngine.isLoaded)
+
+        chatMayFinish.complete(Unit)
+        chat.join()
+        asr.join()
+
+        assertEquals(listOf("chat started", "chat finished", "asr ran"), events)
+        assertFalse(chatEngine.isLoaded)
+        assertTrue(asrEngine.isLoaded)
+    }
+
+    @Test
+    fun `nested conflicting request in the same caller still fails rather than deadlock`() = runTest {
+        val manager = createManager(totalRamMb = 8192)
+
+        manager.withModel(ModelRole.CHAT) {
+            val failure = runCatching { manager.withModel(ModelRole.ASR) {} }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException)
+        }
+        assertEquals(0, manager.getActiveLeaseCount(ModelRole.CHAT))
+    }
+
+    @Test
+    fun `release time comes from the injected clock`() = runTest {
+        var now = 1_000L
+        val manager = ModelResidencyManager(
+            deviceProfile = DeviceProfile(totalRamMb = 8192),
+            modelResolver = resolver,
+            engines = mapOf(ModelRole.CHAT to chatEngine),
+            idleTimeoutMs = 100L,
+            clock = { now }
+        )
+        manager.withModel(ModelRole.CHAT) {}
+        now = 1_050L
+        manager.checkIdleTimeout()
+        assertTrue(chatEngine.isLoaded)
+        now = 1_100L
+        manager.checkIdleTimeout()
         assertFalse(chatEngine.isLoaded)
     }
 }

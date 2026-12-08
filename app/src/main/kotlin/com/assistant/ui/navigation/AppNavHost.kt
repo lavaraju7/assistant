@@ -1,5 +1,6 @@
 package com.assistant.ui.navigation
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -23,7 +24,6 @@ import com.assistant.domain.session.SessionType
 import com.assistant.feature.practicehub.PracticeHubScreen
 import com.assistant.feature.practicehub.PracticeHubViewModel
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -168,7 +168,7 @@ fun AppNavHost(
     val currentRoute = backStackEntry?.destination?.route
     // Home shows onboarding until it is finished; no bar over onboarding.
     val onboarding: OnboardingViewModel = hiltViewModel()
-    val onboarded by onboarding.uiState.collectAsState()
+    val onboarded by onboarding.uiState.collectAsStateWithLifecycle()
     val showBar = currentRoute in Destinations.TOP_LEVEL && onboarded.isComplete
 
     // Short windows (a phone in landscape) get a side rail instead of a bottom bar, so the bar
@@ -203,7 +203,7 @@ fun AppNavHost(
         composable(Destinations.HOME) {
             val homeViewModel: HomeViewModel = hiltViewModel()
             val onboardingViewModel: OnboardingViewModel = hiltViewModel()
-            val onboardingState by onboardingViewModel.uiState.collectAsState()
+            val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
 
             if (!onboardingState.isComplete) {
                 // If not onboarded yet, redirect to Onboarding
@@ -441,7 +441,7 @@ fun AppNavHost(
 
         composable(Destinations.PROFILE) {
             val viewModel: ProfileViewModel = hiltViewModel()
-            val state by viewModel.uiState.collectAsState()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
             ProfileScreen(
                 uiState = state,
                 onNavigateBack = { navController.popBackStack() },

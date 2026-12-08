@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -884,5 +885,67 @@ class InterviewEngineTest {
         fakeLlmEngine.outputsQueue.add("Q1")
         val snap = (engine.submitAnswer(started.session.id, testPack, "typed answer") as DomainResult.Success).data
         assertEquals(listOf("rec-1"), snap.justClosedQuestion!!.answerRecordingIds)
+    }
+
+    @Test
+    fun aFailedNextStepLeavesTheSessionAsItWasSoTheAnswerCanBeResent() = runTest {
+        fakeLlmEngine.outputsQueue.add("What is a database index?")
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack) as DomainResult.Success).data
+        val stateBefore = fakeSessionRepository.sessions.getValue(started.session.id).stateJson
+
+        fakeLlmEngine.outputsQueue.add(decideJson("follow_up"))
+        fakeLlmEngine.outputsQueue.add("   ") // blank follow-up, then blank again on the retry
+        fakeLlmEngine.outputsQueue.add("")
+
+        val result = engine.submitAnswer(started.session.id, testPack, "An index speeds up lookups.")
+
+        assertTrue(result is DomainResult.Failure)
+        assertEquals(stateBefore, fakeSessionRepository.sessions.getValue(started.session.id).stateJson)
+        assertEquals(1, fakeSessionRepository.turns.getValue(started.session.id).size)
+    }
+
+    @Test
+    fun anInvalidQuestionIsRetriedOnceAndThenStored() = runTest {
+        fakeLlmEngine.outputsQueue.add("You seem nervous. What is an index?")
+        fakeLlmEngine.outputsQueue.add("What is a database index?")
+
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack) as DomainResult.Success).data
+
+        assertEquals("What is a database index?", started.state.questions[0].questionText)
+    }
+
+    @Test
+    fun aFirstQuestionThatStaysInvalidSavesNoSession() = runTest {
+        fakeLlmEngine.outputsQueue.add("")
+        fakeLlmEngine.outputsQueue.add("")
+
+        val result = engine.start(InterviewMode.TECHNICAL, "Databases", testPack)
+
+        assertTrue(result is DomainResult.Failure)
+        assertTrue(fakeSessionRepository.sessions.isEmpty())
+    }
+
+    @Test
+    fun decideThatStaysInvalidMovesOnAndIsRecorded() = runTest {
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack) as DomainResult.Success).data
+
+        fakeLlmEngine.outputsQueue.add("not json")
+        fakeLlmEngine.outputsQueue.add("""{"action":"maybe","reason":"x"}""")
+        fakeLlmEngine.outputsQueue.add("Q1")
+
+        val snapshot = (engine.submitAnswer(started.session.id, testPack, "An answer.") as DomainResult.Success).data
+
+        assertEquals(2, snapshot.state.questions.size)
+        assertEquals(1, snapshot.state.questions[0].decideFallbacks)
+    }
+
+    @Test
+    fun decideRepliesAreParsedStrictly() {
+        assertEquals(DecideAction.FOLLOW_UP, InterviewEngine.parseDecide(decideJson("follow_up")))
+        assertEquals(DecideAction.NEXT, InterviewEngine.parseDecide("""{"action":"next","reason":"ok"}"""))
+        assertNull(InterviewEngine.parseDecide("""{"action":"FOLLOW_UP","reason":"x"}"""))
+        assertNull(InterviewEngine.parseDecide("""{"action":"next","reason":"x","extra":1}"""))
+        assertNull(InterviewEngine.parseDecide("follow_up"))
     }
 }

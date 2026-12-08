@@ -61,10 +61,15 @@ interface ChunkDao {
         """
         SELECT chunk.* FROM chunk
         INNER JOIN chunk_fts ON chunk.row_id = chunk_fts.rowid
-        WHERE chunk_fts MATCH :ftsQuery
+        INNER JOIN document ON document.id = chunk.document_id
+        WHERE chunk_fts MATCH :ftsQuery AND document.status = 'READY'
         LIMIT :limit
         """
     )
+    /**
+     * Keyword candidates from ready documents only, so unsearchable documents cannot take the
+     * keyword slots (O4). FTS4 has no ranking function, so the caller over-fetches and ranks.
+     */
     suspend fun searchFts(ftsQuery: String, limit: Int): List<ChunkEntity>
 
     @Query("DELETE FROM chunk WHERE document_id = :documentId")

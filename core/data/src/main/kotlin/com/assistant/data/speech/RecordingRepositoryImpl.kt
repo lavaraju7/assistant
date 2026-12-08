@@ -1,5 +1,6 @@
 package com.assistant.data.speech
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import com.assistant.data.db.dao.RecordingDao
 import com.assistant.data.db.dao.SpeechObservationDao
@@ -125,6 +126,8 @@ class RecordingRepositoryImpl @Inject constructor(
         val reportEntity = speechReportDao.getReportForRecording(recordingId) ?: return null
         return try {
             json.decodeFromString<SpeechReport>(reportEntity.metricsJson)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -135,6 +138,8 @@ class RecordingRepositoryImpl @Inject constructor(
         return entities.mapNotNull { entity ->
             try {
                 json.decodeFromString<SpeechReport>(entity.metricsJson)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 null
             }
@@ -147,6 +152,8 @@ class RecordingRepositoryImpl @Inject constructor(
             else {
                 try {
                     json.decodeFromString<SpeechReport>(reportEntity.metricsJson)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     null
                 }
@@ -186,7 +193,9 @@ class RecordingRepositoryImpl @Inject constructor(
                 if (file.exists()) {
                     file.delete()
                 }
-            } catch (_: Exception) {}
+            } catch (_: SecurityException) {
+                // The row is removed regardless; an undeletable file is left for the next wipe.
+            }
         }
     }
 

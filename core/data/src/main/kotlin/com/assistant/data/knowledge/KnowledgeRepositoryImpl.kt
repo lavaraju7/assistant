@@ -1,5 +1,6 @@
 package com.assistant.data.knowledge
 
+import kotlinx.coroutines.CancellationException
 import com.assistant.data.db.dao.ChunkDao
 import com.assistant.data.db.dao.DocumentDao
 import com.assistant.data.db.entity.ChunkEntity
@@ -96,6 +97,8 @@ private val analysisJson = Json { ignoreUnknownKeys = true; encodeDefaults = tru
 private inline fun <reified T> decodeOrNull(json: String): T? =
     try {
         analysisJson.decodeFromString<T>(json)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         null
     }

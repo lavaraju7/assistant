@@ -1,5 +1,10 @@
 package com.assistant.data.models.repository
 
+import com.assistant.domain.residency.DeviceProfile
+import com.assistant.domain.residency.ManagedEngine
+import com.assistant.domain.residency.ModelResidencyManager
+import com.assistant.domain.residency.ModelResolver
+import javax.inject.Provider
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -50,15 +55,21 @@ class DeviceModelRepositoryTest {
     class FakeLlmEngine(
         var shouldFailLoad: Boolean = false,
         var shouldFailGenerate: Boolean = false
-    ) : LlmEngine {
+    ) : LlmEngine, ManagedEngine {
         private val _state = MutableStateFlow<EngineState>(EngineState.Unloaded)
         override val state: StateFlow<EngineState> = _state.asStateFlow()
+        override val role: ModelRole = ModelRole.CHAT
+        override var loadedModel: InstalledModel? = null
+        override val isLoaded: Boolean get() = loadedModel != null
+
+        override suspend fun load(model: InstalledModel): LoadResult = load(model, LlmConfig())
 
         override suspend fun load(model: InstalledModel, config: LlmConfig): LoadResult {
             return if (shouldFailLoad) {
                 LoadResult.Failed("Engine failed to load model")
             } else {
                 _state.value = EngineState.Ready(model.id)
+                loadedModel = model
                 LoadResult.Success(model.id)
             }
         }
@@ -73,6 +84,7 @@ class DeviceModelRepositoryTest {
 
         override suspend fun unload() {
             _state.value = EngineState.Unloaded
+            loadedModel = null
         }
     }
 
@@ -95,7 +107,8 @@ class DeviceModelRepositoryTest {
             context = context,
             catalogDataSource = catalogSource,
             installedModelDao = database.installedModelDao(),
-            llmEngine = fakeEngine
+            llmEngine = fakeEngine,
+            residencyManager = testResidencyManager(fakeEngine)
         )
     }
 
@@ -268,4 +281,16 @@ class DeviceModelRepositoryTest {
         assertTrue("Free bytes must be > 0", stats.freeBytes > 0)
         assertTrue("Free bytes must be <= total bytes", stats.freeBytes <= stats.totalBytes)
     }
+}
+
+/** A residency manager over one chat engine, for smoke tests run outside Hilt. */
+internal fun testResidencyManager(engine: ManagedEngine): Provider<ModelResidencyManager> {
+    val manager = ModelResidencyManager(
+        deviceProfile = DeviceProfile(totalRamMb = 16384),
+        modelResolver = object : ModelResolver {
+            override suspend fun getActiveModel(role: ModelRole): InstalledModel? = null
+        },
+        engines = mapOf(ModelRole.CHAT to engine, ModelRole.CHAT_FALLBACK to engine)
+    )
+    return Provider { manager }
 }

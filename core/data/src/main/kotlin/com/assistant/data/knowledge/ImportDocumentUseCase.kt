@@ -6,6 +6,13 @@ import com.assistant.domain.knowledge.IndexDocumentUseCase
 import com.assistant.domain.knowledge.IndexingProgress
 import com.assistant.domain.knowledge.KnowledgeDocument
 import com.assistant.domain.knowledge.KnowledgeRepository
+import com.assistant.domain.knowledge.MAX_DOCUMENT_BYTES
+import com.assistant.data.files.SizeLimitExceededException
+import com.assistant.data.files.copyBounded
+import com.assistant.data.files.safeFileName
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -25,23 +32,36 @@ class ImportDocumentUseCase @Inject constructor(
 ) {
     private val documentsDir: File by lazy { File(context.filesDir, "documents").apply { mkdirs() } }
 
-    fun import(fileName: String, category: String, inputStream: InputStream): Flow<IndexingProgress> = flow {
-        val format = DocumentParserFactory.formatForFileName(fileName)
+    fun import(pickedName: String, category: String, inputStream: InputStream): Flow<IndexingProgress> = flow {
         val documentId = UUID.randomUUID().toString()
+        val fileName = safeFileName(pickedName)
+        val format = fileName?.let { DocumentParserFactory.formatForFileName(it) }
 
-        if (format == null) {
-            emit(IndexingProgress.Failed(documentId, "Unsupported file type: $fileName"))
+        if (fileName == null || format == null) {
+            inputStream.close()
+            emit(IndexingProgress.Failed(documentId, "Unsupported file type: $pickedName"))
             return@flow
         }
 
+        // Copied through a bounded stream: a pick over the size limit is refused without being
+        // read into memory, and a write failure is a Failed step, not an escaped exception (F10).
         val destFile = File(documentsDir, "$documentId-$fileName")
         val bytes = try {
-            inputStream.use { it.readBytes() }
+            withContext(Dispatchers.IO) {
+                inputStream.use { copyBounded(it, destFile, MAX_DOCUMENT_BYTES) }
+                destFile.readBytes()
+            }
+        } catch (e: CancellationException) {
+            destFile.delete()
+            throw e
+        } catch (e: SizeLimitExceededException) {
+            emit(IndexingProgress.Failed(documentId, "File is larger than the ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MB limit"))
+            return@flow
         } catch (e: Exception) {
+            destFile.delete()
             emit(IndexingProgress.Failed(documentId, e.message ?: "Failed to read file"))
             return@flow
         }
-        destFile.writeBytes(bytes)
 
         knowledgeRepository.saveDocument(
             KnowledgeDocument(

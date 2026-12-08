@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.testing.TestAudioKeySource
 import org.junit.Assert.assertNull
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.flow.map
@@ -81,7 +82,7 @@ class PracticeViewModelTest {
         Dispatchers.setMain(testDispatcher)
         tempDir = File(System.getProperty("java.io.tmpdir"), "practice_test_${System.currentTimeMillis()}")
         tempDir.mkdirs()
-        fakeCipher = AudioStorageCipher()
+        fakeCipher = AudioStorageCipher(TestAudioKeySource())
         fakeRecorder = FakeAudioRecorder(fakeCipher)
         fakePlayer = FakeAudioPlayer()
         fakeRepo = FakeUserProfileRepository()
@@ -199,7 +200,7 @@ class PracticeViewModelTest {
 
         val profile = fakeRepo.getProfile()
         assertNotNull(profile)
-        assertTrue(profile!!.preferencesJson.contains("\"recordingConsent\": true"))
+        assertTrue(com.assistant.domain.profile.ProfilePreferences.hasRecordingConsent(profile!!.preferencesJson))
     }
 
     @Test
