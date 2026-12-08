@@ -10,6 +10,7 @@ import com.assistant.domain.profile.EncryptedAudioHelper
 import com.assistant.domain.profile.ExportSummary
 import com.assistant.domain.profile.PersonalDataManager
 import com.assistant.domain.speech.AudioRetentionPolicy
+import com.assistant.domain.interview.InterviewPreferencesRepository
 import com.assistant.domain.speech.SpeechSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,8 @@ class PersonalDataManagerImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val encryptedAudioHelper: EncryptedAudioHelper,
-    private val speechSettingsRepository: SpeechSettingsRepository
+    private val speechSettingsRepository: SpeechSettingsRepository,
+    private val interviewPreferencesRepository: InterviewPreferencesRepository
 ) : PersonalDataManager {
 
     override suspend fun exportAllToZip(outputStream: OutputStream): DomainResult<ExportSummary> =
@@ -182,6 +184,7 @@ class PersonalDataManagerImpl @Inject constructor(
             speechSettingsRepository.setAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER)
             speechSettingsRepository.setLiveCoachLevel(LiveCoachLevel.GENTLE)
             speechSettingsRepository.setLiveCoachVibration(false)
+            interviewPreferencesRepository.reset()
 
             DomainResult.Success(Unit)
         } catch (e: Exception) {

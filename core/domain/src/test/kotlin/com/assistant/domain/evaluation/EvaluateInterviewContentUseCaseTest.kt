@@ -177,6 +177,14 @@ class EvaluateInterviewContentUseCaseTest {
     }
 
     @Test
+    fun testContentPromptForbidsDeliveryPenalties() {
+        val prompt = com.assistant.domain.prompt.PromptConstants.INTERVIEW_CONTENT_EVALUATION_SYSTEM_PROMPT
+        assertTrue(prompt.contains("PROMPT VERSION: 1.5.0"))
+        assertTrue(prompt.contains("must never lower any content band"))
+        assertTrue(prompt.contains("filler words"))
+    }
+
+    @Test
     fun testEmptyAnswerFailsFast() = runTest {
         val events = useCase.execute(
             InterviewContentEvaluationRequest(question = question, answer = "   ", pack = BuiltInPacks.TECHNICAL_INTERVIEW_PACK)

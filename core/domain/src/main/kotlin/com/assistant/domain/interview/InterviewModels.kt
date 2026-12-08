@@ -68,7 +68,15 @@ data class InterviewQuestionRecord(
     val contentAssessmentId: String? = null,
     val communicationAssessmentId: String? = null,
     /** Difficulty when this question was asked; null for interviews before P2.4 (AL4). */
-    val difficulty: InterviewDifficulty? = null
+    val difficulty: InterviewDifficulty? = null,
+    /** The one hint given for this question, when the style allows hints (P2.5, IS2). */
+    val hintText: String? = null,
+    /** Which stage asked this question (P2.5); 0 for single interviews. */
+    val stageIndex: Int = 0,
+    /** Deep-dive probes asked so far for this question, in order (P2.5, IS5). */
+    val probesCovered: List<DeepDiveProbe> = emptyList(),
+    /** Recordings of spoken answers to this question (P2.5, IS7); empty for typed answers. */
+    val answerRecordingIds: List<String> = emptyList()
 )
 
 /**
@@ -90,8 +98,37 @@ data class InterviewState(
     val questions: List<InterviewQuestionRecord> = emptyList(),
     val phase: InterviewPhase = InterviewPhase.AWAITING_ANSWER,
     val consecutiveHighBands: Int = 0,
-    val consecutiveLowBands: Int = 0
+    val consecutiveLowBands: Int = 0,
+    /** Interviewer style (P2.5, decision 63); null means Phase 1 behaviour. */
+    val style: InterviewerStyle? = null,
+    /** Stages of a loop (P2.5, decision 64); empty for a single interview. */
+    val stages: List<InterviewStage> = emptyList(),
+    /** The current stage. [mode], [topic], [packId], [packVersion] and [framework] mirror it. */
+    val stageIndex: Int = 0,
+    /** The loop template this interview follows, if any. */
+    val loopId: String? = null
 ) {
+    /** The stages to run: a single interview counts as one standard stage. */
+    val effectiveStages: List<InterviewStage>
+        get() = stages.ifEmpty {
+            listOf(InterviewStage(title = "", mode = mode, topic = topic, packId = packId, packVersion = packVersion,
+                questionCount = targetQuestionCount, framework = framework))
+        }
+
+    val currentStage: InterviewStage get() = effectiveStages[stageIndex.coerceIn(0, effectiveStages.lastIndex)]
+
+    val isLoop: Boolean get() = stages.isNotEmpty()
+
+    /** Questions asked so far in the current stage. */
+    val questionsInCurrentStage: Int get() = questions.count { it.stageIndex == stageIndex }
+
+    /** This state moved to stage [index]: the mirrored fields follow the stage. */
+    fun atStage(index: Int): InterviewState {
+        val stage = effectiveStages[index]
+        return copy(stageIndex = index, mode = stage.mode, topic = stage.topic, packId = stage.packId,
+            packVersion = stage.packVersion, framework = stage.framework)
+    }
+
     /** Follow-up and challenge limits are enforced in code, never left to the model (ARCHITECTURE.md section 9). */
     companion object {
         const val MAX_FOLLOW_UPS_PER_QUESTION = 2

@@ -38,6 +38,7 @@ import com.assistant.domain.speech.SpeechSettingsRepository
 import com.assistant.domain.speech.VadEngine
 import com.assistant.domain.speech.metrics.SpeechMetricsCalculator
 import com.assistant.engine.speech.audio.AudioStorageCipher
+import com.assistant.speech.SpeechAnalysisPipeline
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +120,11 @@ class PracticeViewModel @Inject constructor(
     private var liveCoach: LiveCoachSession? = null
     /** Nudges shown during the last recording, stored with its report (LC7). */
     private var recordedNudges: List<LiveNudge> = emptyList()
+
+    /** Shared with interviews (P2.5 Task 8); built here so the constructor is unchanged. */
+    private val analysisPipeline = SpeechAnalysisPipeline(
+        audioCipher, vadEngine, asrEngine, modelRepository, recordingRepository, speechSettingsRepository, alignmentEngine
+    )
 
     init {
         loadConsentStatus()
@@ -391,161 +397,32 @@ class PracticeViewModel @Inject constructor(
         viewModelScope.launch(workDispatcher) {
             _uiState.update { it.copy(isAnalyzing = true, analysisProgress = "Reading audio...") }
             try {
-                val file = File(uri)
-                if (!file.exists()) {
-                    _uiState.update {
-                        it.copy(isAnalyzing = false, errorMessage = "Recording file not found on disk")
-                    }
-                    return@launch
-                }
-
-                // 1. Decrypt audio to PCM ShortArray
-                val pcm = audioCipher.decryptToShortArray(file)
-                val totalDurationMs = if (durationMs > 0) durationMs else (pcm.size * 1000L) / 16000L
-
-                _uiState.update { it.copy(analysisProgress = "Detecting speech segments...") }
-
-                // 2. VAD Segmentation
-                val frameSize = 512
-                val framesFlow = flow {
-                    var offset = 0
-                    var timestampMs = 0L
-                    while (offset < pcm.size) {
-                        val end = minOf(offset + frameSize, pcm.size)
-                        val chunk = pcm.copyOfRange(offset, end)
-                        val frame = if (chunk.size == frameSize) chunk else chunk.copyOf(frameSize)
-                        emit(AudioFrame(samples = frame, sampleRate = 16000, timestampMs = timestampMs))
-                        timestampMs += (frameSize * 1000L) / 16000L
-                        offset += frameSize
+                val exerciseId = _uiState.value.selectedExercise.id
+                val result = analysisPipeline.analyse(
+                    uri = uri,
+                    durationMs = durationMs,
+                    liveNudges = recordedNudges,
+                    onProgress = { step -> _uiState.update { it.copy(analysisProgress = step) } }
+                ) { recordingId, createdAt, totalDurationMs ->
+                    // A completed PRACTICE session so this recording's assessments can feed skills (M10 Task 3a).
+                    sessionRepository?.let { sessions ->
+                        val session = PracticeSessions.create(
+                            recordingId = recordingId,
+                            exerciseId = exerciseId,
+                            startedAt = createdAt - totalDurationMs,
+                            endedAt = createdAt
+                        )
+                        sessions.saveSession(session)
+                        session.id
                     }
                 }
-
-                val segments = mutableListOf<SpeechSegment>()
-                vadEngine.segments(framesFlow).collect { seg ->
-                    segments.add(seg)
-                }
-
-                _uiState.update { it.copy(analysisProgress = "Transcribing audio...") }
-
-                // 3. ASR Transcription
-                // Uses the installed speech recognition model (catalog role ASR). With none
-                // installed the transcript stays empty and only the acoustic metrics are shown.
-                if (!asrEngine.isLoaded) {
-                    modelRepository.getInstalledModelsByRole(ModelRole.ASR)
-                        .firstOrNull { it.status == ModelStatus.INSTALLED }
-                        ?.let { asrEngine.load(it) }
-                }
-
-                // One call per chunk of speech, at most 28 s each, at its real offset (decision 38):
-                // Whisper covers 30 s per call, so one call for the whole recording lost words.
-                val samplesPerMs = 16
-                fun chunkPcm(chunk: AsrChunk): ShortArray {
-                    val from = (chunk.startMs * samplesPerMs).toInt().coerceIn(0, pcm.size)
-                    val to = (chunk.endMs * samplesPerMs).toInt().coerceIn(from, pcm.size)
-                    return pcm.copyOfRange(from, to)
-                }
-                val chunkResults = if (asrEngine.isLoaded) {
-                    AsrChunkPlanner.plan(segments, totalMs = pcm.size.toLong() / samplesPerMs)
-                        .map { chunk -> chunk to asrEngine.transcribe(chunkPcm(chunk), offsetMs = chunk.startMs) }
-                } else {
-                    emptyList()
-                }
-                val recognisedText = chunkResults.joinToString(" ") { it.second.text.trim() }.trim()
-
-                // 3b. Word timing from the optional speech-timing model (P2.2 Task 4, decision 47).
-                // Whisper is unloaded first: the two are never resident together.
-                val alignerModel = alignmentEngine?.let {
-                    modelRepository.getInstalledModelsByRole(ModelRole.ASR_ALIGNER)
-                        .firstOrNull { it.status == ModelStatus.INSTALLED }
-                }
-                var alignedShare: Double? = null
-                var timedWords = chunkResults.flatMap { it.second.words }
-                if (alignmentEngine != null && alignerModel != null && timedWords.isNotEmpty()) {
-                    _uiState.update { it.copy(analysisProgress = "Timing words...") }
-                    asrEngine.unload()
-                    if (alignmentEngine.load(alignerModel) is com.assistant.domain.llm.LoadResult.Success) {
-                        try {
-                            val aligned = chunkResults.map { (chunk, part) ->
-                                val alignment = alignmentEngine.align(chunkPcm(chunk), chunk.startMs, part.text)
-                                TranscriptAligner.apply(part.words, alignment.words)
-                            }
-                            timedWords = aligned.flatMap { it.words }
-                            alignedShare = aligned.sumOf { it.modelTimedCount }.toDouble() / timedWords.size
-                        } finally {
-                            alignmentEngine.unload()
-                        }
-                    }
-                }
-                val asrResult = AsrResult(text = recognisedText, words = timedWords)
-                val timingMeasured = (alignedShare ?: 0.0) >= TranscriptAligner.MEASURED_SHARE
-
-                _uiState.update { it.copy(analysisProgress = "Calculating speech metrics...") }
-
-                // 4. Compute metrics
-                val fillerLexicon = speechSettingsRepository.getFillerLexicon()
-                val report = SpeechMetricsCalculator.compute(
-                    pcm = pcm,
-                    sampleRate = 16000,
-                    totalDurationMs = totalDurationMs,
-                    segments = segments,
-                    words = asrResult.words,
-                    fillerLexicon = fillerLexicon,
-                    // Aligned times count as real timestamps for pace windows and pauses (AS6).
-                    capabilities = asrEngine.capabilities.let { if (timingMeasured) it.copy(wordTimestamps = true) else it }
-                ).copy(alignedWordShare = alignedShare, liveNudges = recordedNudges)
-
-                _uiState.update { it.copy(analysisProgress = "Saving report...") }
-
-                // 5. Apply retention policy and persist
-                val retentionPolicy = speechSettingsRepository.getAudioRetentionPolicy()
-                val retentionDeadline = when (retentionPolicy) {
-                    AudioRetentionPolicy.KEEP_FOREVER -> null
-                    AudioRetentionPolicy.THIRTY_DAYS -> System.currentTimeMillis() + (30L * 24 * 3600 * 1000)
-                    AudioRetentionPolicy.DELETE_AFTER_ANALYSIS -> null
-                }
-
-                val savedPath = if (retentionPolicy == AudioRetentionPolicy.DELETE_AFTER_ANALYSIS) {
-                    file.delete()
-                    ""
-                } else {
-                    file.absolutePath
-                }
-
-                val recordingId = UUID.randomUUID().toString()
-                val recordingItem = RecordingItem(
-                    id = recordingId,
-                    filePath = savedPath,
-                    durationMs = totalDurationMs,
-                    sampleRate = 16000,
-                    fileSizeBytes = if (savedPath.isNotEmpty()) file.length() else 0L,
-                    createdAt = System.currentTimeMillis(),
-                    retentionDeadline = retentionDeadline
-                )
-
-                // A completed PRACTICE session so this recording's assessments can feed skills (M10 Task 3a).
-                val sessionId = sessionRepository?.let { sessions ->
-                    val session = PracticeSessions.create(
-                        recordingId = recordingId,
-                        exerciseId = _uiState.value.selectedExercise.id,
-                        startedAt = recordingItem.createdAt - totalDurationMs,
-                        endedAt = recordingItem.createdAt
-                    )
-                    sessions.saveSession(session)
-                    session.id
-                }
-
-                recordingRepository.saveRecording(
-                    recording = recordingItem,
-                    words = asrResult.words,
-                    report = report,
-                    asrModelId = asrEngine.loadedModel?.id ?: "whisper-base.en",
-                    sessionId = sessionId
-                )
+                val recordingId = result.recordingId
+                val sessionId = sessionRepository?.let { PracticeSessions.sessionIdFor(recordingId) }
 
                 learningRepository?.recordExerciseAttempt(
                     ExerciseAttempt(
                         id = UUID.randomUUID().toString(),
-                        exerciseId = _uiState.value.selectedExercise.id,
+                        exerciseId = exerciseId,
                         sessionId = sessionId,
                         completedAt = System.currentTimeMillis(),
                         score = null,
@@ -564,6 +441,8 @@ class PracticeViewModel @Inject constructor(
                 withContext(Dispatchers.Main) {
                     onNavigateToAnalytics(recordingId)
                 }
+            } catch (e: SpeechAnalysisPipeline.RecordingMissing) {
+                _uiState.update { it.copy(isAnalyzing = false, errorMessage = e.message) }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

@@ -57,6 +57,7 @@ import com.assistant.R
 import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.ui.components.formatBand
 import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.interview.InterviewerStyle
 import com.assistant.ui.components.readableContentWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,11 +68,31 @@ fun InterviewScreen(
     onNavigateToReport: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.updatePermissionStatus(isGranted)
+        if (isGranted) viewModel.startRecording()
+    }
+    val requestPermission = { permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.updatePermissionStatus(
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
+    }
+    if (uiState.showConsentDialog) {
+        com.assistant.feature.practice.PracticeConsentDialog(
+            onConsent = { viewModel.grantRecordingConsent(requestPermission) },
+            onDismiss = { viewModel.dismissConsent() }
+        )
+    }
 
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
-                title = interviewModeTitle(uiState.mode),
+                title = if (uiState.setupKind == InterviewSetupKind.LOOP) uiState.selectedLoop?.title ?: interviewModeTitle(uiState.mode) else interviewModeTitle(uiState.mode),
                 brush = com.assistant.ui.theme.AssistantGradients.accent,
                 onBack = onNavigateBack,
             )
@@ -109,9 +130,10 @@ fun InterviewScreen(
             when (uiState.screenPhase) {
                 InterviewScreenPhase.CONFIGURING -> ConfigureSection(uiState, viewModel)
                 InterviewScreenPhase.STARTING -> LoadingSection("Preparing your interview...")
-                InterviewScreenPhase.ASKING, InterviewScreenPhase.EVALUATING -> QuestionSection(uiState, viewModel)
+                InterviewScreenPhase.ASKING, InterviewScreenPhase.EVALUATING -> QuestionSection(uiState, viewModel, requestPermission)
                 InterviewScreenPhase.COMPLETED -> CompletedSection(
                     sessionId = uiState.sessionId,
+                    pendingStageEvaluations = uiState.pendingStageEvaluations,
                     onViewReport = { uiState.sessionId?.let(onNavigateToReport) },
                     onDone = onNavigateBack
                 )
@@ -147,29 +169,72 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.interview_setup_kind), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InterviewMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = uiState.mode == mode,
-                    onClick = { viewModel.selectMode(mode) },
-                    label = { Text(interviewModeTitle(mode).removeSuffix(" Interview")) }
-                )
+            FilterChip(
+                selected = uiState.setupKind == InterviewSetupKind.SINGLE,
+                onClick = { viewModel.selectSetupKind(InterviewSetupKind.SINGLE) },
+                label = { Text(stringResource(R.string.interview_setup_single)) }
+            )
+            FilterChip(
+                selected = uiState.setupKind == InterviewSetupKind.LOOP,
+                onClick = { viewModel.selectSetupKind(InterviewSetupKind.LOOP) },
+                label = { Text(stringResource(R.string.interview_setup_loop)) }
+            )
+        }
+
+        if (uiState.setupKind == InterviewSetupKind.LOOP) {
+            Text(stringResource(R.string.interview_loop_label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            uiState.loops.forEach { loop ->
+                val selected = loop.id == uiState.selectedLoopId
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth().clickable { viewModel.selectLoop(loop.id) },
+                    border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else CardDefaults.outlinedCardBorder()
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(loop.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(loop.description, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            stringResource(R.string.interview_loop_summary, loop.stages.size, loop.questionCount, loop.estimatedMinutes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            loop.stages.joinToString(" → ") { it.title },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            Text("Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InterviewMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = uiState.mode == mode,
+                        onClick = { viewModel.selectMode(mode) },
+                        label = { Text(interviewModeTitle(mode).removeSuffix(" Interview")) }
+                    )
+                }
+            }
+
+            Text("Coaching pack", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (uiState.availablePacks.isEmpty()) {
+                Text("No packs available for this mode yet.", color = MaterialTheme.colorScheme.error)
+            } else {
+                PackDropdown(uiState.availablePacks, uiState.selectedPackId, onSelected = viewModel::selectPack)
             }
         }
 
-        Text("Coaching pack", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        if (uiState.availablePacks.isEmpty()) {
-            Text("No packs available for this mode yet.", color = MaterialTheme.colorScheme.error)
-        } else {
-            PackDropdown(uiState.availablePacks, uiState.selectedPackId, onSelected = viewModel::selectPack)
-        }
+        StylePicker(uiState.style, viewModel::selectStyle)
 
+        val isLoop = uiState.setupKind == InterviewSetupKind.LOOP
         OutlinedTextField(
             value = uiState.topic,
             onValueChange = viewModel::updateTopic,
-            label = { Text("Topic") },
-            placeholder = { Text(topicPlaceholder(uiState.mode)) },
+            label = { Text(if (isLoop) stringResource(R.string.interview_loop_focus) else "Topic") },
+            placeholder = { Text(if (isLoop) stringResource(R.string.interview_loop_focus_placeholder) else topicPlaceholder(uiState.mode)) },
             modifier = Modifier.fillMaxWidth()
         )
         if (uiState.topicSuggestions.isNotEmpty()) {
@@ -207,7 +272,7 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
             }
         }
 
-        if (uiState.mode == InterviewMode.BEHAVIOURAL) {
+        if (uiState.setupKind == InterviewSetupKind.SINGLE && uiState.mode == InterviewMode.BEHAVIOURAL) {
             Text("Framework", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BehaviouralFramework.entries.forEach { framework ->
@@ -246,26 +311,64 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
             }
         }
 
-        Text("Number of questions: ${uiState.targetQuestionCount}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(3, 5, 8).forEach { count ->
-                FilterChip(
-                    selected = uiState.targetQuestionCount == count,
-                    onClick = { viewModel.selectTargetQuestionCount(count) },
-                    label = { Text("$count") }
-                )
+        if (uiState.voiceAvailable) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.interview_live_coach), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.interview_live_coach_desc), style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = uiState.liveCoachInInterviews, onCheckedChange = viewModel::toggleLiveCoachInInterviews)
+            }
+        }
+
+        if (!isLoop) {
+            Text("Number of questions: ${uiState.targetQuestionCount}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(3, 5, 8).forEach { count ->
+                    FilterChip(
+                        selected = uiState.targetQuestionCount == count,
+                        onClick = { viewModel.selectTargetQuestionCount(count) },
+                        label = { Text("$count") }
+                    )
+                }
             }
         }
 
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = { viewModel.startInterview() },
-            enabled = uiState.topic.isNotBlank() && uiState.selectedPackId.isNotBlank(),
+            enabled = uiState.canStart,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Start Interview")
+            Text(stringResource(if (isLoop) R.string.interview_start_loop else R.string.interview_start))
         }
     }
+}
+
+private val STYLE_OPTIONS: List<Triple<InterviewerStyle?, Int, Int>> = listOf(
+    Triple(null, R.string.interview_style_standard, R.string.interview_style_standard_desc),
+    Triple(InterviewerStyle.STRICT_INTERVIEWER, R.string.interview_style_strict, R.string.interview_style_strict_desc),
+    Triple(InterviewerStyle.PATIENT_MENTOR, R.string.interview_style_mentor, R.string.interview_style_mentor_desc),
+    Triple(InterviewerStyle.TECHNICAL_REVIEWER, R.string.interview_style_reviewer, R.string.interview_style_reviewer_desc),
+    Triple(InterviewerStyle.COMMUNICATION_COACH, R.string.interview_style_communication, R.string.interview_style_communication_desc),
+    Triple(InterviewerStyle.PRESENTATION_COACH, R.string.interview_style_presentation, R.string.interview_style_presentation_desc)
+)
+
+@Composable
+private fun StylePicker(selected: InterviewerStyle?, onSelected: (InterviewerStyle?) -> Unit) {
+    Text(stringResource(R.string.interview_style_label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(STYLE_OPTIONS.size) { i ->
+            val (style, label, _) = STYLE_OPTIONS[i]
+            FilterChip(selected = selected == style, onClick = { onSelected(style) }, label = { Text(stringResource(label)) })
+        }
+    }
+    val description = STYLE_OPTIONS.first { it.first == selected }.third
+    Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private fun topicPlaceholder(mode: InterviewMode): String = when (mode) {
@@ -304,17 +407,45 @@ private fun PackDropdown(packs: List<CoachingPack>, selectedId: String, onSelect
 }
 
 @Composable
-private fun QuestionSection(uiState: InterviewUiState, viewModel: InterviewViewModel) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        LinearProgressIndicator(
-            progress = { uiState.currentQuestionNumber.toFloat() / uiState.targetQuestionCount.toFloat() },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            "Question ${uiState.currentQuestionNumber} of ${uiState.targetQuestionCount}",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
-        )
+private fun QuestionSection(uiState: InterviewUiState, viewModel: InterviewViewModel, onRequestPermission: () -> Unit) {
+    val asking = uiState.screenPhase == InterviewScreenPhase.ASKING && uiState.voiceState == VoiceState.IDLE
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val stage = uiState.stage
+        if (stage != null) {
+            LinearProgressIndicator(
+                progress = { stage.number.toFloat() / stage.count.toFloat() },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                stringResource(R.string.interview_stage_progress, stage.number, stage.count, stage.title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                stringResource(R.string.interview_stage_question, stage.questionNumber, stage.questionCount),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { uiState.currentQuestionNumber.toFloat() / uiState.targetQuestionCount.toFloat() },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                stringResource(R.string.interview_question_progress, uiState.currentQuestionNumber, uiState.targetQuestionCount),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+            )
+        }
+        if (uiState.pendingStageEvaluations > 0) {
+            Text(
+                stringResource(R.string.interview_background_scoring, uiState.pendingStageEvaluations),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -340,38 +471,103 @@ private fun QuestionSection(uiState: InterviewUiState, viewModel: InterviewViewM
             }
         }
 
+        uiState.hintText?.let { hint ->
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(stringResource(R.string.interview_hint_label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(hint, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (uiState.hintAvailable) {
+            TextButton(onClick = { viewModel.requestHint() }, enabled = asking && !uiState.isRequestingHint) {
+                Text(stringResource(R.string.interview_hint_button))
+            }
+        }
+
         Spacer(Modifier.height(16.dp))
 
-        OutlinedTextField(
-            value = uiState.answerInput,
-            onValueChange = viewModel::updateAnswerInput,
-            label = { Text("Your answer") },
-            enabled = uiState.screenPhase == InterviewScreenPhase.ASKING,
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+        when (uiState.stageKind) {
+            com.assistant.domain.interview.StageKind.SYSTEM_DESIGN -> {
+                com.assistant.domain.interview.SystemDesignOutline.SECTIONS.forEach { section ->
+                    OutlinedTextField(
+                        value = uiState.outlineInputs[section].orEmpty(),
+                        onValueChange = { viewModel.updateOutlineSection(section, it) },
+                        label = { Text(section) },
+                        enabled = asking,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    )
+                }
+                AnswerField(uiState, viewModel, stringResource(R.string.interview_design_notes_label), asking)
+            }
+            com.assistant.domain.interview.StageKind.CODING -> {
+                AnswerField(uiState, viewModel, stringResource(R.string.interview_discussion_label), asking)
+                OutlinedTextField(
+                    value = uiState.codeInput,
+                    onValueChange = viewModel::updateCodeInput,
+                    label = { Text(stringResource(R.string.interview_code_label)) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    enabled = asking,
+                    minLines = 6,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+            }
+            else -> AnswerField(uiState, viewModel, stringResource(R.string.interview_answer_label), asking)
+        }
+
+        if (uiState.answerRecordingId != null) {
+            Text(
+                stringResource(R.string.interview_transcript_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        com.assistant.feature.practice.LiveNudgeArea(
+            isRecording = uiState.voiceState == VoiceState.RECORDING,
+            nudge = uiState.activeNudge,
+            vibrate = false,
+            needsVadModel = false
         )
 
         Spacer(Modifier.height(16.dp))
 
-        if (uiState.screenPhase == InterviewScreenPhase.EVALUATING) {
+        if (uiState.screenPhase == InterviewScreenPhase.EVALUATING || uiState.voiceState == VoiceState.TRANSCRIBING) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(uiState.statusMessage.ifBlank { "Working..." })
             }
         } else {
+            if (uiState.voiceAvailable) {
+                if (uiState.voiceState == VoiceState.RECORDING) {
+                    Button(onClick = { viewModel.stopRecordingAndTranscribe() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.interview_stop_recording, uiState.recordingSeconds.toInt()))
+                    }
+                } else {
+                    OutlinedButton(onClick = { viewModel.onAnswerAloudTapped(onRequestPermission) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.interview_answer_aloud))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Button(
                     onClick = { viewModel.submitAnswer() },
-                    enabled = uiState.answerInput.isNotBlank(),
+                    enabled = asking && uiState.composedAnswer.isNotBlank(),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Submit Answer")
+                    Text(stringResource(R.string.interview_submit))
                 }
-                OutlinedButton(onClick = { viewModel.endInterviewEarly() }) {
-                    Text("End Early")
+                OutlinedButton(onClick = { viewModel.endInterviewEarly() }, enabled = uiState.voiceState == VoiceState.IDLE) {
+                    Text(stringResource(R.string.interview_end_early))
                 }
             }
         }
@@ -379,7 +575,19 @@ private fun QuestionSection(uiState: InterviewUiState, viewModel: InterviewViewM
 }
 
 @Composable
-private fun CompletedSection(sessionId: String?, onViewReport: () -> Unit, onDone: () -> Unit) {
+private fun AnswerField(uiState: InterviewUiState, viewModel: InterviewViewModel, label: String, enabled: Boolean) {
+    OutlinedTextField(
+        value = uiState.answerInput,
+        onValueChange = viewModel::updateAnswerInput,
+        label = { Text(label) },
+        enabled = enabled,
+        minLines = 3,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun CompletedSection(sessionId: String?, pendingStageEvaluations: Int, onViewReport: () -> Unit, onDone: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -392,12 +600,19 @@ private fun CompletedSection(sessionId: String?, onViewReport: () -> Unit, onDon
             modifier = Modifier.height(48.dp).width(48.dp)
         )
         Spacer(Modifier.height(16.dp))
-        Text("Interview complete", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.interview_complete), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (pendingStageEvaluations > 0) {
+            // The report waits for the last stage's scores (decision 68).
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator()
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.interview_background_scoring, pendingStageEvaluations), style = MaterialTheme.typography.bodyMedium)
+        }
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onViewReport, enabled = sessionId != null, modifier = Modifier.fillMaxWidth()) {
-            Text("View Report")
+        Button(onClick = onViewReport, enabled = sessionId != null && pendingStageEvaluations == 0, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.interview_view_report))
         }
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onDone) { Text("Back to Home") }
+        TextButton(onClick = onDone) { Text(stringResource(R.string.interview_back_home)) }
     }
 }

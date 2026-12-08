@@ -1,8 +1,8 @@
 package com.assistant.domain.learning.adaptive
 
-import com.assistant.domain.evaluation.AssessmentKind
 import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.interview.InterviewState
+import com.assistant.domain.interview.contentAssessmentFor
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.SkillCategory
@@ -66,9 +66,8 @@ class LearningInsightsUseCase(
         for ((session, state) in interviews(sessionRepository.getAllSessions().first())) {
             if (TopicKnowledge.skillId(state.topic) == null) continue
             for (question in state.questions) {
-                val assessmentId = question.contentAssessmentId ?: continue
-                if (TopicKnowledge.observationId(assessmentId) in existing) continue
-                val assessment = evaluationRepository.getAssessment(assessmentId) ?: continue
+                val assessment = evaluationRepository.contentAssessmentFor(question) ?: continue
+                if (TopicKnowledge.observationId(assessment.id) in existing) continue
                 val observation = TopicKnowledge.observationFor(assessment, session.id, state.topic) ?: continue
                 skillIntake.recordTopic(observation, state.topic)
                 added++
@@ -81,8 +80,7 @@ class LearningInsightsUseCase(
         interviews(sessions).flatMap { (session, state) ->
             state.questions.mapNotNull { question ->
                 val difficulty = question.difficulty ?: return@mapNotNull null
-                val assessment = question.contentAssessmentId?.let { evaluationRepository.getAssessment(it) }
-                    ?.takeIf { it.kind == AssessmentKind.CONTENT } ?: return@mapNotNull null
+                val assessment = evaluationRepository.contentAssessmentFor(question) ?: return@mapNotNull null
                 val notAssessable = assessment.report.notAssessable.toSet()
                 val bands = assessment.report.dimensions.filter { it.key !in notAssessable && it.band in 1..5 }.map { it.band }
                 if (bands.isEmpty()) null else DifficultyAnswer(session.id, difficulty, bands.average())

@@ -397,4 +397,40 @@ class InterviewReportViewModelTest {
         assertEquals(EvidenceQuality.NEGATIVE, viewModel.uiState.value.feedbackByAssessmentId["assess_q2_comm"])
         assertEquals(Pair("assess_q2_comm", EvidenceQuality.NEGATIVE), fakeLearningRepo.lastFeedback)
     }
+
+    @Test
+    fun testLoopReportGroupsQuestionsByStage() = runTest(testDispatcher) {
+        val loop = com.assistant.domain.interview.LoopCatalog.SENIOR_LEAD
+        val json = """
+            {
+              "mode": "BEHAVIOURAL", "topic": "A project", "packId": "pack-senior-engineer-interview", "packVersion": "1.0.0",
+              "questions": [
+                { "index": 0, "questionText": "Tell me about a project.", "questionTurnId": "t0", "stageIndex": 0 },
+                { "index": 1, "questionText": "Design a ledger.", "questionTurnId": "t1", "stageIndex": 1 }
+              ],
+              "phase": "COMPLETED",
+              "stages": [
+                { "title": "Project deep-dive", "kind": "DEEP_DIVE", "mode": "BEHAVIOURAL", "topic": "A project", "packId": "pack-senior-engineer-interview", "questionCount": 1 },
+                { "title": "System design", "kind": "SYSTEM_DESIGN", "mode": "TECHNICAL", "topic": "A ledger", "packId": "pack-system-design-interview", "questionCount": 1 }
+              ],
+              "stageIndex": 1,
+              "loopId": "loop_senior_lead"
+            }
+        """.trimIndent()
+        fakeSessionRepo.saveSession(Session(id = "loop_1", type = SessionType.INTERVIEW, mode = loop.id, stateJson = json))
+
+        val viewModel = InterviewReportViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("sessionId" to "loop_1")),
+            interviewEngine = interviewEngine,
+            evaluationRepository = fakeEvaluationRepo,
+            learningRepository = fakeLearningRepo
+        )
+        advanceUntilIdle()
+
+        val ui = viewModel.uiState.value
+        assertEquals(loop.title, ui.loopTitle)
+        assertEquals(listOf(1, 2), ui.questionReports.map { it.stageNumber })
+        assertEquals(listOf("Project deep-dive", "System design"), ui.questionReports.map { it.stageTitle })
+        assertEquals(null, ui.questionReports.first().speech)
+    }
 }

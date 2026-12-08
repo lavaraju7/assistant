@@ -1,6 +1,7 @@
 package com.assistant.domain.practice
 
 import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.interview.LoopCatalog
 import com.assistant.domain.learning.LearningObjective
 import com.assistant.domain.learning.LearningTrack
 import com.assistant.domain.model.ModelRole
@@ -34,8 +35,14 @@ data class PracticeActivity(
     val requiredModelRoles: Set<ModelRole>,
     val exerciseId: String? = null,
     val interviewMode: InterviewMode? = null,
-    val requiredPackId: String? = null
+    val requiredPackId: String? = null,
+    /** For an interview loop (P2.5): the [com.assistant.domain.interview.LoopTemplate] id. */
+    val loopId: String? = null
 ) {
+    /** The session mode an interview activity records: the loop id, or the interview mode in lower case. */
+    val interviewSessionMode: String?
+        get() = if (type == ActivityType.INTERVIEW) loopId ?: interviewMode?.name?.lowercase() else null
+
     /** The roles from [requiredModelRoles] that [installedRoles] does not cover. */
     fun missingRoles(installedRoles: Set<ModelRole>): Set<ModelRole> =
         requiredModelRoles.filterNot { role -> role.isSatisfiedBy(installedRoles) }.toSet()
@@ -139,7 +146,23 @@ object PracticeActivityCatalog {
         )
     )
 
-    val ALL: List<PracticeActivity> = drills + conversation + interviews
+    /** The built-in loops (P2.5, decision 64): interview activities whose target skills span their stages. */
+    private val loops: List<PracticeActivity> = LoopCatalog.ALL.map { loop ->
+        val modes = loop.stages.map { it.mode }.toSet()
+        PracticeActivity(
+            id = "loop:${loop.id.removePrefix("loop_")}",
+            title = loop.title,
+            type = ActivityType.INTERVIEW,
+            track = LearningTrack.INTERVIEW,
+            targetSkills = interviews.filter { it.interviewMode in modes }.flatMap { it.targetSkills }.distinct(),
+            objectives = interviews.filter { it.interviewMode in modes }.flatMap { it.objectives }.toSet(),
+            estimatedMinutes = loop.estimatedMinutes,
+            requiredModelRoles = setOf(ModelRole.CHAT),
+            loopId = loop.id
+        )
+    }
+
+    val ALL: List<PracticeActivity> = drills + conversation + interviews + loops
 
     private val byId: Map<String, PracticeActivity> = ALL.associateBy { it.id }
 

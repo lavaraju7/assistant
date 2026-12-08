@@ -14,9 +14,12 @@ import com.assistant.data.db.entity.TurnEntity
 import com.assistant.data.db.entity.UserProfileEntity
 import com.assistant.data.db.security.DatabaseKeyManager
 import com.assistant.domain.common.DomainResult
+import com.assistant.domain.interview.InterviewPreferencesRepository
+import com.assistant.domain.interview.InterviewerStyle
 import com.assistant.domain.profile.EncryptedAudioHelper
 import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.domain.speech.SpeechSettingsRepository
+import com.assistant.domain.speech.live.LiveCoachLevel
 import com.assistant.domain.speech.metrics.FillerLexicon
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +96,23 @@ class DevicePersonalDataManagerTest {
         override suspend fun setAudioRetentionPolicy(policy: AudioRetentionPolicy) {
             retentionFlow.value = policy
         }
+
+        private val coachLevelFlow = MutableStateFlow(LiveCoachLevel.GENTLE)
+        private val vibrationFlow = MutableStateFlow(false)
+        override val liveCoachLevel: Flow<LiveCoachLevel> = coachLevelFlow
+        override val liveCoachVibration: Flow<Boolean> = vibrationFlow
+        override suspend fun getLiveCoachLevel(): LiveCoachLevel = coachLevelFlow.value
+        override suspend fun setLiveCoachLevel(level: LiveCoachLevel) { coachLevelFlow.value = level }
+        override suspend fun getLiveCoachVibration(): Boolean = vibrationFlow.value
+        override suspend fun setLiveCoachVibration(enabled: Boolean) { vibrationFlow.value = enabled }
+    }
+
+    private val fakeInterviewPreferences = object : InterviewPreferencesRepository {
+        override suspend fun styleFor(sessionMode: String): InterviewerStyle? = null
+        override suspend fun setStyle(sessionMode: String, style: InterviewerStyle?) = Unit
+        override suspend fun liveCoachInInterviews(): Boolean = false
+        override suspend fun setLiveCoachInInterviews(enabled: Boolean) = Unit
+        override suspend fun reset() = Unit
     }
 
     @Before
@@ -114,7 +134,8 @@ class DevicePersonalDataManagerTest {
             context = context,
             database = database,
             encryptedAudioHelper = fakeAudioHelper,
-            speechSettingsRepository = fakeSpeechSettings
+            speechSettingsRepository = fakeSpeechSettings,
+            interviewPreferencesRepository = fakeInterviewPreferences
         )
     }
 

@@ -629,4 +629,258 @@ class InterviewEngineTest {
         assertTrue("Must include trade off analysis from weakest skill", topics.contains("Trade-off Analysis"))
         assertFalse("Must not include provisional skill", topics.contains("Provisional Skill"))
     }
+
+    // --- P2.5 Task 2: interviewer styles (IS1, IS2) ---
+
+    @Test
+    fun testCommunicationCoachAllowsOnlyOneFollowUp() = runTest {
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack, style = InterviewerStyle.COMMUNICATION_COACH)
+            as DomainResult.Success).data
+
+        fakeLlmEngine.outputsQueue.add(decideJson("follow_up"))
+        fakeLlmEngine.outputsQueue.add("Q0-followup-1")
+        var snapshot = (engine.submitAnswer(started.session.id, testPack, "answer 1") as DomainResult.Success).data
+        assertEquals(1, snapshot.state.questions[0].followUpCount)
+
+        fakeLlmEngine.outputsQueue.add(decideJson("follow_up"))
+        fakeLlmEngine.outputsQueue.add("Q1")
+        snapshot = (engine.submitAnswer(started.session.id, testPack, "answer 2") as DomainResult.Success).data
+        assertEquals(2, snapshot.state.questions.size)
+    }
+
+    @Test
+    fun testPatientMentorNeverChallengesEvenWithChallengeModeOn() = runTest {
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.start(
+            InterviewMode.TECHNICAL, "Databases", testPack, challengeModeEnabled = true, style = InterviewerStyle.PATIENT_MENTOR
+        ) as DomainResult.Success).data
+
+        fakeLlmEngine.outputsQueue.add(decideJson("challenge"))
+        fakeLlmEngine.outputsQueue.add("A gentler follow-up")
+        val snapshot = (engine.submitAnswer(started.session.id, testPack, "answer") as DomainResult.Success).data
+
+        assertFalse(snapshot.state.questions[0].challengeUsed)
+        assertEquals(1, snapshot.state.questions[0].followUpCount)
+        // The Decide prompt was told challenges are not available.
+        val decidePrompt = fakeLlmEngine.receivedRequests[1].messages.first().content
+        assertTrue(decidePrompt.contains("Not available: challenge mode is off"))
+    }
+
+    @Test
+    fun testStyleTextGoesToQuestionPromptsOnlyAsCoachingPolicy() = runTest {
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack, style = InterviewerStyle.STRICT_INTERVIEWER)
+            as DomainResult.Success).data
+        fakeLlmEngine.outputsQueue.add(decideJson("next"))
+        fakeLlmEngine.outputsQueue.add("Q1")
+        engine.submitAnswer(started.session.id, testPack, "answer")
+
+        val policy = com.assistant.domain.prompt.InterviewStylePrompts.policyFor(InterviewerStyle.STRICT_INTERVIEWER)
+        val (firstQuestion, decide, nextQuestion) = fakeLlmEngine.receivedRequests
+        assertTrue(firstQuestion.messages.last().content.contains("<coaching_policy>\n$policy"))
+        assertTrue(nextQuestion.messages.last().content.contains(policy))
+        assertFalse(decide.messages.any { it.content.contains(policy) })
+        assertEquals(InterviewerStyle.STRICT_INTERVIEWER, started.state.style)
+    }
+
+    @Test
+    fun testOneHintPerQuestionOnlyForStylesThatAllowIt() = runTest {
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val mentor = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack, style = InterviewerStyle.PATIENT_MENTOR)
+            as DomainResult.Success).data
+        fakeLlmEngine.outputsQueue.add("Think about how lookups scale.")
+        val hinted = (engine.requestHint(mentor.session.id) as DomainResult.Success).data
+        assertEquals("Think about how lookups scale.", hinted.state.currentQuestion!!.hintText)
+        assertEquals("Hint", fakeSessionRepository.turns[mentor.session.id]!!.last().sourceLabel)
+        assertTrue(engine.requestHint(mentor.session.id) is DomainResult.Failure)
+
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val strict = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack, style = InterviewerStyle.STRICT_INTERVIEWER)
+            as DomainResult.Success).data
+        assertTrue(engine.requestHint(strict.session.id) is DomainResult.Failure)
+        val unstyled = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack) as DomainResult.Success).data
+        assertTrue(engine.requestHint(unstyled.session.id) is DomainResult.Failure)
+    }
+
+    @Test
+    fun testInterviewsSavedBeforeStylesDecodeWithoutOne() {
+        val legacy = """{"mode":"TECHNICAL","topic":"Databases","packId":"p","packVersion":"1","questions":[{"index":0,"questionText":"Q","questionTurnId":"t"}]}"""
+        val state = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(InterviewState.serializer(), legacy)
+        assertEquals(null, state.style)
+        assertEquals(2, followUpBudgetRemaining(state.style, state.questions[0]))
+        assertTrue(challengeAllowed(state.style, true, state.questions[0]))
+        assertFalse(hintAllowed(state.style, state.questions[0]))
+    }
+
+    // --- P2.5 Tasks 3, 5, 6: stages, loops, carry-over, deep-dive probes ---
+
+    private val allPacks = listOf(
+        "pack-technical-interview", "pack-system-design-interview", "pack-senior-engineer-interview", "pack-leadership-communication"
+    ).associateWith { testPack.copy(id = it, name = it) }
+
+    private val storedAssessments = mutableListOf<com.assistant.domain.evaluation.AssessmentRecord>()
+
+    private fun loopEngine() = InterviewEngine(
+        sessionRepository = fakeSessionRepository,
+        llmEngine = fakeLlmEngine,
+        modelRepository = fakeModelRepository,
+        coachingPackRepository = object : com.assistant.domain.evaluation.CoachingPackRepository {
+            override fun getInstalledPacks() = flowOf(allPacks.values.toList())
+            override suspend fun getPack(id: String, version: String?) = allPacks[id]
+            override fun getActivePack() = flowOf<CoachingPack?>(null)
+            override suspend fun setActivePack(id: String, version: String) = DomainResult.Success(Unit)
+            override suspend fun installPack(jsonContent: String): DomainResult<CoachingPack> = DomainResult.Failure("unused")
+            override suspend fun deletePack(id: String, version: String) = DomainResult.Success(Unit)
+        },
+        evaluationRepository = object : com.assistant.domain.evaluation.EvaluationRepository {
+            override suspend fun saveAssessment(record: com.assistant.domain.evaluation.AssessmentRecord, recordingId: String?, sessionId: String?) =
+                DomainResult.Success(Unit).also { storedAssessments += record }
+            override suspend fun getAssessment(id: String) = storedAssessments.firstOrNull { it.id == id }
+            override suspend fun getAssessmentsForRecording(recordingId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
+            override fun observeAssessmentsForRecording(recordingId: String) = flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override suspend fun getAssessmentsForTurn(turnId: String) = storedAssessments.filter { it.turnId == turnId }
+            override fun observeAssessmentsForTurn(turnId: String) = flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override suspend fun deleteAssessment(id: String) = DomainResult.Success(Unit)
+        }
+    )
+
+    private fun contentAssessment(turnId: String, vararg bands: Pair<String, Int>) = com.assistant.domain.evaluation.AssessmentRecord(
+        id = "a-$turnId", turnId = turnId, kind = com.assistant.domain.evaluation.AssessmentKind.CONTENT,
+        rubricId = "r", rubricVersion = "1", packId = "p", packVersion = "1", promptVersion = "1", modelId = "m",
+        samplingParameters = "{}", evidence = emptyList(), confidence = com.assistant.domain.evaluation.AssessmentConfidence.MEDIUM,
+        report = com.assistant.domain.evaluation.EvaluationReport(
+            dimensions = bands.map { (k, b) -> com.assistant.domain.evaluation.DimensionScore(k, b, listOf("q")) }, notAssessable = emptyList()
+        ),
+        createdAtMs = 1L
+    )
+
+    @Test
+    fun testLoopRunsStagesInOrderAndReportsEachEndedStage() = runTest {
+        val engine = loopEngine()
+        val loop = LoopCatalog.SOFTWARE_ENGINEER
+        fakeLlmEngine.outputsQueue.add("Tell me about yourself.")
+        var snap = (engine.startLoop(loop, "backend in Kotlin") as DomainResult.Success).data
+        assertEquals("loop_software_engineer", snap.session.mode)
+        assertEquals(5, snap.state.stages.size)
+        assertEquals(InterviewMode.BEHAVIOURAL, snap.state.mode)
+        assertEquals("Introducing yourself and your recent work in backend in Kotlin", snap.state.topic)
+        assertEquals("pack-leadership-communication", snap.state.packId)
+
+        val endedStages = mutableListOf<Int?>()
+        for (i in 1 until loop.questionCount) {
+            fakeLlmEngine.outputsQueue.add(decideJson("next"))
+            fakeLlmEngine.outputsQueue.add("Question $i")
+            snap = (engine.submitAnswer(snap.session.id, testPack, "answer $i") as DomainResult.Success).data
+            endedStages += snap.endedStageIndex
+            assertEquals(i, snap.state.stageIndex)
+            assertEquals(i, snap.state.questions.last().stageIndex)
+            assertEquals(loop.stages[i].mode, snap.state.mode)
+            assertEquals(loop.stages[i].packId, snap.state.packId)
+        }
+        assertEquals(listOf(0, 1, 2, 3), endedStages)
+
+        fakeLlmEngine.outputsQueue.add(decideJson("next"))
+        snap = (engine.submitAnswer(snap.session.id, testPack, "last answer") as DomainResult.Success).data
+        assertEquals(InterviewPhase.COMPLETED, snap.state.phase)
+        assertEquals(4, snap.endedStageIndex)
+    }
+
+    @Test
+    fun testStageKindsShapeTheOpeningQuestionPrompt() = runTest {
+        val engine = loopEngine()
+        fakeLlmEngine.outputsQueue.add("Q0")
+        var snap = (engine.startLoop(LoopCatalog.SOFTWARE_ENGINEER, "payments") as DomainResult.Success).data
+        repeat(2) {
+            fakeLlmEngine.outputsQueue.add(decideJson("next"))
+            fakeLlmEngine.outputsQueue.add("Q")
+            snap = (engine.submitAnswer(snap.session.id, testPack, "answer") as DomainResult.Success).data
+        }
+        // Stage 3 is the coding discussion.
+        assertEquals(StageKind.CODING, snap.state.currentStage.kind)
+        assertTrue(fakeLlmEngine.receivedRequests.last().messages.last().content.contains("Code is never run"))
+        fakeLlmEngine.outputsQueue.add(decideJson("next"))
+        fakeLlmEngine.outputsQueue.add("Q")
+        engine.submitAnswer(snap.session.id, testPack, "answer")
+        assertTrue(fakeLlmEngine.receivedRequests.last().messages.last().content.contains("system design problem"))
+    }
+
+    @Test
+    fun testCarryOverNoteComesFromStoredEarlierAssessmentsOnly() = runTest {
+        val engine = loopEngine()
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.startLoop(LoopCatalog.SOFTWARE_ENGINEER, "payments") as DomainResult.Success).data
+        storedAssessments += contentAssessment(started.state.questions[0].questionTurnId, "depth" to 2, "completeness" to 4)
+
+        fakeLlmEngine.outputsQueue.add(decideJson("next"))
+        fakeLlmEngine.outputsQueue.add("Q1")
+        engine.submitAnswer(started.session.id, testPack, "answer")
+
+        val prompt = fakeLlmEngine.receivedRequests.last().messages.last().content
+        assertTrue(prompt.contains("<earlier_stages>"))
+        assertTrue(prompt.contains("depth (2.0 of 5)"))
+        assertFalse(prompt.contains("completeness"))
+        // The first stage has no note.
+        assertFalse(fakeLlmEngine.receivedRequests.first().messages.last().content.contains("<earlier_stages>"))
+    }
+
+    @Test
+    fun testDeepDiveProbesInFixedOrderWithoutDecide() = runTest {
+        val engine = loopEngine()
+        fakeLlmEngine.outputsQueue.add("Pick a project and describe its context.")
+        var snap = (engine.startLoop(LoopCatalog.SENIOR_LEAD, "fintech") as DomainResult.Success).data
+        assertEquals(listOf(DeepDiveProbe.CONTEXT), snap.state.currentQuestion!!.probesCovered)
+
+        val probesInOrder = listOf(DeepDiveProbe.ROLE, DeepDiveProbe.DECISIONS, DeepDiveProbe.RESULT, DeepDiveProbe.CHANGE)
+        probesInOrder.forEachIndexed { i, probe ->
+            fakeLlmEngine.outputsQueue.add("probe $i") // no Decide output queued: none is asked
+            val before = fakeLlmEngine.receivedRequests.size
+            snap = (engine.submitAnswer(snap.session.id, testPack, "answer $i") as DomainResult.Success).data
+            assertEquals(before + 1, fakeLlmEngine.receivedRequests.size)
+            assertTrue(fakeLlmEngine.receivedRequests.last().messages.last().content.contains(probe.instruction))
+            assertEquals(probe, snap.state.currentQuestion!!.probesCovered.last())
+            assertEquals(0, snap.state.stageIndex)
+        }
+        // All probes covered: the next answer ends the stage and opens system design.
+        fakeLlmEngine.outputsQueue.add("Design a ledger.")
+        snap = (engine.submitAnswer(snap.session.id, testPack, "final") as DomainResult.Success).data
+        assertEquals(0, snap.endedStageIndex)
+        assertEquals(StageKind.SYSTEM_DESIGN, snap.state.currentStage.kind)
+        assertEquals(5, snap.justClosedQuestion!!.answerTexts.size)
+    }
+
+    @Test
+    fun testLoopResumesAtTheSameStageAndQuestion() = runTest {
+        val engine = loopEngine()
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.startLoop(LoopCatalog.SOFTWARE_ENGINEER, "payments") as DomainResult.Success).data
+        fakeLlmEngine.outputsQueue.add(decideJson("next"))
+        fakeLlmEngine.outputsQueue.add("Q1")
+        engine.submitAnswer(started.session.id, testPack, "answer")
+
+        // A new engine instance stands in for the app being killed and reopened.
+        val resumed = (loopEngine().resume(started.session.id) as DomainResult.Success).data
+        assertEquals(1, resumed.state.stageIndex)
+        assertEquals("Q1", resumed.state.currentQuestion!!.questionText)
+        assertTrue(loopEngine().isAwaitingAnswer(resumed.session))
+    }
+
+    @Test
+    fun testALoopNeedsItsPacksAndAFocus() = runTest {
+        assertTrue(engine.startLoop(LoopCatalog.SENIOR_LEAD, "fintech") is DomainResult.Failure) // no pack repository
+        assertTrue(loopEngine().startLoop(LoopCatalog.SENIOR_LEAD, "  ") is DomainResult.Failure)
+    }
+
+    @Test
+    fun testASpokenAnswerKeepsItsRecordingOnTheQuestion() = runTest {
+        fakeLlmEngine.outputsQueue.add("Q0")
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack) as DomainResult.Success).data
+        fakeLlmEngine.outputsQueue.add(decideJson("follow_up"))
+        fakeLlmEngine.outputsQueue.add("Q0-f")
+        engine.submitAnswer(started.session.id, testPack, "spoken answer", recordingId = "rec-1")
+        fakeLlmEngine.outputsQueue.add(decideJson("next"))
+        fakeLlmEngine.outputsQueue.add("Q1")
+        val snap = (engine.submitAnswer(started.session.id, testPack, "typed answer") as DomainResult.Success).data
+        assertEquals(listOf("rec-1"), snap.justClosedQuestion!!.answerRecordingIds)
+    }
 }

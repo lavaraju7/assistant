@@ -2,6 +2,8 @@ package com.assistant.domain.interview
 
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.evaluation.CoachingPack
+import com.assistant.domain.evaluation.CoachingPackRepository
+import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.knowledge.RetrieveEvidenceUseCase
 import com.assistant.domain.learning.LearningEngine
 import com.assistant.domain.learning.LearningRepository
@@ -14,6 +16,7 @@ import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.prompt.InterviewPromptBuilder
+import com.assistant.domain.prompt.InterviewStylePrompts
 import com.assistant.domain.prompt.QuestionKind
 import com.assistant.domain.residency.ModelResidencyManager
 import com.assistant.domain.session.Session
@@ -40,7 +43,9 @@ import java.util.UUID
 data class InterviewSnapshot(
     val session: Session,
     val state: InterviewState,
-    val justClosedQuestion: InterviewQuestionRecord? = null
+    val justClosedQuestion: InterviewQuestionRecord? = null,
+    /** Set when this transition finished a loop stage (P2.5, decision 68): its answers can be evaluated now. */
+    val endedStageIndex: Int? = null
 )
 
 @Serializable
@@ -61,7 +66,11 @@ class InterviewEngine(
     private val modelRepository: ModelRepository,
     private val residencyManager: ModelResidencyManager? = null,
     private val retrieveEvidenceUseCase: RetrieveEvidenceUseCase? = null,
-    private val learningRepository: LearningRepository? = null
+    private val learningRepository: LearningRepository? = null,
+    /** Loads each loop stage's pack (P2.5); without it every stage uses the pack passed in. */
+    private val coachingPackRepository: CoachingPackRepository? = null,
+    /** Reads earlier stages' content assessments for carry-over notes (P2.5 Task 5). */
+    private val evaluationRepository: EvaluationRepository? = null
 ) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -78,11 +87,9 @@ class InterviewEngine(
         challengeModeEnabled: Boolean = false,
         useLibrary: Boolean = false,
         framework: BehaviouralFramework? = null,
-        targetQuestionCount: Int = 5
+        targetQuestionCount: Int = 5,
+        style: InterviewerStyle? = null
     ): DomainResult<InterviewSnapshot> {
-        val model = resolveChatModel()
-            ?: return DomainResult.Failure("No installed chat model available for the interview")
-
         val state = InterviewState(
             mode = mode,
             topic = topic,
@@ -92,13 +99,57 @@ class InterviewEngine(
             useLibrary = useLibrary,
             framework = framework,
             targetQuestionCount = targetQuestionCount,
-            difficulty = difficulty
+            difficulty = difficulty,
+            style = style
         )
+        return begin(state, pack, sessionMode = mode.name.lowercase())
+    }
+
+    /**
+     * Starts a loop (P2.5 Task 3, decision 64): all of [loop]'s stages in one session, in order.
+     * Each stage's pack must be installed. [focus] fills the stages' topics.
+     */
+    suspend fun startLoop(
+        loop: LoopTemplate,
+        focus: String,
+        difficulty: InterviewDifficulty = InterviewDifficulty.MEDIUM,
+        challengeModeEnabled: Boolean = false,
+        useLibrary: Boolean = false,
+        style: InterviewerStyle? = null
+    ): DomainResult<InterviewSnapshot> {
+        if (focus.isBlank()) return DomainResult.Failure("Enter a focus for the loop")
+        val repository = coachingPackRepository ?: return DomainResult.Failure("Packs are not available")
+        val packs = loop.stages.map { it.packId }.distinct().associateWith { repository.getPack(it) }
+        val missing = packs.filterValues { it == null }.keys
+        if (missing.isNotEmpty()) return DomainResult.Failure("Missing packs for this loop: ${missing.joinToString()}")
+        val stages = loop.stages.map { it.toStage(focus, packs.getValue(it.packId)!!.version) }
+        val first = stages.first()
+        val state = InterviewState(
+            mode = first.mode,
+            topic = first.topic,
+            packId = first.packId,
+            packVersion = first.packVersion,
+            challengeModeEnabled = challengeModeEnabled,
+            useLibrary = useLibrary,
+            framework = first.framework,
+            targetQuestionCount = loop.questionCount,
+            difficulty = difficulty,
+            style = style,
+            stages = stages,
+            loopId = loop.id
+        )
+        return begin(state, packs.getValue(first.packId)!!, sessionMode = loop.id)
+    }
+
+    /** Creates the session, asks the first question and saves (shared by single interviews and loops). */
+    private suspend fun begin(state: InterviewState, pack: CoachingPack, sessionMode: String): DomainResult<InterviewSnapshot> {
+        val model = resolveChatModel()
+            ?: return DomainResult.Failure("No installed chat model available for the interview")
 
         val session = Session(
             id = UUID.randomUUID().toString(),
             type = SessionType.INTERVIEW,
-            mode = mode.name.lowercase(),
+            mode = sessionMode,
             packId = pack.id,
             packVersion = pack.version
         )
@@ -107,8 +158,9 @@ class InterviewEngine(
         // the in-memory fakes used in unit tests don't enforce foreign keys, so this was missed).
         sessionRepository.saveSession(session)
 
+        val openingProbe = openingProbe(state)
         val questionText = try {
-            generateQuestion(model, state, pack, QuestionKind.NEW, null, null)
+            generateQuestion(model, state, pack, QuestionKind.NEW, null, null, openingProbe)
         } catch (e: Exception) {
             return DomainResult.Failure("Failed to generate the first question: ${e.message}")
         }
@@ -127,7 +179,8 @@ class InterviewEngine(
             index = 0,
             questionText = questionText,
             questionTurnId = questionTurn.id,
-            difficulty = state.difficulty
+            difficulty = state.difficulty,
+            probesCovered = listOfNotNull(openingProbe)
         )
         val newState = state.copy(questions = listOf(record))
         val persistedSession = session.copy(stateJson = json.encodeToString(InterviewState.serializer(), newState))
@@ -137,7 +190,13 @@ class InterviewEngine(
     }
 
     /** AwaitAnswer -> Decide -> {FollowUp, Challenge, NextQuestion}, persisting after each step. */
-    suspend fun submitAnswer(sessionId: String, pack: CoachingPack, answerText: String): DomainResult<InterviewSnapshot> {
+    suspend fun submitAnswer(
+        sessionId: String,
+        pack: CoachingPack,
+        answerText: String,
+        /** The saved recording when the answer was spoken (P2.5, IS7). */
+        recordingId: String? = null
+    ): DomainResult<InterviewSnapshot> {
         if (answerText.isBlank()) {
             return DomainResult.Failure("Answer is empty")
         }
@@ -168,14 +227,29 @@ class InterviewEngine(
 
         val updatedRecord = currentRecord.copy(
             answerTurnIds = currentRecord.answerTurnIds + answerTurn.id,
-            answerTexts = currentRecord.answerTexts + answerTurn.text
+            answerTexts = currentRecord.answerTexts + answerTurn.text,
+            answerRecordingIds = currentRecord.answerRecordingIds + listOfNotNull(recordingId)
         )
         var workingState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
         sessionRepository.saveSession(session.copy(stateJson = encodeState(workingState)))
 
+        // 2a. A deep-dive asks its probes in a fixed order, chosen by code (decision 65, IS5).
+        if (workingState.currentStage.kind == StageKind.DEEP_DIVE) {
+            val probe = DeepDiveProbe.next(updatedRecord.probesCovered)
+                ?: return advanceToNextOrComplete(session, workingState, pack, model)
+            val probeText = generateQuestion(model, workingState, pack, QuestionKind.FOLLOW_UP, updatedRecord.questionText, answerText, probe)
+            val probeTurn = appendQuestionTurn(session.id, probeText)
+            val probed = updatedRecord.copy(
+                questionTurnId = probeTurn.id,
+                questionText = probeText,
+                probesCovered = updatedRecord.probesCovered + probe
+            )
+            return persistAndReturn(session, workingState.copy(questions = workingState.questions.dropLast(1) + probed))
+        }
+
         // 2. Decide, with code-enforced limits (ARCHITECTURE.md section 9).
-        val followUpBudgetRemaining = InterviewState.MAX_FOLLOW_UPS_PER_QUESTION - updatedRecord.followUpCount
-        val challengeAllowed = workingState.challengeModeEnabled && !updatedRecord.challengeUsed
+        val followUpBudgetRemaining = followUpBudgetRemaining(workingState.style, updatedRecord)
+        val challengeAllowed = challengeAllowed(workingState.style, workingState.challengeModeEnabled, updatedRecord)
 
         val requestedAction = try {
             decide(model, updatedRecord.questionText, answerText, challengeAllowed, followUpBudgetRemaining)
@@ -197,6 +271,36 @@ class InterviewEngine(
         }
     }
 
+    /**
+     * Gives one hint for the current question when the interviewer style allows it (P2.5, IS2).
+     * The hint is stored on the question record and as an assistant turn labelled "Hint".
+     */
+    suspend fun requestHint(sessionId: String, partialAnswer: String? = null): DomainResult<InterviewSnapshot> {
+        val session = sessionRepository.getSession(sessionId)
+            ?: return DomainResult.Failure("Interview session not found")
+        val state = decodeState(session.stateJson)
+            ?: return DomainResult.Failure("Interview state is missing or corrupt")
+        val record = state.currentQuestion
+            ?: return DomainResult.Failure("No active question")
+        if (state.phase == InterviewPhase.COMPLETED || !hintAllowed(state.style, record)) {
+            return DomainResult.Failure("A hint is not available for this question")
+        }
+        val model = resolveChatModel()
+            ?: return DomainResult.Failure("No installed chat model available for the interview")
+        val messages = InterviewPromptBuilder.buildHintPrompt(
+            record.questionText, partialAnswer, state.style?.let(InterviewStylePrompts::policyFor)
+        )
+        val hint = try {
+            runGeneration(model, GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 128)).trim()
+        } catch (e: Exception) {
+            return DomainResult.Failure("Could not produce a hint: ${e.message}")
+        }
+        if (hint.isBlank()) return DomainResult.Failure("Could not produce a hint")
+        appendQuestionTurn(sessionId, hint, sourceLabel = "Hint")
+        val newState = state.copy(questions = state.questions.dropLast(1) + record.copy(hintText = hint))
+        return persistAndReturn(session, newState)
+    }
+
     /** Ends the interview early (Task 6 "end early"), without generating another question. */
     suspend fun endEarly(sessionId: String): DomainResult<InterviewSnapshot> {
         val session = sessionRepository.getSession(sessionId)
@@ -208,7 +312,7 @@ class InterviewEngine(
         }
         val completedState = state.copy(phase = InterviewPhase.COMPLETED)
         val completedSession = session.copy(endedAt = System.currentTimeMillis())
-        return persistAndReturn(completedSession, completedState, state.currentQuestion)
+        return persistAndReturn(completedSession, completedState, state.currentQuestion, state.stageIndex.takeIf { state.isLoop })
     }
 
     /**
@@ -320,14 +424,23 @@ class InterviewEngine(
         val closingRecord = state.questions.last()
         val askedSummaries = state.askedQuestionSummaries + summarize(closingRecord.originalQuestionText)
 
-        if (state.questions.size >= state.targetQuestionCount) {
+        val stageDone = state.questionsInCurrentStage >= state.currentStage.questionCount
+        val lastStage = state.stageIndex >= state.effectiveStages.lastIndex
+        val endedStage = if (state.isLoop && stageDone) state.stageIndex else null
+        if (stageDone && lastStage) {
             val completedState = state.copy(phase = InterviewPhase.COMPLETED, askedQuestionSummaries = askedSummaries)
             val completedSession = session.copy(endedAt = System.currentTimeMillis())
-            return persistAndReturn(completedSession, completedState, closingRecord)
+            return persistAndReturn(completedSession, completedState, closingRecord, endedStage)
         }
 
-        val stateForNextQuestion = state.copy(askedQuestionSummaries = askedSummaries)
-        val nextQuestionText = generateQuestion(model, stateForNextQuestion, pack, QuestionKind.NEW, null, null)
+        var stateForNextQuestion = state.copy(askedQuestionSummaries = askedSummaries)
+        var nextPack = pack
+        if (stageDone) {
+            stateForNextQuestion = stateForNextQuestion.atStage(state.stageIndex + 1)
+            nextPack = coachingPackRepository?.getPack(stateForNextQuestion.packId) ?: pack
+        }
+        val nextProbe = openingProbe(stateForNextQuestion)
+        val nextQuestionText = generateQuestion(model, stateForNextQuestion, nextPack, QuestionKind.NEW, null, null, nextProbe)
         val nextQuestionTurn = appendQuestionTurn(session.id, nextQuestionText)
 
         val nextRecord = InterviewQuestionRecord(
@@ -335,10 +448,12 @@ class InterviewEngine(
             questionText = nextQuestionText,
             originalQuestionText = nextQuestionText,
             questionTurnId = nextQuestionTurn.id,
-            difficulty = stateForNextQuestion.difficulty
+            difficulty = stateForNextQuestion.difficulty,
+            stageIndex = stateForNextQuestion.stageIndex,
+            probesCovered = listOfNotNull(nextProbe)
         )
         val newState = stateForNextQuestion.copy(questions = state.questions + nextRecord)
-        return persistAndReturn(session, newState, closingRecord)
+        return persistAndReturn(session, newState, closingRecord, endedStage)
     }
 
     /**
@@ -355,7 +470,7 @@ class InterviewEngine(
         return persistAndReturn(session, newState)
     }
 
-    private suspend fun appendQuestionTurn(sessionId: String, text: String): Turn {
+    private suspend fun appendQuestionTurn(sessionId: String, text: String, sourceLabel: String = "Interview question"): Turn {
         val existingTurns = sessionRepository.getTurnsForSession(sessionId).first()
         val turn = Turn(
             id = UUID.randomUUID().toString(),
@@ -363,7 +478,7 @@ class InterviewEngine(
             turnIndex = existingTurns.size,
             role = TurnRole.ASSISTANT,
             text = text,
-            sourceLabel = "Interview question"
+            sourceLabel = sourceLabel
         )
         sessionRepository.saveTurn(turn)
         return turn
@@ -372,11 +487,12 @@ class InterviewEngine(
     private suspend fun persistAndReturn(
         session: Session,
         state: InterviewState,
-        justClosedQuestion: InterviewQuestionRecord? = null
+        justClosedQuestion: InterviewQuestionRecord? = null,
+        endedStageIndex: Int? = null
     ): DomainResult<InterviewSnapshot> {
         val persistedSession = session.copy(stateJson = encodeState(state))
         sessionRepository.saveSession(persistedSession)
-        return DomainResult.Success(InterviewSnapshot(persistedSession, state, justClosedQuestion))
+        return DomainResult.Success(InterviewSnapshot(persistedSession, state, justClosedQuestion, endedStageIndex))
     }
 
     private fun summarize(questionText: String): String =
@@ -411,7 +527,8 @@ class InterviewEngine(
         pack: CoachingPack,
         kind: QuestionKind,
         previousQuestion: String?,
-        previousAnswer: String?
+        previousAnswer: String?,
+        probe: DeepDiveProbe? = null
     ): String {
         val evidenceChunks = if (state.useLibrary && retrieveEvidenceUseCase != null) {
             retrieveEvidenceUseCase.execute(query = previousAnswer ?: state.topic).evidenceChunks
@@ -436,10 +553,26 @@ class InterviewEngine(
             previousQuestion = previousQuestion,
             previousAnswer = previousAnswer,
             evidenceChunks = evidenceChunks,
-            profileSummary = profileSummary
+            profileSummary = profileSummary,
+            stylePolicy = state.style?.let(InterviewStylePrompts::policyFor),
+            stageKind = state.currentStage.kind,
+            probe = probe,
+            carryOverNote = if (kind == QuestionKind.NEW) carryOverNote(state) else null
         )
         val request = GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 256)
         return runGeneration(model, request).trim()
+    }
+
+    /** The probe a new question opens with: [DeepDiveProbe.CONTEXT] for a deep-dive stage. */
+    private fun openingProbe(state: InterviewState): DeepDiveProbe? =
+        if (state.currentStage.kind == StageKind.DEEP_DIVE) DeepDiveProbe.CONTEXT else null
+
+    /** Weakest dimensions so far from earlier stages' stored content assessments (IS4); null for stage 1. */
+    private suspend fun carryOverNote(state: InterviewState): String? {
+        if (!state.isLoop || state.stageIndex == 0 || evaluationRepository == null) return null
+        val earlier = state.questions.filter { it.stageIndex < state.stageIndex }
+            .mapNotNull { evaluationRepository.contentAssessmentFor(it) }
+        return CarryOver.note(earlier)
     }
 
     private suspend fun decide(

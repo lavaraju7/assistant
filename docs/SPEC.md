@@ -256,3 +256,19 @@ Part of G1. Computed by code from stored assessments and measurements; no LLM.
 | AL7 | The 7-day plan respects track priorities, preferred minutes and installed models, is recomputed from history each day, and is the same for the same history and date. |
 | AL8 | No LLM is involved. Nothing is inferred about personality, psychology or intelligence (Hard Rule 7). No single response moves a level (Hard Rule 6). |
 | AL9 | New data (per-question difficulty, topic observations) is included in export and removed by delete-everything. |
+
+## 15. Interview simulation (P2.5; owner-approved 2026-12-08)
+
+Part of G4 and G7. Interviewer styles, multi-stage loops, deep-dive probes, system-design and coding discussion, voice answers, and fairer content scoring.
+
+| ID | Requirement |
+|----|-------------|
+| IS1 | The interviewer style changes only how questions are asked and which follow-up actions are allowed; it never changes scores, rubrics or evaluation prompts. |
+| IS2 | Style limits (follow-up budget, challenges, hints) are enforced in code, whatever the model returns. The last style chosen is remembered per mode; nothing is inferred about the user. |
+| IS3 | A loop runs its stages in order in one session, saves after every step and resumes at the same stage and question. Interviews saved before P2.5 open as one stage. |
+| IS4 | Carry-over notes between stages come only from stored assessments, are labelled as reference material, and never reach evaluation. |
+| IS5 | A project deep-dive probes in a fixed order (context, role, decisions and trade-offs, result, what you would change); a probe already covered is not offered again. |
+| IS6 | System design is answered through a text outline; code typed in a coding stage is shown, never executed. |
+| IS7 | A voice answer stores its transcript and speech report; measured delivery and AI content judgments stay apart in the report (Hard Rule 5). |
+| IS8 | Content bands depend on substance; wording, grammar and fluency are scored only in the communication rubric (F7.9 both ways). |
+| IS9 | Everything stays offline and on the device; no new dependency. |

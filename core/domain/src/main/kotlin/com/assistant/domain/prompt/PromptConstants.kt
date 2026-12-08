@@ -3,9 +3,10 @@ package com.assistant.domain.prompt
 object PromptConstants {
     const val PROMPT_VERSION_CORE = "1.0.0"
     const val PROMPT_VERSION_COMMUNICATION_EVAL = "1.2.0"
-    const val PROMPT_VERSION_INTERVIEW_QUESTION = "1.0.0"
+    const val PROMPT_VERSION_INTERVIEW_QUESTION = "1.1.0"
+    const val PROMPT_VERSION_INTERVIEW_HINT = "1.0.0"
     const val PROMPT_VERSION_INTERVIEW_DECIDE = "1.0.0"
-    const val PROMPT_VERSION_INTERVIEW_CONTENT_EVAL = "1.4.0"
+    const val PROMPT_VERSION_INTERVIEW_CONTENT_EVAL = "1.5.0"
 
     /**
      * System prompt for interview Call A (ARCHITECTURE.md section 7, P4, F7.9): scores only the
@@ -28,6 +29,7 @@ CRITICAL RULES:
 6. EXERCISE RECOMMENDATION: Select exactly one exercise ID from the supplied exercise list that best addresses the primary content gap.
 7. OBJECTIVE LANGUAGE (HARD RULE): Never speculate on the candidate's personality, intelligence, or psychological state (never use words like confident, nervous, anxious, timid, shy, smart, etc.).
 8. DO NOT LET GOOD DELIVERY COMPENSATE: A fluently delivered but factually wrong answer must still score low on technical_correctness. A clumsily delivered but correct answer must still score high on technical_correctness.
+9. SUBSTANCE ONLY (P2.5): Score correctness and depth from the substance of what was said. Clumsy wording, grammar mistakes, filler words (um, uh, like, you know), repetition, false starts and speech-to-text errors in a spoken answer must never lower any content band. Read past them to the ideas.
 """.trimIndent()
 
     val COMMUNICATION_EVALUATION_SYSTEM_PROMPT = """

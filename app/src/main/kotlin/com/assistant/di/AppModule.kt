@@ -184,7 +184,9 @@ object AppModule {
         modelRepository: ModelRepository,
         residencyManager: ModelResidencyManager,
         retrieveEvidenceUseCase: RetrieveEvidenceUseCase,
-        learningRepository: LearningRepository
+        learningRepository: LearningRepository,
+        coachingPackRepository: CoachingPackRepository,
+        evaluationRepository: EvaluationRepository
     ): InterviewEngine {
         return InterviewEngine(
             sessionRepository = sessionRepository,
@@ -192,7 +194,9 @@ object AppModule {
             modelRepository = modelRepository,
             residencyManager = residencyManager,
             retrieveEvidenceUseCase = retrieveEvidenceUseCase,
-            learningRepository = learningRepository
+            learningRepository = learningRepository,
+            coachingPackRepository = coachingPackRepository,
+            evaluationRepository = evaluationRepository
         )
     }
 
@@ -213,4 +217,8 @@ object AppModule {
             skillIntake = skillIntake
         )
     }
+
+    /** Spoken interview answers (P2.5 Task 8); an interface so the view model is testable. */
+    @Provides
+    fun provideSpokenAnswerInput(recorder: com.assistant.speech.SpokenAnswerRecorder): com.assistant.speech.SpokenAnswerInput = recorder
 }

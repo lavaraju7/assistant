@@ -56,6 +56,7 @@ class InterviewViewModelTest {
 
     private class FakeLlmEngine : LlmEngine {
         val outputsQueue = mutableListOf<String>()
+        val requests = mutableListOf<GenerationRequest>()
         private val _state = MutableStateFlow<EngineState>(EngineState.Unloaded)
         override val state: StateFlow<EngineState> = _state.asStateFlow()
         override suspend fun load(model: InstalledModel, config: LlmConfig): LoadResult {
@@ -63,6 +64,7 @@ class InterviewViewModelTest {
             return LoadResult.Success(model.id)
         }
         override fun generate(request: GenerationRequest): Flow<Token> = flow {
+            requests.add(request)
             val output = if (outputsQueue.isNotEmpty()) outputsQueue.removeAt(0) else "{}"
             output.chunked(10).forEachIndexed { index, chunk -> emit(Token(chunk, index)) }
         }
@@ -355,5 +357,201 @@ class InterviewViewModelTest {
         val suggestions = vm.uiState.value.topicSuggestions
         assertEquals(listOf("Databases", "Caching"), suggestions.map { it.topic })
         assertTrue(suggestions.first().isWeak)
+    }
+
+    // --- P2.5: styles, loops, hints, spoken answers ---
+
+    private class InMemoryInterviewPreferences : com.assistant.domain.interview.InterviewPreferencesRepository {
+        val styles = mutableMapOf<String, com.assistant.domain.interview.InterviewerStyle>()
+        var liveCoach = false
+        override suspend fun styleFor(sessionMode: String) = styles[sessionMode]
+        override suspend fun setStyle(sessionMode: String, style: com.assistant.domain.interview.InterviewerStyle?) {
+            if (style == null) styles.remove(sessionMode) else styles[sessionMode] = style
+        }
+        override suspend fun liveCoachInInterviews() = liveCoach
+        override suspend fun setLiveCoachInInterviews(enabled: Boolean) { liveCoach = enabled }
+        override suspend fun reset() { styles.clear(); liveCoach = false }
+    }
+
+    private class FakeSpokenAnswers : com.assistant.speech.SpokenAnswerInput {
+        var liveCoachRequested: Boolean? = null
+        override suspend fun canTranscribe() = true
+        override suspend fun hasConsent() = true
+        override suspend fun grantConsent() {}
+        override suspend fun record(liveCoach: Boolean, onNudge: (com.assistant.domain.speech.live.LiveNudge) -> Unit, onElapsedMs: (Long) -> Unit) {
+            liveCoachRequested = liveCoach
+            onElapsedMs(3_000)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        override suspend fun stop() = com.assistant.speech.SpokenAnswerRecording("/rec.encwav", 3_000, emptyList())
+        override suspend fun transcribe(
+            recording: com.assistant.speech.SpokenAnswerRecording,
+            sessionId: String,
+            onProgress: (String) -> Unit
+        ): com.assistant.speech.SpeechAnalysisPipeline.Result {
+            val report = com.assistant.domain.speech.metrics.SpeechMetricsCalculator.compute(
+                pcm = ShortArray(16000 * 3),
+                totalDurationMs = 3_000,
+                segments = emptyList(),
+                words = emptyList(),
+                capabilities = com.assistant.domain.speech.AsrCapabilities(wordTimestamps = true, confidence = true, punctuation = true, keepsFillers = true)
+            )
+            return com.assistant.speech.SpeechAnalysisPipeline.Result("rec-1", "An index speeds up reads", report)
+        }
+    }
+
+    private fun p25ViewModel(
+        preferences: InMemoryInterviewPreferences? = null,
+        spoken: com.assistant.speech.SpokenAnswerInput? = null,
+        args: Map<String, Any?> = mapOf("mode" to InterviewMode.TECHNICAL.name)
+    ) = InterviewViewModel(
+        savedStateHandle = SavedStateHandle(args),
+        interviewEngine = InterviewEngine(
+            fakeSessionRepository, fakeLlmEngine, fakeModelRepository,
+            coachingPackRepository = fakeCoachingPackRepository, evaluationRepository = fakeEvaluationRepository
+        ),
+        evaluateInterviewContentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository),
+        evaluateCommunicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository),
+        coachingPackRepository = fakeCoachingPackRepository,
+        modelRepository = fakeModelRepository,
+        knowledgeRepository = FakeKnowledgeRepository(),
+        ttsEngine = FakeTtsEngine(),
+        evaluationRepository = fakeEvaluationRepository,
+        interviewPreferences = preferences,
+        spokenAnswers = spoken
+    )
+
+    @Test
+    fun testStyleIsRememberedPerMode() = runTest(testDispatcher) {
+        val preferences = InMemoryInterviewPreferences()
+        val vm = p25ViewModel(preferences)
+        advanceUntilIdle()
+        vm.selectStyle(com.assistant.domain.interview.InterviewerStyle.STRICT_INTERVIEWER)
+        fakeLlmEngine.outputsQueue.add("What is an index?")
+        vm.updateTopic("Databases")
+        vm.startInterview()
+        advanceUntilIdle()
+        assertEquals(com.assistant.domain.interview.InterviewerStyle.STRICT_INTERVIEWER, preferences.styles["technical"])
+
+        val next = p25ViewModel(preferences)
+        advanceUntilIdle()
+        assertEquals(com.assistant.domain.interview.InterviewerStyle.STRICT_INTERVIEWER, next.uiState.value.style)
+        next.selectMode(InterviewMode.BEHAVIOURAL)
+        advanceUntilIdle()
+        assertEquals(null, next.uiState.value.style)
+    }
+
+    @Test
+    fun testLoopShowsStagesAndScoresAFinishedStageInTheBackground() = runTest(testDispatcher) {
+        val vm = p25ViewModel(args = mapOf("mode" to InterviewMode.TECHNICAL.name, "loop" to "loop_software_engineer"))
+        advanceUntilIdle()
+        assertEquals(InterviewSetupKind.LOOP, vm.uiState.value.setupKind)
+        assertTrue(vm.uiState.value.canStart.not()) // a focus is needed
+
+        fakeLlmEngine.outputsQueue.add("Tell me about your recent work.")
+        vm.updateTopic("payments")
+        vm.startInterview()
+        advanceUntilIdle()
+        var stage = vm.uiState.value.stage!!
+        assertEquals(1, stage.number)
+        assertEquals(5, stage.count)
+        assertEquals("Warm-up", stage.title)
+
+        // Answer the warm-up: the interviewer moves on, which ends stage 1.
+        fakeLlmEngine.outputsQueue.add("""{"action":"next","reason":"ok"}""")
+        fakeLlmEngine.outputsQueue.add("What is an idempotency key?")
+        val callsBefore = fakeLlmEngine.requests.size
+        vm.updateAnswerInput("I build payment services in Kotlin.")
+        vm.submitAnswer()
+        advanceUntilIdle()
+
+        stage = vm.uiState.value.stage!!
+        assertEquals(2, stage.number)
+        assertEquals("Technical", stage.title)
+        assertEquals("What is an idempotency key?", vm.uiState.value.currentQuestionText)
+        // Decide, the next question, then content and communication scoring of stage 1.
+        assertTrue(fakeLlmEngine.requests.size - callsBefore >= 4)
+        assertEquals(0, vm.uiState.value.pendingStageEvaluations)
+    }
+
+    @Test
+    fun testHintIsOfferedOnceForAMentor() = runTest(testDispatcher) {
+        val vm = p25ViewModel()
+        advanceUntilIdle()
+        vm.selectStyle(com.assistant.domain.interview.InterviewerStyle.PATIENT_MENTOR)
+        fakeLlmEngine.outputsQueue.add("What is an index?")
+        vm.updateTopic("Databases")
+        vm.startInterview()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hintAvailable)
+
+        fakeLlmEngine.outputsQueue.add("Think about how lookups scale with table size.")
+        vm.requestHint()
+        advanceUntilIdle()
+        assertEquals("Think about how lookups scale with table size.", vm.uiState.value.hintText)
+        assertFalse(vm.uiState.value.hintAvailable)
+    }
+
+    @Test
+    fun testStrictInterviewerOffersNoHint() = runTest(testDispatcher) {
+        val vm = p25ViewModel()
+        advanceUntilIdle()
+        vm.selectStyle(com.assistant.domain.interview.InterviewerStyle.STRICT_INTERVIEWER)
+        fakeLlmEngine.outputsQueue.add("What is an index?")
+        vm.updateTopic("Databases")
+        vm.startInterview()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hintAvailable)
+    }
+
+    @Test
+    fun testSpokenAnswerFillsTheFieldAndIsSubmittedWithItsRecording() = runTest(testDispatcher) {
+        val spoken = FakeSpokenAnswers()
+        val vm = p25ViewModel(spoken = spoken)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.voiceAvailable)
+        fakeLlmEngine.outputsQueue.add("What is an index?")
+        vm.updateTopic("Databases")
+        vm.selectTargetQuestionCount(1)
+        vm.startInterview()
+        advanceUntilIdle()
+
+        vm.updatePermissionStatus(true)
+        vm.onAnswerAloudTapped(onRequestPermission = {})
+        advanceUntilIdle()
+        assertEquals(VoiceState.RECORDING, vm.uiState.value.voiceState)
+        assertEquals(false, spoken.liveCoachRequested) // off by default (decision 67)
+        assertEquals(3L, vm.uiState.value.recordingSeconds)
+
+        vm.stopRecordingAndTranscribe()
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertEquals(VoiceState.IDLE, state.voiceState)
+        assertEquals("An index speeds up reads", state.answerInput)
+        assertEquals("rec-1", state.answerRecordingId)
+
+        fakeLlmEngine.outputsQueue.add("""{"action":"next","reason":"ok"}""")
+        vm.submitAnswer()
+        advanceUntilIdle()
+        val sessionJson = fakeSessionRepository.sessions.getValue(state.sessionId!!).stateJson
+        assertTrue(sessionJson!!.contains("rec-1"))
+    }
+
+    @Test
+    fun testDesignAndCodingAnswersAreJoinedFromTheirFields() {
+        val design = InterviewUiState(
+            stage = StageProgress(4, 5, "System design", com.assistant.domain.interview.StageKind.SYSTEM_DESIGN, 1, 1),
+            answerInput = "A URL shortener.",
+            outlineInputs = mapOf("Requirements" to "100M links", "Scale" to "Read heavy")
+        )
+        assertEquals("A URL shortener.\n\nRequirements:\n100M links\n\nScale:\nRead heavy", design.composedAnswer)
+
+        val coding = InterviewUiState(
+            stage = StageProgress(3, 5, "Coding discussion", com.assistant.domain.interview.StageKind.CODING, 1, 1),
+            answerInput = "Two pointers, O(n).",
+            codeInput = "fun f() = 1"
+        )
+        assertTrue(coding.composedAnswer.startsWith("Two pointers, O(n)."))
+        assertTrue(coding.composedAnswer.contains("```\nfun f() = 1\n```"))
     }
 }

@@ -43,7 +43,7 @@ class LearningInsightsUseCaseTest {
         override suspend fun getAssessment(id: String) = assessments[id]
         override suspend fun getAssessmentsForRecording(recordingId: String) = emptyList<AssessmentRecord>()
         override fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>> = flowOf(emptyList())
-        override suspend fun getAssessmentsForTurn(turnId: String) = emptyList<AssessmentRecord>()
+        override suspend fun getAssessmentsForTurn(turnId: String) = assessments.values.filter { it.turnId == turnId }
         override fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>> = flowOf(emptyList())
         override suspend fun deleteAssessment(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
     }
@@ -114,5 +114,21 @@ class LearningInsightsUseCaseTest {
         SkillIntake(learning).record(content("a1", 1), "s1", emptyMap(), topic = "Caching")
         assertEquals(1, learning.observations.count { it.skillId == "topic:caching" })
         assertTrue(learning.cards.value.values.none { it.skillId.startsWith("topic:") })
+    }
+
+    @Test
+    fun answersAreFoundByTheirQuestionTurnAsTheAppStoresThem() = runTest {
+        // The app saves content assessments against the question's last turn and never sets
+        // contentAssessmentId (found 2026-12-08); the back-fill must still find them.
+        val a = content("i1-a0", 2).copy(turnId = "q-last")
+        assessments[a.id] = a
+        val state = InterviewState(
+            mode = InterviewMode.TECHNICAL, topic = "Queues", packId = "p", packVersion = "1",
+            questions = listOf(InterviewQuestionRecord(index = 0, questionText = "Q", questionTurnId = "q-last", difficulty = InterviewDifficulty.EASY))
+        )
+        sessions.saveSession(Session("i1", SessionType.INTERVIEW, "technical", stateJson = json.encodeToString(InterviewState.serializer(), state)))
+
+        assertEquals(1, useCase.backfillTopics())
+        assertEquals(1, useCase.load(PracticeActivityCatalog.ALL).difficultyRange.byDifficulty.getValue(InterviewDifficulty.EASY).answers)
     }
 }

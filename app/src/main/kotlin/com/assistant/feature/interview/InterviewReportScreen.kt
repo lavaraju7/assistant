@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.assistant.R
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.ui.components.readableContentWidth
@@ -78,12 +80,24 @@ fun InterviewReportScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item { SummaryCard(uiState) }
-                items(uiState.questionReports) { report ->
+                uiState.questionReports.forEachIndexed { i, report ->
+                    val stageNumber = report.stageNumber
+                    if (stageNumber != null && stageNumber != uiState.questionReports.getOrNull(i - 1)?.stageNumber) {
+                        item(key = "stage-$stageNumber") {
+                            Text(
+                                stringResource(R.string.interview_report_stage, stageNumber, report.stageTitle.orEmpty()),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    item(key = "q-${report.index}") {
                     QuestionReportCard(
                         report = report,
                         feedbackMap = uiState.feedbackByAssessmentId,
                         onFeedback = viewModel::submitFeedback
                     )
+                    }
                 }
             }
         }
@@ -96,7 +110,8 @@ private fun SummaryCard(uiState: InterviewReportUiState) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(uiState.topic, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "${uiState.mode.name.lowercase().replaceFirstChar { it.uppercase() }} interview · ${uiState.questionReports.size} questions",
+                (uiState.loopTitle ?: "${uiState.mode.name.lowercase().replaceFirstChar { it.uppercase() }} interview") +
+                    " · ${uiState.questionReports.size} questions",
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(12.dp))
@@ -136,6 +151,14 @@ private fun QuestionReportCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Text("Question ${report.index + 1}", style = MaterialTheme.typography.labelMedium)
             Text(report.questionText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            report.speech?.let { speech ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.interview_report_speech, speech.wordsPerMinute, speech.fillers, speech.longPauses),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Spacer(Modifier.height(12.dp))
 
             AssessmentColumn(

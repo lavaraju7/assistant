@@ -173,7 +173,7 @@ private fun RecommendationReason.tagRes(): Int = when (this) {
 private fun PracticeActivity.icon(): ImageVector = when (type) {
     ActivityType.DRILL -> Icons.Default.Mic
     ActivityType.CONVERSATION -> Icons.Default.Chat
-    ActivityType.INTERVIEW -> when (interviewMode) {
+    ActivityType.INTERVIEW -> if (loopId != null) Icons.Default.Route else when (interviewMode) {
         InterviewMode.BEHAVIOURAL -> Icons.Default.Groups
         InterviewMode.SCENARIO -> Icons.Default.Route
         else -> Icons.Default.Psychology

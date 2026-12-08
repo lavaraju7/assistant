@@ -90,7 +90,7 @@ object LearningPlanner {
                 ActivityType.DRILL -> activity.exerciseId in exercises
                 ActivityType.CONVERSATION -> todaySessions.any { it.type == SessionType.CHAT }
                 ActivityType.INTERVIEW -> todaySessions.any {
-                    it.type == SessionType.INTERVIEW && it.mode.equals(activity.interviewMode?.name, ignoreCase = true)
+                    it.type == SessionType.INTERVIEW && it.mode.equals(activity.interviewSessionMode, ignoreCase = true)
                 }
             }
         }.map { it.id }.toSet()
@@ -108,7 +108,7 @@ object LearningPlanner {
         ActivityType.CONVERSATION -> Session(id = "plan:${activity.id}:$at", type = SessionType.CHAT, mode = "chat", startedAt = at, endedAt = at, status = SessionStatus.COMPLETED)
         ActivityType.INTERVIEW -> Session(
             id = "plan:${activity.id}:$at", type = SessionType.INTERVIEW,
-            mode = activity.interviewMode?.name?.lowercase().orEmpty(), startedAt = at, endedAt = at, status = SessionStatus.COMPLETED
+            mode = activity.interviewSessionMode.orEmpty(), startedAt = at, endedAt = at, status = SessionStatus.COMPLETED
         )
     }
 }

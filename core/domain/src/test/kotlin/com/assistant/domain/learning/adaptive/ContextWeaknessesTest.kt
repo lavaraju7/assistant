@@ -73,5 +73,10 @@ class ContextWeaknessesTest {
         assertEquals("PRACTICE:explain_60s", PracticeActivityCatalog.byId("drill:explain_60s")!!.contextKey)
         assertEquals("PRACTICE:explain_60s", ObservationContext.of(Session("p", SessionType.PRACTICE, "explain_60s")).key)
         assertEquals("INTERVIEW:technical", ObservationContext.of(Session("i", SessionType.INTERVIEW, "technical")).key)
+        // P2.5 loops record their loop id as the session mode.
+        assertEquals(
+            ObservationContext.of(Session("l", SessionType.INTERVIEW, "loop_senior_lead")).key,
+            PracticeActivityCatalog.byId("loop:senior_lead")!!.contextKey
+        )
     }
 }

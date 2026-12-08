@@ -42,5 +42,5 @@ val PracticeActivity.contextKey: String
     get() = when (type) {
         ActivityType.DRILL -> "${SessionType.PRACTICE.name}:${exerciseId.orEmpty().lowercase()}"
         ActivityType.CONVERSATION -> SessionType.CHAT.name
-        ActivityType.INTERVIEW -> "${SessionType.INTERVIEW.name}:${interviewMode?.name.orEmpty().lowercase()}"
+        ActivityType.INTERVIEW -> "${SessionType.INTERVIEW.name}:${interviewSessionMode.orEmpty()}"
     }

@@ -294,7 +294,7 @@ object ActivityRanker {
         fun lastPractised(activity: PracticeActivity): Long? = when (activity.type) {
             ActivityType.DRILL -> activity.exerciseId?.let { lastAttemptByExercise[it] }
             ActivityType.CONVERSATION -> lastChat
-            ActivityType.INTERVIEW -> activity.interviewMode?.let { lastInterviewByMode[it.name.lowercase()] }
+            ActivityType.INTERVIEW -> activity.interviewSessionMode?.let { lastInterviewByMode[it] }
         }
 
         fun lastPractisedTrack(track: LearningTrack, catalog: List<PracticeActivity>): Long? =

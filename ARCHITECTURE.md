@@ -340,6 +340,14 @@ Configure(mode, topic, difficulty, pack) → Ask → AwaitAnswer(text | voice) �
 - **Persistence:** state is written after every transition, so an interview killed mid-answer resumes at the same question (N3).
 - **Report:** per-question content and communication assessments, speech report when voice was used, and a summary produced from the stored assessments — not by asking the model to re-judge the whole interview.
 
+**Interview simulation (P2.5, SPEC section 15):**
+- **Interviewer styles** (`domain.interview.InterviewerStyle`, decision 63): a built-in catalog of the five G7 styles. Each has a short text block placed in `<coaching_policy>` for question prompts only, and a policy enforced by code: follow-up budget per question, whether challenges are allowed, whether a hint may be offered. Evaluation prompts never receive the style (IS1).
+- **Stages and loops** (decision 64): `InterviewState` holds a list of stages (mode, topic, pack, question count, stage kind) and the current stage index; an interview saved before P2.5 decodes as one stage. Loop templates are a built-in catalog in code and appear as activities in `PracticeActivityCatalog`. One session per loop; state written after every transition.
+- **Carry-over:** before a stage starts, code builds a short note from earlier stages' stored content bands (weakest dimensions), inserted as reference material in the question prompt. Never sent to evaluation (IS4).
+- **Stage kinds** (decisions 65, 66): standard (today's flow), project deep-dive (a fixed probe order tracked in state; code asks the next probe after each answer, with no `Decide` call), system design (a text outline joined into the answer) and coding discussion (approach, complexity, edge cases, optional code shown in monospace and never run).
+- **Voice answers** (decision 67): the record → VAD → ASR → speech-report pipeline moves out of `PracticeViewModel` into one shared class used by Practice and interviews. The transcript is the answer; the speech report is stored with the recording and linked to the turn. The live coach follows its setting, off by default in interviews.
+- **Evaluation timing** (decision 68): in a loop, each stage's answers are evaluated in the background when the stage ends; the report waits for all of them. Single interviews keep evaluating after each question.
+
 ## 10. Knowledge repository (F8)
 
 **Ingestion:** file picker → copy into app storage → parse → chunk → embed → index. Runs as a resumable foreground job; each document has a status (`pending`, `indexing`, `ready`, `failed` with reason).
@@ -560,6 +568,14 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 59 | Drill effects are shown as before-and-after associations with counts and are not used in ranking. (Owner, 2026-12-08, P2.4 A5.) | rank drills by effect | Little data and many causes; not proof. |
 | 60 | Ranking: a slipping skill weighs like a due review; a weak context boosts its activities; weak topics lead interview topic suggestions. (Owner, 2026-12-08, P2.4 A6.) | leave ranking unchanged | Slips were computed but never acted on. |
 | 61 | The learning plan covers 7 days, is recomputed daily from history within the preferred minutes, and is not stored. (Owner, 2026-12-08, P2.4 A7.) | a fixed weekly plan saved on Monday | Needs storage and goes stale when the user misses a day. |
+| 62 | P2.5 covers styles, loops with carry-over, deep-dive probes, text system-design and coding stages, voice answers and the content-evaluation fix in one milestone. (Owner, 2026-12-08, P2.5 B1.) | split into P2.5a and P2.5b | One coherent interview overhaul. |
+| 63 | Interviewer styles are the five G7 styles in a fixed built-in catalog with code-enforced limits; the last choice is remembered per mode; styles never affect scoring. (Owner, 2026-12-08, P2.5 B2.) | learn a preferred style from behaviour | Learning would infer things about the user (Hard Rule 7); remembering a choice does not. |
+| 64 | Loops are two or three built-in templates in code, shown as activities, one session per loop. (Owner, 2026-12-08, P2.5 B3.) | loops defined in packs; user-made loops | Packs stay text-only; user-made loops later. |
+| 65 | Follow-up trees are fixed probe plans for deep-dives, tracked in code; other stages keep `Decide` with style limits. (Owner, 2026-12-08, P2.5 B4.) | model-drafted follow-up tree | Fragile on a small model and hard to validate. |
+| 66 | Whiteboard and coding are text only: a system-design outline and an optional code field, never executed. (Owner, 2026-12-08, P2.5 B5.) | drawing canvas; code runner | Large UI work; the chat model would need images; running code is a risk. |
+| 67 | Voice answers in interviews through one shared pipeline extracted from Practice; the live coach follows its setting, off by default in interviews. (Owner, 2026-12-08, P2.5 B6.) | interviews stay typed | Carried in from Phase 1 (M6 Task 6). |
+| 68 | In a loop, a stage's answers are evaluated in the background when the stage ends; single interviews evaluate after each question as before. (Owner, 2026-12-08, P2.5 B7.) | evaluate after every question in loops too | About 2.4 minutes per evaluation would stall the loop. |
+| 69 | The interview content prompt is changed so wording and fluency cannot lower content bands; kept only if the golden set improves content and `correct_but_clumsy` while `wrong_but_fluent` stays 10/10. (Owner, 2026-12-08, P2.5 B8.) | leave the prompt | `correct_but_clumsy` scored 0/10 on 2026-12-08. |
 
 ## 18. Risk register
 

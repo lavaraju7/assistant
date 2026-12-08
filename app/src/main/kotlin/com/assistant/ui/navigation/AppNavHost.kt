@@ -95,15 +95,15 @@ object Destinations {
     const val REPLAY = "replay/{recordingId}"
     const val CHAT = "chat?sessionId={sessionId}"
     const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}&answerText={answerText}"
-    const val INTERVIEW = "interview?mode={mode}&sessionId={sessionId}"
+    const val INTERVIEW = "interview?mode={mode}&sessionId={sessionId}&loop={loop}"
     const val INTERVIEW_REPORT = "interview_report/{sessionId}"
 
     fun practiceRoute(exerciseId: String? = null): String =
         if (!exerciseId.isNullOrBlank()) "practice?exerciseId=$exerciseId" else "practice"
 
     /** With [sessionId], the interview screen continues that unfinished interview (M10 Task 6). */
-    fun interviewRoute(mode: InterviewMode, sessionId: String? = null): String =
-        "interview?mode=${mode.name}" + (sessionId?.let { "&sessionId=$it" } ?: "")
+    fun interviewRoute(mode: InterviewMode, sessionId: String? = null, loopId: String? = null): String =
+        "interview?mode=${mode.name}" + (sessionId?.let { "&sessionId=$it" } ?: "") + (loopId?.let { "&loop=$it" } ?: "")
 
     fun interviewReportRoute(sessionId: String): String = "interview_report/$sessionId"
 
@@ -124,7 +124,7 @@ object Destinations {
     fun activityRoute(activity: PracticeActivity): String = when (activity.type) {
         ActivityType.DRILL -> practiceRoute(activity.exerciseId)
         ActivityType.CONVERSATION -> chatRoute()
-        ActivityType.INTERVIEW -> interviewRoute(activity.interviewMode ?: InterviewMode.TECHNICAL)
+        ActivityType.INTERVIEW -> interviewRoute(activity.interviewMode ?: InterviewMode.TECHNICAL, loopId = activity.loopId)
     }
 
     private fun interviewModeOf(mode: String): InterviewMode =
@@ -392,6 +392,11 @@ fun AppNavHost(
                     defaultValue = InterviewMode.TECHNICAL.name
                 },
                 navArgument("sessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("loop") {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null

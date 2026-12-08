@@ -628,6 +628,72 @@ Context-aware delivery assessment and speaking-style comparison (also G2) are le
 | A6 | Ranking changes | A slipping skill weighs like a due review; a weak spot boosts activities in that situation; weak topics come first in interview topic suggestions. |
 | A7 | Learning plan | A 7-day plan recomputed every day from history, filling the preferred minutes per day; nothing stored; done items ticked from actual practice. Alternative: a fixed weekly plan saved on Monday (needs storage, goes stale). |
 
+## P2.5 — Interview simulation (approved 2026-12-08)
+
+**Status:** drafted 2026-12-08 at the owner's request after P2.4; the owner accepted B1–B8 the same day (decisions 62–69). Tasks 1–10 done in code 2026-12-08; Task 11 build passed, device checks pending (PROGRESS.md).
+
+**Goal (G4, G7, SPEC section 7):** interviews that feel like a real loop. Several stages in one sitting, interviewers with a chosen style, project deep-dives that probe in a planned order, system-design and coding discussions, spoken answers, and later stages that take earlier answers into account. Scoring stays independent of the style, and content correctness is scored more fairly than today.
+
+### Where we start (found 2026-12-08 reading code)
+
+- **One state machine, three modes** (technical, behavioural, scenario; ARCHITECTURE section 9). Each interview has one topic, one pack, one difficulty that adapts (F7.7), at most two follow-ups per question, and challenge mode as a switch. The model's `Decide` call picks follow-up, challenge or next; code enforces the limits.
+- **No interviewer style:** the question prompt has one fixed voice. `<coaching_policy>` was designed to take a second style block (ARCHITECTURE section 8), but no style exists.
+- **No stages:** an interview is a flat list of questions. Earlier answers reach later questions only through the asked-question summaries (to avoid repeats), not through how the user did.
+- **Packs:** six built in. `pack-senior-engineer-interview` and `pack-leadership-communication` already cover senior and leadership questions.
+- **Typed answers only.** The record → VAD → ASR → speech report pipeline lives inside `PracticeViewModel` (685 lines) and is not reusable as it stands. The live coach (P2.3) is Practice-only (decision 54).
+- **Content evaluation is weak where it matters** (golden set 2026-12-08, Gemma 4 E2B): content 10/20 within one band. `correct_but_clumsy` gets 0/10: correct answers that are badly expressed get 1–3 instead of 5. `wrong_but_fluent` is 10/10. Each evaluation takes about 2.4 minutes on the phone.
+- `InterviewEngine.suggestAdaptiveTopics()` exists but nothing calls it. P2.4 added topic chips in the interview ViewModel instead.
+
+### Tasks
+
+1. **Docs.** SPEC section 15 (requirement ids IS1–IS9), ARCHITECTURE section 9 (stages, styles, probes, voice) and decisions for B1–B8. **Done 2026-12-08** (decisions 62–69).
+2. **Interviewer styles (domain).** *(Done 2026-12-08.)* A built-in catalog `InterviewerStyle`: strict interviewer, patient mentor, technical reviewer, direct communication coach, presentation coach. Each has a short validated text block for `<coaching_policy>` and code-enforced policy: follow-up budget, whether challenges are allowed, whether a hint may be offered. Question prompt version bump. The evaluation prompts do not see the style. JVM tests: policy limits, and that the evaluation prompt is the same for every style.
+3. **Stages (domain).** *(Done 2026-12-08.)* `InterviewState` gains a list of stages (mode, topic, pack, question count, optional probe plan) and the current stage. Older saved interviews decode as one stage. The engine moves to the next stage when a stage's questions are done and writes state after every step (N3). JVM tests, including resuming mid-stage.
+4. **Loop templates.** *(Done 2026-12-08: software engineer loop has 1 technical and 1 coding stage instead of 2 technical.)* A built-in catalog of loops, for example "Software engineer loop" (warm-up behavioural, 2 technical, 1 system design, 1 behavioural) and "Senior / lead loop" (project deep-dive, system design, leadership scenario), each with its estimated minutes. Loops appear as activities in `PracticeActivityCatalog`, so the ranker and the plan can offer them.
+5. **Carry-over between stages.** *(Done 2026-12-08.)* Before each new stage, code builds a short note from the stored assessments of earlier stages (for example "earlier answers were weakest on trade-off analysis"). It goes into the question prompt as reference material, never into evaluation. JVM tests: the note comes only from stored bands.
+6. **Project deep-dive with a probe plan.** *(Done 2026-12-08.)* A stage type that asks the user to pick a project, then probes in a fixed order: context, your role, key decisions and trade-offs, result and evidence, what you would change. Code tracks which probes are covered and asks the next one after each answer, with no `Decide` call (B4). JVM tests for the probe order and the budget.
+7. **System design and coding discussion.** *(Done 2026-12-08.)* A system-design stage gives a text outline to fill (requirements, components, data, scale, trade-offs) that is joined into the answer. A coding stage discusses approach, complexity and edge cases, with an optional code field shown in monospace. Code is never run. Rubric dimensions unchanged.
+8. **Voice answers.** *(Done in code 2026-12-08; model swap time pending device.)* Extract the record → VAD → ASR → speech-report pipeline from `PracticeViewModel` into one reusable class, without changing Practice's behaviour (its existing tests must pass unchanged). Interviews offer "Answer by voice": the transcript becomes the answer, and the speech report is stored with the turn and shown in the interview report. The live coach applies if the owner wants (B6). Device check of the model swap time between Whisper and the chat model.
+9. **Content evaluation fix.** *(Prompt 1.5.0 done 2026-12-08; golden-set rerun pending device.)* Interview content prompt version bump: score correctness and depth from the substance only, and say explicitly that clumsy wording, grammar and filler must not lower content bands (the mirror of F7.9). Rerun both interview golden-set gates at the end.
+10. **UI.** *(Done 2026-12-08.)* Interview setup: choose single interview or loop, and the interviewer style (remembered per mode). Stage progress ("Stage 2 of 4: System design") and a per-stage section in the report. Strings in resources. ViewModel tests.
+11. **Validation.** *(`./gradlew build` passed 2026-12-08; device checks pending.)* JVM tests, `./gradlew build`, offline guard. Device checks with the deferred P2.2–P2.4 checks: a full loop with resume after killing the app, a voice answer, and the interview golden set.
+
+### Requirements (SPEC section 15)
+
+- **IS1** The interviewer style changes only how questions are asked and which follow-up actions are allowed; it never changes scores, rubrics or evaluation prompts.
+- **IS2** Style limits (follow-up budget, challenges, hints) are enforced in code, whatever the model returns.
+- **IS3** A loop runs its stages in order in one session, saves after every step and resumes at the same stage and question.
+- **IS4** Carry-over notes come only from stored assessments, are labelled as reference material, and never reach evaluation.
+- **IS5** A deep-dive probes in a fixed order, and a probe already covered is not offered again.
+- **IS6** Code typed in a coding stage is never executed.
+- **IS7** A voice answer stores its transcript and speech report; measured delivery and AI content judgments stay apart in the report (Hard Rule 5).
+- **IS8** Content bands depend on substance; delivery and wording are scored only in the communication rubric (F7.9 both ways).
+- **IS9** Everything stays offline and on the device; no new dependency.
+
+### Acceptance
+
+- JVM tests for styles, stages, carry-over, probes and the extracted voice pipeline; Practice tests unchanged and passing; `./gradlew build` and the offline guard pass.
+- Device (deferred to the end): a 4-stage loop survives killing the app mid-stage; a voice answer produces transcript, report and speech section; interview golden set reaches content ≥ 12/20 within one band, `correct_but_clumsy` ≥ 6/10, and `wrong_but_fluent` stays 10/10.
+
+### Risks
+
+- **Time:** a 5-question loop with content and communication evaluation after each answer is about 25 minutes of model time on the phone (2.4 minutes per evaluation). B7 proposes evaluating at the end of each stage in the background so the interview keeps moving.
+- **Model swaps for voice:** Whisper and the chat model may not both fit in memory, so every voice answer may unload and reload the chat model. Not measured yet.
+- **Small-model instruction following:** styles and probe plans rely on Gemma 4 E2B keeping to a short instruction. That is why the limits are in code (IS2, IS5).
+
+### Owner decisions (accepted 2026-12-08)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| B1 | Scope of P2.5 | Styles, loops with carry-over, deep-dive probes, text system-design and coding stages, voice answers and the content-evaluation fix, all in P2.5. Alternative: split into P2.5a (styles, loops, voice) and P2.5b (deep-dive, design and coding stages, evaluation fix). |
+| B2 | Interviewer styles | The five G7 styles as a fixed built-in catalog with code-enforced limits; the last choice is remembered per mode. "Learned preferences" means remembering choices only, never inferring anything about the user (Hard Rule 7). Styles never affect scoring (IS1). |
+| B3 | Loops | Two or three built-in loop templates in code, not in packs, shown as activities so Home and the plan can suggest them. One session per loop. User-made loops later. |
+| B4 | Follow-up trees | Fixed probe plans for deep-dives, tracked in code; other stages keep today's `Decide` with style limits. Alternative: let the model draft a follow-up tree up front (fragile on a small model, hard to validate). |
+| B5 | Whiteboard and coding | Text only: an outline for system design and an optional code field for coding, never executed. No drawing canvas (large UI work; the chat model would need images). |
+| B6 | Voice answers | Yes: extract Practice's pipeline into a shared class and offer voice in every stage. The live coach follows the Practice setting, off by default in interviews. |
+| B7 | When answers are evaluated | Evaluate each stage's answers in the background when the stage ends, so the next stage starts at once; the report waits for all of them. Today's behaviour (evaluate after each question) stays for single interviews. |
+| B8 | Content evaluation fix | Change the content prompt (version bump) so wording and fluency cannot lower content bands, and rerun the golden set; keep it only if content and `correct_but_clumsy` improve and `wrong_but_fluent` stays 10/10. |
+
 ## Requirement coverage
 
 | Definition of Done | Milestone |
