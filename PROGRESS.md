@@ -55,8 +55,8 @@ The full Phase 1 log (every task, device run, benchmark and superseded investiga
   - A golden test passing does not mean its gate was met: scores go only to logcat, so save it to a file (`logcat -s DeviceEvalBenchmark DeviceInterviewGolden > file`) before starting.
   - **Test fixes (no app code changed):** catalog test accepts per-file hashes; analytics test scrolls to off-screen text; playback test records 1.5 s (980 ms was captured in a 1.2 s window).
   - **Gradle lost the instrumentation stream** during a long test and uninstalled the running app. Long device runs: use `adb shell nohup am instrument ... &`.
-- **Cleanup and release (2026-12-08):** app, test package and `/data/local/tmp` files removed from XT2571-1 (not from the Edge 60 Pro, which was disconnected). M10, M11, P2.1 and P2.2 committed to `main` and pushed. Release APK (0.1.0, debug-key signed) uploaded as a **draft** GitHub release because the repository is public.
-- **Next step:** owner decides whether to publish the draft release, then the P2.2 voice checks below.
+- **Cleanup and release (2026-12-08):** app, test package and `/data/local/tmp` files removed from XT2571-1 (not from the Edge 60 Pro, which was disconnected). M10, M11, P2.1 and P2.2 committed to `main` and pushed. Release APK (0.1.0, debug-key signed) uploaded as a draft GitHub release, then published as `v0.1.0` at the owner's request (public).
+- **Next step:** the P2.2 voice checks below (install the release APK).
 - **Still pending (P2.2 acceptance, needs a person):** 60 s answer with five deliberate "um"s (filler recall with and without the aligner), replay word timing within about 0.3 s, analysis time under 1.5x.
 - **Blocked on:** nothing in code. Device checks for Tasks 2 and 3a wait for the phone (see Recent work).
 - **Device state (2026-12-06):** the M10 debug build is installed on the Motorola (profile "Tester", priorities 60/40 with one objective), airplane mode on. Test model files are in `/data/local/tmp/llama/models` again (including `gemma-4-E2B-it.litertlm`), which corrects the note below. No chat model is installed inside the app.
