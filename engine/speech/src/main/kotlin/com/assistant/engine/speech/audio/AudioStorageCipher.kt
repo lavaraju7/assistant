@@ -82,6 +82,9 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
             0x45, 0x4E, 0x43, 0x57, 0x41, 0x56, 0x30, 0x31
         ) // "ENCWAV01"
 
+        /** Size of the canonical 16-bit PCM WAV header written by the decrypt helpers. */
+        const val WAV_HEADER_BYTES = 44
+
         /** The writer never encrypts more than this many plaintext bytes in one chunk. */
         const val MAX_CHUNK_PLAINTEXT_BYTES = 1 shl 20 // 1 MiB
 
@@ -181,6 +184,21 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
         }
     }
 
+    /**
+     * The whole recording as a standard WAV image in memory, for playback through a
+     * [android.media.MediaDataSource]: no plaintext copy is written to disk (PRAGMA_FINDINGS O13).
+     */
+    fun decryptToWavBytes(
+        encryptedFile: File,
+        sampleRate: Int = 16000,
+        channels: Int = 1
+    ): ByteArray {
+        val samples = decryptToShortArray(encryptedFile)
+        val out = java.io.ByteArrayOutputStream(WAV_HEADER_BYTES + samples.size * 2)
+        writeStandardWavToStream(out, samples, sampleRate, channels)
+        return out.toByteArray()
+    }
+
     fun decryptToWavStream(
         encryptedFile: File,
         out: OutputStream,
@@ -205,7 +223,7 @@ class AudioStorageCipher(private val keySource: AudioKeySource) {
         val totalDataLen = totalAudioLen + 36
         val byteRate = sampleRate * channels * 2
 
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        val header = ByteBuffer.allocate(WAV_HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         header.put("RIFF".toByteArray())
         header.putInt(totalDataLen.toInt())
         header.put("WAVE".toByteArray())

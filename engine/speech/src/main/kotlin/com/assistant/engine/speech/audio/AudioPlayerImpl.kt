@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,10 +37,12 @@ class AudioPlayerImpl @Inject constructor(
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     private var mediaPlayer: MediaPlayer? = null
-    private var tempWavFile: File? = null
+    /** Bumped by every prepare and release, so a preparation that was overtaken is discarded. */
+    private var preparation = 0L
     private var progressJob: Job? = null
     private val playerScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
 
+    // Earlier versions decrypted to playback_temp_*.wav in the cache folder; remove any left behind.
     init {
         cleanupOrphanedCacheFiles()
     }
@@ -56,70 +61,95 @@ class AudioPlayerImpl @Inject constructor(
 
     override suspend fun prepare(sourceUri: String) = withContext(Dispatchers.Main.immediate) {
         cleanUp()
+        val generation = preparation
         _state.value = PlaybackState(status = PlaybackStatus.PREPARING)
 
+        var player: MediaPlayer? = null
         try {
             val encryptedFile = File(sourceUri)
             if (!encryptedFile.exists()) {
                 throw IllegalArgumentException("Recording file does not exist: $sourceUri")
             }
 
-            // Decrypt to transient cache file on IO dispatcher
-            val cacheFile = withContext(Dispatchers.IO) {
-                val file = File(context.cacheDir, "playback_temp_${System.currentTimeMillis()}.wav")
-                audioCipher.decryptToWavFile(encryptedFile, file, sampleRate = 16000, channels = 1)
-                file
+            // Decrypted into memory and served through a MediaDataSource: no plaintext WAV is
+            // ever written to the cache folder (O13).
+            val wavBytes = withContext(Dispatchers.IO) {
+                audioCipher.decryptToWavBytes(encryptedFile, sampleRate = 16000, channels = 1)
             }
-            tempWavFile = cacheFile
+            if (generation != preparation) return@withContext // released or re-prepared meanwhile
 
-            val player = MediaPlayer().apply {
+            val created = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .build()
                 )
-                setDataSource(cacheFile.absolutePath)
-                prepare()
-
-                setOnCompletionListener {
-                    stopProgressUpdates()
-                    _state.update { current ->
-                        current.copy(
-                            status = PlaybackStatus.COMPLETED,
-                            currentPositionMs = current.durationMs
-                        )
-                    }
-                }
-
-                setOnErrorListener { _, what, extra ->
-                    stopProgressUpdates()
-                    _state.update { current ->
-                        current.copy(
-                            status = PlaybackStatus.ERROR,
-                            errorMessage = "Playback error: what=$what, extra=$extra"
-                        )
-                    }
-                    true
-                }
+                setDataSource(InMemoryMediaDataSource(wavBytes))
+            }
+            player = created
+            awaitPrepared(created)
+            if (generation != preparation) {
+                created.release()
+                return@withContext
             }
 
-            mediaPlayer = player
-            val duration = player.duration.toLong().coerceAtLeast(0L)
+            created.setOnCompletionListener {
+                stopProgressUpdates()
+                _state.update { current ->
+                    current.copy(
+                        status = PlaybackStatus.COMPLETED,
+                        currentPositionMs = current.durationMs
+                    )
+                }
+            }
+            created.setOnErrorListener { _, what, extra ->
+                stopProgressUpdates()
+                _state.update { current ->
+                    current.copy(
+                        status = PlaybackStatus.ERROR,
+                        errorMessage = "Playback error: what=$what, extra=$extra"
+                    )
+                }
+                true
+            }
+
+            mediaPlayer = created
+            player = null
+            val duration = created.duration.toLong().coerceAtLeast(0L)
             _state.value = PlaybackState(
                 status = PlaybackStatus.PAUSED,
                 currentPositionMs = 0L,
                 durationMs = duration
             )
         } catch (e: CancellationException) {
+            player?.release()
             throw e
         } catch (e: Exception) {
+            player?.release()
+            if (generation != preparation) return@withContext
             cleanUp()
             _state.value = PlaybackState(
                 status = PlaybackStatus.ERROR,
                 errorMessage = e.message ?: "Failed to prepare audio player"
             )
         }
+    }
+
+    /** Prepares off the main thread (prepareAsync) and resumes on the player's callback (O13). */
+    private suspend fun awaitPrepared(player: MediaPlayer) = suspendCancellableCoroutine { continuation ->
+        player.setOnPreparedListener {
+            if (continuation.isActive) continuation.resume(Unit)
+        }
+        player.setOnErrorListener { _, what, extra ->
+            if (continuation.isActive) {
+                continuation.resumeWithException(
+                    IllegalStateException("Could not prepare playback: what=$what, extra=$extra")
+                )
+            }
+            true
+        }
+        player.prepareAsync()
     }
 
     override suspend fun play() = withContext(Dispatchers.Main.immediate) {
@@ -225,17 +255,6 @@ class AudioPlayerImpl @Inject constructor(
             mediaPlayer = null
         }
 
-        try {
-            tempWavFile?.let { file ->
-                if (file.exists()) {
-                    file.delete()
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (ignored: Exception) {
-        } finally {
-            tempWavFile = null
-        }
+        preparation++
     }
 }

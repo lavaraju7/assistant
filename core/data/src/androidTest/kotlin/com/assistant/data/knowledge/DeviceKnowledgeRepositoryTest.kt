@@ -46,7 +46,7 @@ class DeviceKnowledgeRepositoryTest {
             .allowMainThreadQueries()
             .build()
 
-        repository = KnowledgeRepositoryImpl(database.documentDao(), database.chunkDao())
+        repository = KnowledgeRepositoryImpl(database.documentDao(), database.chunkDao(), database)
         keywordSearch = KeywordSearchImpl(database.chunkDao())
     }
 

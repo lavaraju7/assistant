@@ -89,6 +89,20 @@ class AudioStorageCipherTest {
     }
 
     @Test
+    fun decryptToWavBytesMatchesTheWavFileWithoutWritingOne() {
+        val encryptedFile = tempFolder.newFile("bytes_speech.enc")
+        val outputWavFile = tempFolder.newFile("bytes_speech.wav")
+        val originalSamples = ShortArray(2400) { i -> (i % 300 - 150).toShort() }
+        cipher.createEncryptedWriter(encryptedFile, sampleRate = 16000, channels = 1).use { it.writeChunk(originalSamples) }
+
+        cipher.decryptToWavFile(encryptedFile, outputWavFile, sampleRate = 16000, channels = 1)
+        val inMemory = cipher.decryptToWavBytes(encryptedFile, sampleRate = 16000, channels = 1)
+
+        assertEquals(AudioStorageCipher.WAV_HEADER_BYTES + originalSamples.size * 2, inMemory.size)
+        assertArrayEquals(outputWavFile.readBytes(), inMemory)
+    }
+
+    @Test
     fun testCorruptHeaderThrowsIllegalArgumentException() {
         val corruptFile = tempFolder.newFile("corrupt.enc")
         corruptFile.writeBytes("NOT_AN_ENCRYPTED_FILE_HEADER_XYZ".toByteArray())
