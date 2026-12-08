@@ -1,5 +1,6 @@
 package com.assistant.feature.interview
 
+import com.assistant.domain.evaluation.meanBand
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -99,10 +100,6 @@ class InterviewReportViewModel @Inject constructor(
                 )
             }
 
-            val contentBands = reports.mapNotNull { it.contentAssessment }
-                .flatMap { it.report.dimensions.map { d -> d.band } }
-            val communicationBands = reports.mapNotNull { it.communicationAssessment }
-                .flatMap { it.report.dimensions.map { d -> d.band } }
 
             _uiState.update {
                 it.copy(
@@ -111,8 +108,8 @@ class InterviewReportViewModel @Inject constructor(
                     topic = state.stages.firstOrNull()?.topic ?: state.topic,
                     loopTitle = state.loopId?.let { id -> LoopCatalog.byId(id)?.title },
                     questionReports = reports,
-                    averageContentBand = contentBands.takeIf { b -> b.isNotEmpty() }?.average(),
-                    averageCommunicationBand = communicationBands.takeIf { b -> b.isNotEmpty() }?.average()
+                    averageContentBand = meanBand(reports.mapNotNull { it.contentAssessment }),
+                    averageCommunicationBand = meanBand(reports.mapNotNull { it.communicationAssessment })
                 )
             }
         }

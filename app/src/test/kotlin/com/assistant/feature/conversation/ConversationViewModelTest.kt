@@ -92,7 +92,15 @@ class ConversationViewModelTest {
     }
 
     @Test
-    fun aSentMessageStreamsThenSavesBothTurns() = runTest(dispatcher) {
+    fun theNamedModelIsTheOneChatsRunOnWhenBothAreInstalled() = runTest(dispatcher) {
+        // The resolver prefers the main chat model; the screen must name that one, whatever the list order.
+        models.models.value = listOf(installedModel(ModelRole.CHAT_FALLBACK, id = "small"), installedModel(ModelRole.CHAT, id = "main"))
+        val vm = viewModel().also { advanceUntilIdle() }
+        assertEquals("Model main", vm.uiState.value.activeModelName)
+    }
+
+    @Test
+    fun aSentMessageStreamsThenSavesBothTurns()= runTest(dispatcher) {
         val hold = CompletableDeferred<Unit>()
         engine.hold = hold
         val vm = viewModel().also { advanceUntilIdle() }

@@ -1,5 +1,6 @@
 package com.assistant.feature.home
 
+import com.assistant.domain.model.activeModelFor
 import com.assistant.domain.common.AppDispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -156,7 +157,7 @@ class HomeViewModel @Inject constructor(
         val requiredRoles = (recommendation as? RecommendationResult.Recommended)
             ?.recommendation?.requiredModelRoles.orEmpty()
 
-        val chatModel = installed.firstOrNull { it.role == ModelRole.CHAT || it.role == ModelRole.CHAT_FALLBACK }
+        val chatModel = activeModelFor(ModelRole.CHAT, base.models)
         return HomeUiState(
             isLoading = false,
             userName = base.profile?.name.orEmpty(),

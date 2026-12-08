@@ -23,8 +23,8 @@ import javax.inject.Inject
 data class SettingsUiState(
     val name: String = "",
     val goals: String = "",
-    val temperature: Float = 0.7f,
-    val contextLength: Int = 4096,
+    val temperature: Float = ProfilePreferences.DEFAULT_TEMPERATURE,
+    val contextLength: Int = ProfilePreferences.DEFAULT_CONTEXT_LENGTH,
     val fillerLexicon: FillerLexicon = FillerLexicon.DEFAULT,
     val audioRetentionPolicy: AudioRetentionPolicy = AudioRetentionPolicy.KEEP_FOREVER,
     val liveCoachLevel: LiveCoachLevel = LiveCoachLevel.GENTLE,

@@ -22,6 +22,16 @@ data class ModelAvailability(
 fun ModelRole.isSatisfiedBy(available: Set<ModelRole>): Boolean =
     this in available || (this == ModelRole.CHAT && ModelRole.CHAT_FALLBACK in available)
 
+/**
+ * The installed model work for [role] runs on: the first installed model of that role, and for chat
+ * the fallback chat model when no main one is installed. The residency resolver loads this one, so
+ * every screen that names the model must use it too (PRAGMA_FINDINGS G4).
+ */
+fun activeModelFor(role: ModelRole, models: List<InstalledModel>): InstalledModel? {
+    fun installed(r: ModelRole) = models.firstOrNull { it.role == r && it.status == ModelStatus.INSTALLED }
+    return installed(role) ?: if (role == ModelRole.CHAT) installed(ModelRole.CHAT_FALLBACK) else null
+}
+
 object ModelAvailabilityRule {
 
     /**

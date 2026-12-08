@@ -217,10 +217,7 @@ class ProgressViewModel @Inject constructor(
             .mapKeys { (exId, _) -> exerciseMap[exId]?.title ?: exId.replace('_', ' ') }
             .mapValues { it.value.size }
 
-        val sortedAttempts = attempts.sortedBy { it.completedAt }
-        val halfAttempts = sortedAttempts.size / 2
-        val prevAttemptsCount = if (sortedAttempts.size >= 2) halfAttempts else 0
-        val thisAttemptsCount = if (sortedAttempts.size >= 2) sortedAttempts.size - halfAttempts else sortedAttempts.size
+        val (prevAttemptsCount, thisAttemptsCount) = PeriodComparison.periodSizes(attempts.size)
 
         return ProgressUiState(
             measuredPaceTrend = paceTrend,

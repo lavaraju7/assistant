@@ -15,10 +15,16 @@ data class PeriodComparison(
     companion object {
         private const val NEAR_ZERO = 0.001f
 
+        /**
+         * How many of [count] items, oldest first, belong to the previous period and to this one: the
+         * older half (rounded down) and the rest. Shared by [of] and the exercise counts (G4).
+         */
+        fun periodSizes(count: Int): Pair<Int, Int> = (count / 2) to (count - count / 2)
+
         /** Null with fewer than two values, since there is nothing to compare. */
         fun of(valuesOldestFirst: List<Float>, lowerIsBetter: Boolean): PeriodComparison? {
             if (valuesOldestFirst.size < 2) return null
-            val mid = valuesOldestFirst.size / 2
+            val mid = periodSizes(valuesOldestFirst.size).first
             val previous = valuesOldestFirst.subList(0, mid).average().toFloat()
             val current = valuesOldestFirst.subList(mid, valuesOldestFirst.size).average().toFloat()
             val change = if (previous > NEAR_ZERO) (current - previous) / previous * 100f else 0f

@@ -31,4 +31,20 @@ class PeriodComparisonTest {
     fun aZeroPreviousMeanGivesNoPercentage() {
         assertEquals(0f, PeriodComparison.of(listOf(0f, 5f), lowerIsBetter = true)!!.percentChange, 0f)
     }
+
+    @Test
+    fun periodSizesSplitTheOlderHalfRoundedDownFromTheRest() {
+        assertEquals(0 to 0, PeriodComparison.periodSizes(0))
+        assertEquals(0 to 1, PeriodComparison.periodSizes(1))
+        assertEquals(1 to 1, PeriodComparison.periodSizes(2))
+        assertEquals(2 to 3, PeriodComparison.periodSizes(5))
+    }
+
+    @Test
+    fun countsAndAveragesUseTheSameSplit() {
+        // Five values: the previous period is the first two, as periodSizes says.
+        val result = PeriodComparison.of(listOf(1f, 3f, 10f, 10f, 10f), lowerIsBetter = false)!!
+        assertEquals(2f, result.previousPeriodAvg, 0f)
+        assertEquals(10f, result.thisPeriodAvg, 0f)
+    }
 }

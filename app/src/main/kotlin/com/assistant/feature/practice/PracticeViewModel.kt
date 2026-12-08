@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.domain.speech.live.InputLevel
 import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.profile.ProfilePreferences
@@ -55,8 +56,6 @@ import java.util.UUID
 import javax.inject.Inject
 import com.assistant.di.AppModule
 import javax.inject.Named
-import kotlin.math.log10
-import kotlin.math.sqrt
 
 enum class RecordingState {
     IDLE,
@@ -101,7 +100,7 @@ data class LevelMeterState(
     val recentAmplitudes: List<Float> = emptyList()
 ) {
     companion object {
-        const val SILENT_DBFS = -100.0
+        const val SILENT_DBFS = InputLevel.SILENT_DBFS
         const val METER_HISTORY = 30
     }
 }
@@ -283,11 +282,11 @@ class PracticeViewModel @Inject constructor(
                         .flowOn(dispatchers.default)
                 }
                 // The level is computed on the work dispatcher, not per frame on the main thread (O7).
-                stream.map { (frame, nudge) -> LevelFrame(frame.timestampMs, nudge, calculateRmsDbfs(frame.samples)) }
+                stream.map { (frame, nudge) -> LevelFrame(frame.timestampMs, nudge, InputLevel.dbfs(frame.samples)) }
                     .flowOn(dispatchers.default)
                     .collect { (timestampMs, nudge, dbfs) ->
                     nudge?.let(::showNudge)
-                    val normalized = dbfsToNormalized(dbfs)
+                    val normalized = InputLevel.meterPosition(dbfs)
                     val elapsedSec = timestampMs / 1000L
 
                     if (amplitudeHistory.size == LevelMeterState.METER_HISTORY) amplitudeHistory.removeFirst()
@@ -553,23 +552,5 @@ class PracticeViewModel @Inject constructor(
     companion object {
         /** How long a live nudge stays on screen (decision 51). */
         const val NUDGE_VISIBLE_MS = 3_000L
-
-        fun calculateRmsDbfs(samples: ShortArray): Double {
-            if (samples.isEmpty()) return -100.0
-            var sumSquares = 0.0
-            for (s in samples) {
-                val norm = s.toDouble() / 32768.0
-                sumSquares += norm * norm
-            }
-            val rms = sqrt(sumSquares / samples.size)
-            if (rms <= 1e-5) return -100.0
-            val dbfs = 20.0 * log10(rms)
-            return dbfs.coerceIn(-100.0, 0.0)
-        }
-
-        fun dbfsToNormalized(dbfs: Double): Float {
-            val clamped = dbfs.coerceIn(-60.0, 0.0)
-            return ((clamped + 60.0) / 60.0).toFloat()
-        }
     }
 }

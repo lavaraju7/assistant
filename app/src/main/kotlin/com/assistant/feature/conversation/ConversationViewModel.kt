@@ -1,5 +1,6 @@
 package com.assistant.feature.conversation
 
+import com.assistant.domain.model.activeModelFor
 import com.assistant.domain.profile.ProfilePreferences
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -7,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import com.assistant.domain.llm.Sampling
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
-import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.session.ChatStreamEvent
 import com.assistant.domain.session.Session
@@ -61,10 +61,7 @@ class ConversationViewModel @Inject constructor(
     private fun checkChatModel() {
         viewModelScope.launch {
             modelRepository.getInstalledModels().collect { models ->
-                val chatModel = models.firstOrNull {
-                    (it.role == ModelRole.CHAT || it.role == ModelRole.CHAT_FALLBACK) &&
-                            it.status == ModelStatus.INSTALLED
-                }
+                val chatModel = activeModelFor(ModelRole.CHAT, models)
                 _uiState.update {
                     it.copy(
                         hasChatModel = chatModel != null,

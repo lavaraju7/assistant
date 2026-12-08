@@ -141,6 +141,13 @@ data class AssessmentRecord(
 )
 
 /**
+ * The mean band over every scored dimension of [records], or null when none was scored. A model
+ * opinion, shown as one (Hard Rule 5); it never changes a skill score (G4: was in the report screen).
+ */
+fun meanBand(records: List<AssessmentRecord>): Double? =
+    records.flatMap { record -> record.report.dimensions.map { it.band } }.takeIf { it.isNotEmpty() }?.average()
+
+/**
  * Deterministically computes assessment confidence according to ARCHITECTURE.md section 7.
  *
  * Confidence is [AssessmentConfidence.LOW] if:

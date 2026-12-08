@@ -1,6 +1,7 @@
 package com.assistant.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,5 +66,29 @@ class ModelAvailabilityRuleTest {
         val both = setOf(ModelRole.CHAT, ModelRole.ASR)
         val result = ModelAvailabilityRule.availability(both, installedRoles = both, loadedRoles = chat)
         assertEquals(ModelReadiness.INSTALLED_NOT_LOADED, result.readiness)
+    }
+
+    private fun model(role: ModelRole, id: String, status: ModelStatus = ModelStatus.INSTALLED) =
+        InstalledModel(id, role, "test", id, "$id.bin", "/$id", 1, "", status, "test")
+
+    @Test
+    fun theMainChatModelIsActiveWhateverTheListOrder() {
+        val models = listOf(model(ModelRole.CHAT_FALLBACK, "small"), model(ModelRole.CHAT, "main"))
+        assertEquals("main", activeModelFor(ModelRole.CHAT, models)?.id)
+    }
+
+    @Test
+    fun theFallbackIsUsedOnlyWithoutAnInstalledMainChatModel() {
+        val models = listOf(model(ModelRole.CHAT, "main", ModelStatus.DOWNLOADING), model(ModelRole.CHAT_FALLBACK, "small"))
+        assertEquals("small", activeModelFor(ModelRole.CHAT, models)?.id)
+        assertNull(activeModelFor(ModelRole.CHAT, listOf(model(ModelRole.CHAT, "main", ModelStatus.INCOMPATIBLE))))
+    }
+
+    @Test
+    fun otherRolesHaveNoFallback() {
+        val models = listOf(model(ModelRole.CHAT, "main"), model(ModelRole.ASR, "asr"))
+        assertEquals("asr", activeModelFor(ModelRole.ASR, models)?.id)
+        assertNull(activeModelFor(ModelRole.EMBEDDING, models))
+        assertNull("the fallback never stands in for a role other than chat", activeModelFor(ModelRole.CHAT_FALLBACK, listOf(model(ModelRole.CHAT, "main"))))
     }
 }
