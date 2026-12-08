@@ -1,5 +1,6 @@
 package com.assistant.engine.llm
 
+import com.assistant.domain.common.AppDispatchers
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.assistant.domain.llm.ChatMessage
@@ -35,7 +36,7 @@ class DeviceLlmEngineTest {
         assertTrue("Test model file must exist on device at $testModelPath", modelFile.exists())
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val llmEngine = LiteRtLmEngine(context)
+        val llmEngine = LiteRtLmEngine(context, dispatchers = AppDispatchers.platform())
 
         assertEquals(EngineState.Unloaded, llmEngine.state.value)
 

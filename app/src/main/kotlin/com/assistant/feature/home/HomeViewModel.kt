@@ -1,5 +1,6 @@
 package com.assistant.feature.home
 
+import com.assistant.domain.common.AppDispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.interview.InterviewEngine
@@ -31,8 +32,6 @@ import com.assistant.domain.session.ResumableSessions
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,14 +88,13 @@ class HomeViewModel @Inject constructor(
     private val learningRepository: LearningRepository? = null,
     private val learningPreferencesRepository: LearningPreferencesRepository? = null,
     private val residencyManager: ModelResidencyManager? = null,
-    private val interviewEngine: InterviewEngine? = null
+    private val interviewEngine: InterviewEngine? = null,
+    private val dispatchers: AppDispatchers
 ) : ViewModel() {
 
     /** Replaced in tests. */
     internal var clock: () -> Long = System::currentTimeMillis
     internal var zone: ZoneId = ZoneId.systemDefault()
-    /** Where Home is rebuilt (O8); read when collection starts, so tests can replace it first. */
-    internal var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -125,7 +123,7 @@ class HomeViewModel @Inject constructor(
                     val observations = learningRepository?.getAllObservations().orEmpty()
                     build(base, learning, observations)
                 }
-                .flowOn(workDispatcher)
+                .flowOn(dispatchers.default) // where Home is rebuilt (O8)
                 .collect { _uiState.value = it }
         }
     }

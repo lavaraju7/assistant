@@ -1,6 +1,5 @@
 package com.assistant.data.files
 
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
@@ -16,31 +15,24 @@ fun safeFileName(name: String): String? {
     return lastSegment.takeUnless { it.isEmpty() || it == "." || it == ".." || it.contains(Char(0)) }
 }
 
-/** Thrown by [copyBounded] when the stream is longer than its limit. */
+/** Thrown by [readBounded] when the stream is longer than its limit. */
 class SizeLimitExceededException(val limitBytes: Long) :
     IOException("File is larger than the limit of $limitBytes bytes")
 
 /**
- * Copies [input] into [dest], stopping with [SizeLimitExceededException] (and deleting the
- * partial file) as soon as more than [limitBytes] arrive, so a large pick never sits in memory.
- * Returns the number of bytes copied.
+ * Reads [input] into memory, stopping with [SizeLimitExceededException] as soon as more than
+ * [limitBytes] arrive, so an oversized pick is refused without being read whole.
  */
-fun copyBounded(input: InputStream, dest: File, limitBytes: Long): Long {
+fun readBounded(input: InputStream, limitBytes: Long): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
     var total = 0L
-    try {
-        dest.outputStream().use { out ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read == -1) break
-                total += read
-                if (total > limitBytes) throw SizeLimitExceededException(limitBytes)
-                out.write(buffer, 0, read)
-            }
-        }
-    } catch (e: Exception) {
-        dest.delete()
-        throw e
+    while (true) {
+        val read = input.read(buffer)
+        if (read == -1) break
+        total += read
+        if (total > limitBytes) throw SizeLimitExceededException(limitBytes)
+        out.write(buffer, 0, read)
     }
-    return total
+    return out.toByteArray()
 }

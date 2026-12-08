@@ -1,5 +1,6 @@
 package com.assistant.data.evaluation
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -24,7 +25,8 @@ object CoachingPackRepositoryFactory {
         return CoachingPackRepositoryImpl(
             context = context,
             dataStore = context.speechPreferencesDataStore,
-            packsDir = packsDir
+            packsDir = packsDir,
+            dispatchers = AppDispatchers.platform()
         )
     }
 }
@@ -51,20 +53,23 @@ object EvaluationDataModule {
     fun provideCoachingPackRepository(
         @ApplicationContext context: Context,
         dataStore: DataStore<Preferences>,
-        @Named("packsDir") packsDir: File
+        @Named("packsDir") packsDir: File,
+        dispatchers: AppDispatchers
     ): CoachingPackRepository {
         return CoachingPackRepositoryImpl(
             context = context,
             dataStore = dataStore,
-            packsDir = packsDir
+            packsDir = packsDir,
+            dispatchers = dispatchers
         )
     }
 
     @Provides
     @Singleton
     fun provideEvaluationRepository(
-        assessmentDao: AssessmentDao
+        assessmentDao: AssessmentDao,
+        dispatchers: AppDispatchers
     ): EvaluationRepository {
-        return EvaluationRepositoryImpl(assessmentDao)
+        return EvaluationRepositoryImpl(assessmentDao, dispatchers)
     }
 }

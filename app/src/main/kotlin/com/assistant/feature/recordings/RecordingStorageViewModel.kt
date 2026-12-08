@@ -1,7 +1,7 @@
 package com.assistant.feature.recordings
 
+import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -29,7 +29,8 @@ data class RecordingStorageUiState(
 @HiltViewModel
 class RecordingStorageViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
-    private val audioPlayer: AudioPlayer
+    private val audioPlayer: AudioPlayer,
+    private val dispatchers: AppDispatchers
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RecordingStorageUiState())
@@ -120,7 +121,7 @@ class RecordingStorageViewModel @Inject constructor(
         super.onCleared()
         // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
         // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.
-        CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
+        CoroutineScope(dispatchers.main.immediate + NonCancellable).launch {
             audioPlayer.release()
         }
     }

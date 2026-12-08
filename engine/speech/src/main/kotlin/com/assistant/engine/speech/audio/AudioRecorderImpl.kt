@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.speech.SpeechAudio
 import android.annotation.SuppressLint
 import android.media.AudioFormat
@@ -10,7 +11,6 @@ import com.assistant.domain.speech.AudioRecorder
 import com.assistant.domain.speech.RecordingInfo
 import com.assistant.domain.speech.RecordingTarget
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
@@ -31,10 +31,13 @@ import javax.inject.Singleton
 
 @Singleton
 class AudioRecorderImpl @Inject constructor(
-    private val audioCipher: AudioStorageCipher
+    private val audioCipher: AudioStorageCipher,
+    dispatchers: AppDispatchers
 ) : AudioRecorder {
 
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    // Not a native-engine dispatcher: the capture loop blocks for the whole recording, and
+    // pause, resume and stop must still run beside it.
+    private val dispatcher: CoroutineDispatcher = dispatchers.io
     private val mutex = Mutex()
 
     /** The recording in progress. Only its capture loop touches the AudioRecord and writer. */

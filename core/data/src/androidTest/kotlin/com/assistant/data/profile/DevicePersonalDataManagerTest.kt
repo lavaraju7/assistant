@@ -1,5 +1,6 @@
 package com.assistant.data.profile
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -143,7 +144,8 @@ class DevicePersonalDataManagerTest {
                 override suspend fun setActivePack(id: String, version: String) = com.assistant.domain.common.DomainResult.Success(Unit)
                 override suspend fun installPack(jsonContent: String) = com.assistant.domain.common.DomainResult.Failure("unused")
                 override suspend fun deletePack(id: String, version: String) = com.assistant.domain.common.DomainResult.Success(Unit)
-            }
+            },
+            dispatchers = AppDispatchers.platform()
         )
     }
 

@@ -1,5 +1,6 @@
 package com.assistant.speech
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
@@ -16,7 +17,6 @@ import com.assistant.domain.speech.live.LiveCoachSession
 import com.assistant.domain.speech.live.LiveNudge
 import com.assistant.domain.speech.live.SyllableRateEstimator
 import com.assistant.domain.profile.ProfilePreferences
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -66,7 +66,8 @@ class SpokenAnswerRecorder @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val speechSettingsRepository: SpeechSettingsRepository,
     private val residencyManager: ModelResidencyManager,
-    private val pipeline: SpeechAnalysisPipeline
+    private val pipeline: SpeechAnalysisPipeline,
+    private val dispatchers: AppDispatchers
 ) : SpokenAnswerInput {
 
     private var liveCoach: LiveCoachSession? = null
@@ -98,7 +99,7 @@ class SpokenAnswerRecorder @Inject constructor(
         } else {
             vadEngine.activity(frames)
                 .map { act -> act.frame.timestampMs to coach.accept(act.frame.samples, act.frame.timestampMs, act.isSpeech) }
-                .flowOn(Dispatchers.Default)
+                .flowOn(dispatchers.default)
                 .collect { (elapsed, nudge) ->
                     onElapsedMs(elapsed)
                     nudge?.let(onNudge)

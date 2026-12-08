@@ -1,5 +1,6 @@
 package com.assistant
 
+import com.assistant.domain.common.AppDispatchers
 import android.Manifest
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -42,8 +43,8 @@ class DevicePracticePlaybackTest {
             Manifest.permission.RECORD_AUDIO
         )
         cipher = AudioStorageCipher()
-        recorder = AudioRecorderImpl(cipher)
-        player = AudioPlayerImpl(context, cipher)
+        recorder = AudioRecorderImpl(cipher, dispatchers = AppDispatchers.platform())
+        player = AudioPlayerImpl(context, cipher, dispatchers = AppDispatchers.platform())
     }
 
     @Test

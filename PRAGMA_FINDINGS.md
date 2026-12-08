@@ -85,8 +85,8 @@ Each finding has an id for tracking. Set **Status** to `fixed (commit)` or `won'
 | G2 | Every domain rule has JVM tests | `speech/metrics/PitchEstimator.kt` (232 lines, a measured metric) has no test. `prompt/InterviewPromptBuilder.kt` and `prompt/EvaluationPromptBuilder.kt` are not tested directly. | open |
 | G3 | ViewModel tests per feature | No tests for `ConversationViewModel` (streaming, stop and retry state machine), `SettingsViewModel` (profile JSON save, export), `KnowledgeLibraryViewModel` (only its UI state is tested), `HistoryViewModel`, `PracticeHubViewModel` or Track progress. App classes with real logic, `speech/SpeechAnalysisPipeline` and `speech/SpokenAnswerRecorder`, have none. | open |
 | G4 | ViewModels hold no business logic | See S3 and S4 (Interview scoring rules, Progress comparison maths), and O7 (DSP in `PracticeViewModel`). | open |
-| G5 | Privacy (N4) | Imported documents are stored as plaintext in `filesDir` while the database is SQLCipher-encrypted (`ImportDocumentUseCase.kt`). | open |
-| G6 | Native calls on a dedicated dispatcher | **(counted)** 36 hardcoded `Dispatchers.IO/Default/Main` uses; not all native work goes through one injected dispatcher. | open |
+| G5 | Privacy (N4) | Imported documents are stored as plaintext in `filesDir` while the database is SQLCipher-encrypted (`ImportDocumentUseCase.kt`). | fixed: `DocumentFileCipher` (AES-GCM, Keystore key) on import and re-index; older plaintext files encrypted at app start; ARCHITECTURE decision 81 |
+| G6 | Native calls on a dedicated dispatcher | **(counted)** 36 hardcoded `Dispatchers.IO/Default/Main` uses; not all native work goes through one injected dispatcher. | fixed: `domain.common.AppDispatchers` provided once by `AppModule` and injected into every class that used one; each native engine (LiteRT-LM, llama.cpp, sherpa ASR, aligner) runs on its own serial dispatcher from `newNativeEngineDispatcher()`; the only `Dispatchers.*` left in main code is `AppDispatchers.platform()`; ARCHITECTURE decision 82 |
 
 ## 5. Not worth fixing on their own
 

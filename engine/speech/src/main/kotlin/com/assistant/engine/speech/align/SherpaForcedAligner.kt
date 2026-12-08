@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.align
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.speech.SpeechAudio
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.llm.LoadResult
@@ -10,7 +11,6 @@ import com.assistant.domain.speech.ForcedAlignmentEngine
 import com.k2fsa.sherpa.onnx.ForcedAligner
 import com.k2fsa.sherpa.onnx.ForcedAlignerConfig
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,9 +26,11 @@ import javax.inject.Singleton
  * [ForcedAlignment.EMPTY], so callers fall back to estimated times.
  */
 @Singleton
-class SherpaForcedAligner @Inject constructor() : ForcedAlignmentEngine {
+class SherpaForcedAligner @Inject constructor(
+    dispatchers: AppDispatchers
+) : ForcedAlignmentEngine {
 
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher = dispatchers.newNativeEngineDispatcher()
     private val mutex = Mutex()
     private var aligner: ForcedAligner? = null
     private var loadedId: String? = null

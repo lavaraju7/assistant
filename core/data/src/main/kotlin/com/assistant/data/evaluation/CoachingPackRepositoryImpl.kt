@@ -1,5 +1,6 @@
 package com.assistant.data.evaluation
 
+import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -15,8 +16,6 @@ import com.assistant.domain.evaluation.PackValidationResult
 import com.assistant.domain.evaluation.PackValidator
 import com.assistant.domain.evaluation.PackVersion
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -39,8 +38,10 @@ class CoachingPackRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context?,
     private val dataStore: DataStore<Preferences>,
     @Named("packsDir") private val packsDir: File,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    dispatchers: AppDispatchers
 ) : CoachingPackRepository {
+
+    private val ioDispatcher = dispatchers.io
 
     private object PreferencesKeys {
         val ACTIVE_PACK_ID = stringPreferencesKey("active_coaching_pack_id")

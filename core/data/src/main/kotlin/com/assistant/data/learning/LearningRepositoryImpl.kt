@@ -1,5 +1,6 @@
 package com.assistant.data.learning
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.data.db.dao.ExerciseAttemptDao
 import com.assistant.data.db.dao.MemoryDao
 import com.assistant.data.db.dao.ReviewCardDao
@@ -22,8 +23,6 @@ import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.SkillCategory
 import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.learning.SkillTrend
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -36,10 +35,11 @@ class LearningRepositoryImpl @Inject constructor(
     private val skillDao: SkillDao,
     private val memoryDao: MemoryDao,
     private val reviewCardDao: ReviewCardDao,
-    private val exerciseAttemptDao: ExerciseAttemptDao
+    private val exerciseAttemptDao: ExerciseAttemptDao,
+    dispatchers: AppDispatchers
 ) : LearningRepository {
 
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher = dispatchers.io
 
     // --- Skills & Observations ---
 

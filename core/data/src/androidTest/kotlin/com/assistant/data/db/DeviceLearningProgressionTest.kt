@@ -1,5 +1,6 @@
 package com.assistant.data.db
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -75,7 +76,8 @@ class DeviceLearningProgressionTest {
             skillDao = database.skillDao(),
             memoryDao = database.memoryDao(),
             reviewCardDao = database.reviewCardDao(),
-            exerciseAttemptDao = database.exerciseAttemptDao()
+            exerciseAttemptDao = database.exerciseAttemptDao(),
+            dispatchers = AppDispatchers.platform()
         )
 
         val skillId = "conciseness"

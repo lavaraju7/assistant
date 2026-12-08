@@ -1,5 +1,6 @@
 package com.assistant.feature.replay
 
+import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -11,8 +12,6 @@ import com.assistant.domain.speech.RecordingRepository
 import com.assistant.domain.speech.WaveformEnvelope
 import com.assistant.engine.speech.audio.AudioStorageCipher
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,11 +45,9 @@ class ReplayViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val recordingRepository: RecordingRepository,
     private val audioPlayer: AudioPlayer,
-    private val audioCipher: AudioStorageCipher
+    private val audioCipher: AudioStorageCipher,
+    private val dispatchers: AppDispatchers
 ) : ViewModel() {
-
-    /** Replaced in tests. */
-    var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     private val recordingId: String? = savedStateHandle["recordingId"]
 
@@ -101,7 +98,7 @@ class ReplayViewModel @Inject constructor(
             }
 
             val envelope = try {
-                withContext(workDispatcher) {
+                withContext(dispatchers.default) {
                     WaveformEnvelope.compute(audioCipher.decryptToShortArray(file), ENVELOPE_BUCKETS)
                 }
             } catch (e: CancellationException) {

@@ -1,5 +1,6 @@
 package com.assistant
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import android.os.Environment
 import androidx.room.Room
@@ -71,18 +72,19 @@ class DeviceM2FoundationTest {
             .build()
 
         val catalogSource = ModelCatalogDataSource(context)
-        llmEngine = LiteRtLmEngine(context)
+        llmEngine = LiteRtLmEngine(context, dispatchers = AppDispatchers.platform())
 
         modelRepository = ModelRepositoryImpl(
             context = context,
             catalogDataSource = catalogSource,
             installedModelDao = database.installedModelDao(),
             llmEngine = llmEngine,
-            residencyManager = testResidencyManager(llmEngine)
+            residencyManager = testResidencyManager(llmEngine),
+            dispatchers = AppDispatchers.platform()
         )
         profileRepository = UserProfileRepositoryImpl(database.userProfileDao())
         sessionRepository = SessionRepositoryImpl(database.sessionDao(), database.turnDao())
-        modelDownloader = ModelDownloader(context)
+        modelDownloader = ModelDownloader(context, dispatchers = AppDispatchers.platform())
     }
 
     @After

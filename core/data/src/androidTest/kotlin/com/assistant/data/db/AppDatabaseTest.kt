@@ -1,5 +1,6 @@
 package com.assistant.data.db
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
@@ -498,7 +499,7 @@ class AppDatabaseTest {
 
     @Test
     fun testAssessmentDaoAndRepositoryOperations() = runBlocking {
-        val evalRepo = EvaluationRepositoryImpl(database.assessmentDao())
+        val evalRepo = EvaluationRepositoryImpl(database.assessmentDao(), dispatchers = AppDispatchers.platform())
 
         // 1. Create a parent recording
         val recDao = database.recordingDao()
@@ -750,7 +751,8 @@ class AppDatabaseTest {
             skillDao = database.skillDao(),
             memoryDao = database.memoryDao(),
             reviewCardDao = database.reviewCardDao(),
-            exerciseAttemptDao = database.exerciseAttemptDao()
+            exerciseAttemptDao = database.exerciseAttemptDao(),
+            dispatchers = AppDispatchers.platform()
         )
 
         // Pre-requisite: insert parent session

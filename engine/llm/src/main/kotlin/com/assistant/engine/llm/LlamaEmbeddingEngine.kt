@@ -1,13 +1,12 @@
 package com.assistant.engine.llm
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.residency.ManagedEngine
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -20,11 +19,11 @@ private const val EMBEDDING_CONTEXT_TOKENS = 512
 
 @Singleton
 class LlamaEmbeddingEngine @Inject constructor(
-    private val nativeEngine: LlamaEmbeddingNativeEngine
+    private val nativeEngine: LlamaEmbeddingNativeEngine,
+    dispatchers: AppDispatchers
 ) : EmbeddingEngine, ManagedEngine {
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val dispatcher: CoroutineDispatcher = dispatchers.newNativeEngineDispatcher()
     private val mutex = Mutex()
 
     private var currentModel: InstalledModel? = null

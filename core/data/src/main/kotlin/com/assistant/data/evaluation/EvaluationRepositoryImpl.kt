@@ -1,5 +1,6 @@
 package com.assistant.data.evaluation
 
+import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import com.assistant.data.db.dao.AssessmentDao
 import com.assistant.data.db.entity.AssessmentEntity
@@ -9,8 +10,6 @@ import com.assistant.domain.evaluation.AssessmentKind
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.evaluation.EvaluationReport
 import com.assistant.domain.evaluation.EvaluationRepository
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -22,8 +21,10 @@ import javax.inject.Singleton
 @Singleton
 class EvaluationRepositoryImpl @Inject constructor(
     private val assessmentDao: AssessmentDao,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    dispatchers: AppDispatchers
 ) : EvaluationRepository {
+
+    private val ioDispatcher = dispatchers.io
 
     private val json = Json {
         ignoreUnknownKeys = true

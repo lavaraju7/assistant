@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.asr
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
@@ -15,7 +16,6 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -24,9 +24,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class SherpaAsrEngine @Inject constructor() : AsrEngine, ManagedEngine {
+class SherpaAsrEngine @Inject constructor(
+    dispatchers: AppDispatchers
+) : AsrEngine, ManagedEngine {
 
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher = dispatchers.newNativeEngineDispatcher()
     private val mutex = Mutex()
 
     private var recognizer: OfflineRecognizer? = null

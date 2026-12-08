@@ -1,5 +1,6 @@
 package com.assistant.data.models.repository
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.residency.DeviceProfile
 import com.assistant.domain.residency.ManagedEngine
 import com.assistant.domain.residency.ModelResidencyManager
@@ -108,7 +109,8 @@ class DeviceModelRepositoryTest {
             catalogDataSource = catalogSource,
             installedModelDao = database.installedModelDao(),
             llmEngine = fakeEngine,
-            residencyManager = testResidencyManager(fakeEngine)
+            residencyManager = testResidencyManager(fakeEngine),
+            dispatchers = AppDispatchers.platform()
         )
     }
 

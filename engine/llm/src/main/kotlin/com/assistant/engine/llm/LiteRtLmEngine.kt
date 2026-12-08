@@ -1,5 +1,6 @@
 package com.assistant.engine.llm
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import com.assistant.domain.llm.ChatRole
 import com.assistant.domain.llm.EngineState
@@ -24,8 +25,6 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +50,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class LiteRtLmEngine @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    dispatchers: AppDispatchers
 ) : LlmEngine, ManagedEngine {
 
     override val role: ModelRole
@@ -65,8 +65,7 @@ class LiteRtLmEngine @Inject constructor(
 
     override suspend fun load(model: InstalledModel): LoadResult = load(model, LlmConfig())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val dispatcher: CoroutineDispatcher = dispatchers.newNativeEngineDispatcher()
     private val mutex = Mutex()
 
     private val _state = MutableStateFlow<EngineState>(EngineState.Unloaded)

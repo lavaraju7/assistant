@@ -1,5 +1,6 @@
 package com.assistant.data.knowledge
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import com.assistant.domain.knowledge.DocumentStatus
 import com.assistant.domain.knowledge.IndexDocumentUseCase
@@ -8,10 +9,9 @@ import com.assistant.domain.knowledge.KnowledgeDocument
 import com.assistant.domain.knowledge.KnowledgeRepository
 import com.assistant.domain.knowledge.MAX_DOCUMENT_BYTES
 import com.assistant.data.files.SizeLimitExceededException
-import com.assistant.data.files.copyBounded
+import com.assistant.data.files.readBounded
 import com.assistant.data.files.safeFileName
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -22,13 +22,18 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Copies a picked file into app storage and runs it through [IndexDocumentUseCase] (F8.2, M7 Task 6). */
+/**
+ * Stores a picked file in app storage, encrypted (PRAGMA_FINDINGS G5), and runs it through
+ * [IndexDocumentUseCase] (F8.2, M7 Task 6).
+ */
 @Singleton
 class ImportDocumentUseCase @Inject constructor(
     @ApplicationContext private val context: Context,
     private val knowledgeRepository: KnowledgeRepository,
     private val indexDocumentUseCase: IndexDocumentUseCase,
-    private val parserFactory: DocumentParserFactory
+    private val parserFactory: DocumentParserFactory,
+    private val documentCipher: DocumentFileCipher,
+    private val dispatchers: AppDispatchers
 ) {
     private val documentsDir: File by lazy { File(context.filesDir, "documents").apply { mkdirs() } }
 
@@ -43,13 +48,15 @@ class ImportDocumentUseCase @Inject constructor(
             return@flow
         }
 
-        // Copied through a bounded stream: a pick over the size limit is refused without being
-        // read into memory, and a write failure is a Failed step, not an escaped exception (F10).
+        // Read through a bounded stream: a pick over the size limit is refused without being
+        // read whole, and a write failure is a Failed step, not an escaped exception (F10).
+        // Only ciphertext reaches the disk (G5).
         val destFile = File(documentsDir, "$documentId-$fileName")
         val bytes = try {
-            withContext(Dispatchers.IO) {
-                inputStream.use { copyBounded(it, destFile, MAX_DOCUMENT_BYTES) }
-                destFile.readBytes()
+            withContext(dispatchers.io) {
+                val plaintext = inputStream.use { readBounded(it, MAX_DOCUMENT_BYTES) }
+                documentCipher.write(plaintext, destFile)
+                plaintext
             }
         } catch (e: CancellationException) {
             destFile.delete()
@@ -92,8 +99,33 @@ class ImportDocumentUseCase @Inject constructor(
             return@flow
         }
 
+        val bytes = try {
+            withContext(dispatchers.io) {
+                documentCipher.read(file).also { documentCipher.encryptInPlace(file) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emit(IndexingProgress.Failed(documentId, "Source file could not be read"))
+            return@flow
+        }
         knowledgeRepository.clearChunks(documentId)
-        val bytes = file.readBytes()
         indexDocumentUseCase.execute(documentId, parserFactory.forFormat(document.format), bytes).collect { emit(it) }
+    }
+
+    /**
+     * Encrypts documents imported before G5, which were stored as plaintext. Safe to run on every
+     * start: encrypted files are skipped. Returns how many files were converted.
+     */
+    suspend fun encryptLegacyDocuments(): Int = withContext(dispatchers.io) {
+        documentsDir.listFiles().orEmpty()
+            .filter { it.isFile && !it.name.endsWith(".tmp") }
+            .count { file ->
+                try {
+                    documentCipher.encryptInPlace(file)
+                } catch (e: Exception) {
+                    false // left as it is; retried next start
+                }
+            }
     }
 }

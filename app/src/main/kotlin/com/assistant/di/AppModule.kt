@@ -1,5 +1,6 @@
 package com.assistant.di
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.learning.SkillIntake
 import android.app.ActivityManager
 import android.content.Context
@@ -34,7 +35,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import javax.inject.Named
@@ -51,10 +51,16 @@ object AppModule {
      * Work started here keeps running when its screen closes, but not when the process dies. It is
      * never cancelled; each job handles its own errors (SupervisorJob keeps one failure local).
      */
+    /** The one place the app's dispatchers are chosen (PRAGMA_FINDINGS G6). */
+    @Provides
+    @Singleton
+    fun provideAppDispatchers(): AppDispatchers = AppDispatchers.platform()
+
     @Provides
     @Singleton
     @Named(APPLICATION_SCOPE)
-    fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun provideApplicationScope(dispatchers: AppDispatchers): CoroutineScope =
+        CoroutineScope(SupervisorJob() + dispatchers.default)
 
     @Provides
     @Singleton

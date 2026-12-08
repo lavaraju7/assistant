@@ -1,5 +1,6 @@
 package com.assistant.data.models.repository
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.data.files.Sha256
 import android.content.Context
 import android.os.StatFs
@@ -23,7 +24,6 @@ import com.assistant.domain.model.StorageStats
 import com.assistant.domain.residency.ModelResidencyManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -43,7 +43,8 @@ class ModelRepositoryImpl @Inject constructor(
     private val installedModelDao: InstalledModelDao,
     private val llmEngine: LlmEngine,
     // A Provider breaks the cycle ModelResidencyManager -> ModelResolver -> ModelRepository.
-    private val residencyManager: Provider<ModelResidencyManager>
+    private val residencyManager: Provider<ModelResidencyManager>,
+    private val dispatchers: AppDispatchers
 ) : ModelRepository {
 
     private val modelsDir: File
@@ -62,7 +63,7 @@ class ModelRepositoryImpl @Inject constructor(
         emit(catalogDataSource.loadCatalog())
     }
 
-    override suspend fun deleteModel(id: String): DomainResult<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun deleteModel(id: String): DomainResult<Unit> = withContext(dispatchers.io) {
         val model = installedModelDao.getModel(id)
         if (model != null) {
             val file = File(model.path)
@@ -75,7 +76,7 @@ class ModelRepositoryImpl @Inject constructor(
         DomainResult.Success(Unit)
     }
 
-    override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = withContext(dispatchers.io) {
         if (model.role == ModelRole.CHAT || model.role == ModelRole.CHAT_FALLBACK) {
             // Through the residency manager, so a smoke test never unloads a model another
             // caller is using: it waits for that lease to end (PRAGMA_FINDINGS F3).
@@ -120,7 +121,7 @@ class ModelRepositoryImpl @Inject constructor(
         inputStream: InputStream,
         expectedSha256: String?,
         onProgress: (bytesCopied: Long) -> Unit
-    ): DomainResult<InstalledModel> = withContext(Dispatchers.IO) {
+    ): DomainResult<InstalledModel> = withContext(dispatchers.io) {
         // Only the last path segment is used, so a picked name cannot write outside models/ (F9).
         val fileName = safeFileName(fileName)
             ?: return@withContext DomainResult.Failure("Import failed: the file has no usable name")
@@ -223,7 +224,7 @@ class ModelRepositoryImpl @Inject constructor(
     override suspend fun registerDownloadedModel(
         catalogModel: CatalogModel,
         downloadedFile: File
-    ): DomainResult<InstalledModel> = withContext(Dispatchers.IO) {
+    ): DomainResult<InstalledModel> = withContext(dispatchers.io) {
         if (!downloadedFile.exists()) {
             return@withContext DomainResult.Failure("Downloaded file not found at ${downloadedFile.absolutePath}")
         }
@@ -240,7 +241,7 @@ class ModelRepositoryImpl @Inject constructor(
     override suspend fun registerDownloadedFiles(
         catalogModel: CatalogModel,
         downloadedFiles: List<File>
-    ): DomainResult<InstalledModel> = withContext(Dispatchers.IO) {
+    ): DomainResult<InstalledModel> = withContext(dispatchers.io) {
         if (!catalogModel.isMultiFile) {
             return@withContext registerDownloadedModel(catalogModel, downloadedFiles.single())
         }
@@ -316,7 +317,7 @@ class ModelRepositoryImpl @Inject constructor(
         return recordAndSmokeTest(catalogModel, folder, catalogModel.files.sumOf { File(folder, it.fileName).length() })
     }
 
-    override suspend fun findUnregisteredModelFile(catalogModel: CatalogModel): File? = withContext(Dispatchers.IO) {
+    override suspend fun findUnregisteredModelFile(catalogModel: CatalogModel): File? = withContext(dispatchers.io) {
         if (installedModelDao.getModel(catalogModel.id) != null) return@withContext null
         val target = File(modelsDir, catalogModel.fileName)
         if (catalogModel.isMultiFile) {
@@ -381,7 +382,7 @@ class ModelRepositoryImpl @Inject constructor(
         return DomainResult.Success(candidate)
     }
 
-    override suspend fun getStorageStats(): StorageStats = withContext(Dispatchers.IO) {
+    override suspend fun getStorageStats(): StorageStats = withContext(dispatchers.io) {
         val statFs = StatFs(context.filesDir.absolutePath)
         val freeBytes = statFs.availableBytes
         val totalBytes = statFs.totalBytes

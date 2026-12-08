@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.profile.ProfilePreferences
 import kotlinx.coroutines.NonCancellable
@@ -41,8 +42,6 @@ import com.assistant.domain.speech.VadEngine
 import com.assistant.domain.speech.metrics.SpeechMetricsCalculator
 import com.assistant.speech.SpeechAnalysisPipeline
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,7 +124,8 @@ class PracticeViewModel @Inject constructor(
      * App-wide scope for the analysis, so leaving the screen does not cancel it half-done (F18).
      * Null in tests that do not need it: the analysis then runs in [viewModelScope].
      */
-    @Named(AppModule.APPLICATION_SCOPE) private val applicationScope: CoroutineScope? = null
+    @Named(AppModule.APPLICATION_SCOPE) private val applicationScope: CoroutineScope? = null,
+    private val dispatchers: AppDispatchers
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
@@ -137,7 +137,6 @@ class PracticeViewModel @Inject constructor(
     /** Ring of the newest levels; only touched on the collecting (main) coroutine. */
     private val amplitudeHistory = ArrayDeque<Float>(LevelMeterState.METER_HISTORY)
 
-    var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     private var recordingJob: Job? = null
     /** Set on the main thread when the screen is gone; read there before navigating. */
@@ -281,11 +280,11 @@ class PracticeViewModel @Inject constructor(
                 } else {
                     vadEngine.activity(frames)
                         .map { act -> act.frame to coach.accept(act.frame.samples, act.frame.timestampMs, act.isSpeech) }
-                        .flowOn(workDispatcher)
+                        .flowOn(dispatchers.default)
                 }
                 // The level is computed on the work dispatcher, not per frame on the main thread (O7).
                 stream.map { (frame, nudge) -> LevelFrame(frame.timestampMs, nudge, calculateRmsDbfs(frame.samples)) }
-                    .flowOn(workDispatcher)
+                    .flowOn(dispatchers.default)
                     .collect { (timestampMs, nudge, dbfs) ->
                     nudge?.let(::showNudge)
                     val normalized = dbfsToNormalized(dbfs)
@@ -421,7 +420,7 @@ class PracticeViewModel @Inject constructor(
 
         val exerciseId = _uiState.value.selectedExercise.id
         val nudges = recordedNudges
-        (applicationScope ?: viewModelScope).launch(workDispatcher) {
+        (applicationScope ?: viewModelScope).launch(dispatchers.default) {
             try {
                 val result = analysisPipeline.analyse(
                     uri = uri,
@@ -463,7 +462,7 @@ class PracticeViewModel @Inject constructor(
                     )
                 }
 
-                withContext(Dispatchers.Main) {
+                withContext(dispatchers.main) {
                     // The analysis is saved either way; only open its report if the user is still here.
                     if (!isCleared) onNavigateToAnalytics(recordingId)
                 }
@@ -538,7 +537,7 @@ class PracticeViewModel @Inject constructor(
         recordingJob?.cancel()
         // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
         // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.
-        CoroutineScope(Dispatchers.Main.immediate + NonCancellable).launch {
+        CoroutineScope(dispatchers.main.immediate + NonCancellable).launch {
             audioPlayer.release()
         }
     }

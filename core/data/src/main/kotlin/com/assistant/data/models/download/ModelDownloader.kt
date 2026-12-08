@@ -1,5 +1,6 @@
 package com.assistant.data.models.download
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.data.files.Sha256
 import android.app.DownloadManager
 import android.content.Context
@@ -7,7 +8,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Environment
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -21,7 +21,8 @@ import javax.inject.Singleton
 
 @Singleton
 class ModelDownloader @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val dispatchers: AppDispatchers
 ) : DownloadClient {
     companion object {
         val ALLOWED_HOSTS = setOf(
@@ -146,9 +147,9 @@ class ModelDownloader @Inject constructor(
                 completed = true
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(dispatchers.io)
 
-    override suspend fun cancelDownload(downloadId: Long, fileName: String?): Unit = withContext(Dispatchers.IO) {
+    override suspend fun cancelDownload(downloadId: Long, fileName: String?): Unit = withContext(dispatchers.io) {
         downloadManager.remove(downloadId)
         if (fileName != null) {
             val file = File(downloadDir, fileName)
@@ -158,11 +159,11 @@ class ModelDownloader @Inject constructor(
         }
     }
 
-    override suspend fun knownDownloads(): List<KnownDownload> = withContext(Dispatchers.IO) {
+    override suspend fun knownDownloads(): List<KnownDownload> = withContext(dispatchers.io) {
         queryAll()
     }
 
-    override suspend fun forget(downloadId: Long): Unit = withContext(Dispatchers.IO) {
+    override suspend fun forget(downloadId: Long): Unit = withContext(dispatchers.io) {
         downloadManager.remove(downloadId)
     }
 

@@ -1,5 +1,6 @@
 package com.assistant.engine.speech
 
+import com.assistant.domain.common.AppDispatchers
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.assistant.domain.llm.LoadResult
@@ -73,7 +74,7 @@ class DeviceForcedAlignerTest {
         val wav = File(MODEL_DIR, "en.wav")
         assumeTrue("Push english-mfa-v3.1.0 to $MODEL_DIR to run this test", wav.isFile)
 
-        val aligner = SherpaForcedAligner()
+        val aligner = SherpaForcedAligner(dispatchers = AppDispatchers.platform())
         val loadStart = System.nanoTime()
         val load = aligner.load(model())
         val loadMs = (System.nanoTime() - loadStart) / 1_000_000

@@ -1,5 +1,6 @@
 package com.assistant
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import android.util.Log
 import androidx.room.Room
@@ -70,18 +71,19 @@ class DeviceEvaluationBenchmarkTest {
                 .build()
 
             val catalogSource = ModelCatalogDataSource(context)
-            llmEngine = LiteRtLmEngine(context)
+            llmEngine = LiteRtLmEngine(context, dispatchers = AppDispatchers.platform())
 
             modelRepository = ModelRepositoryImpl(
                 context = context,
                 catalogDataSource = catalogSource,
                 installedModelDao = database.installedModelDao(),
                 llmEngine = llmEngine,
-                residencyManager = testResidencyManager(llmEngine)
+                residencyManager = testResidencyManager(llmEngine),
+                dispatchers = AppDispatchers.platform()
             )
 
             coachingPackRepository = CoachingPackRepositoryFactory.create(context)
-            evaluationRepository = EvaluationRepositoryImpl(database.assessmentDao())
+            evaluationRepository = EvaluationRepositoryImpl(database.assessmentDao(), dispatchers = AppDispatchers.platform())
 
             evaluateUseCase = EvaluateCommunicationUseCase(
                 llmEngine = llmEngine,

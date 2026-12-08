@@ -1,5 +1,6 @@
 package com.assistant.feature.recordings
 
+import com.assistant.testing.testAppDispatchers
 import com.assistant.domain.speech.AsrWord
 import com.assistant.domain.speech.AudioPlayer
 import com.assistant.domain.speech.PlaybackState
@@ -53,7 +54,7 @@ class RecordingStorageViewModelTest {
         val r2 = RecordingItem("r2", "/path/2.encwav", 20000L, fileSizeBytes = 4000L)
         fakeRepo.setRecordings(listOf(r1, r2))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer)
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -66,7 +67,7 @@ class RecordingStorageViewModelTest {
         val r1 = RecordingItem("r1", "/path/1.encwav", 10000L, fileSizeBytes = 2000L)
         fakeRepo.setRecordings(listOf(r1))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer)
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
         advanceUntilIdle()
 
         viewModel.playRecording(r1)
@@ -89,7 +90,7 @@ class RecordingStorageViewModelTest {
         val r2 = RecordingItem("r2", "/path/2.encwav", 20000L, fileSizeBytes = 4000L)
         fakeRepo.setRecordings(listOf(r1, r2))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer)
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
         advanceUntilIdle()
 
         viewModel.playRecording(r1)
@@ -110,7 +111,7 @@ class RecordingStorageViewModelTest {
         val r2 = RecordingItem("r2", "/path/2.encwav", 20000L, fileSizeBytes = 4000L)
         fakeRepo.setRecordings(listOf(r1, r2))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer)
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
         advanceUntilIdle()
 
         viewModel.deleteAllRecordings()

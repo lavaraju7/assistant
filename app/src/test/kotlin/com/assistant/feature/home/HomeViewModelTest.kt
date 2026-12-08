@@ -1,5 +1,6 @@
 package com.assistant.feature.home
 
+import com.assistant.testing.testAppDispatchers
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningTrack
@@ -94,11 +95,11 @@ class HomeViewModelTest {
         profileRepository = FakeProfiles(),
         modelRepository = FakeModels(models),
         sessionRepository = FakeSessions(sessions),
-        learningPreferencesRepository = FakeLearningPreferencesRepository(preferences)
+        learningPreferencesRepository = FakeLearningPreferencesRepository(preferences),
+        dispatchers = testAppDispatchers(dispatcher)
     ).apply {
         clock = { now }
         zone = this@HomeViewModelTest.zone
-        workDispatcher = dispatcher
     }
 
     @Before
@@ -176,8 +177,9 @@ class HomeViewModelTest {
     fun recomputingDoesNotCreateSessions() = runTest(dispatcher) {
         val sessions = FakeSessions(emptyList())
         val vm = HomeViewModel(FakeProfiles(), FakeModels(listOf(chatModel)), sessions,
-            learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT))
-            .apply { clock = { now }; zone = this@HomeViewModelTest.zone; workDispatcher = dispatcher }
+            learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT),
+            dispatchers = testAppDispatchers(dispatcher))
+            .apply { clock = { now }; zone = this@HomeViewModelTest.zone }
         advanceUntilIdle()
         sessions.all.value = emptyList() // triggers a recompute
         advanceUntilIdle()

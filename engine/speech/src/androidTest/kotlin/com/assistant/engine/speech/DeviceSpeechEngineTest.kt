@@ -1,5 +1,6 @@
 package com.assistant.engine.speech
 
+import com.assistant.domain.common.AppDispatchers
 import android.Manifest
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -70,7 +71,7 @@ class DeviceSpeechEngineTest {
                     license = "MIT"
                 )
         })
-        asrEngine = SherpaAsrEngine()
+        asrEngine = SherpaAsrEngine(dispatchers = AppDispatchers.platform())
     }
 
     @Test
@@ -210,7 +211,7 @@ class DeviceSpeechEngineTest {
     @Test
     fun testAudioRecorderRecordPauseResumeAndStop() {
         runBlocking {
-            val recorder = AudioRecorderImpl(cipher)
+            val recorder = AudioRecorderImpl(cipher, dispatchers = AppDispatchers.platform())
             val encryptedFile = File(context.cacheDir, "live_record_test.enc")
             if (encryptedFile.exists()) encryptedFile.delete()
 
@@ -279,7 +280,7 @@ class DeviceSpeechEngineTest {
             assertTrue("Encrypted file must exist", encryptedFile.exists())
 
             // 2. Initialize AudioPlayerImpl
-            val player = AudioPlayerImpl(context, cipher)
+            val player = AudioPlayerImpl(context, cipher, dispatchers = AppDispatchers.platform())
             assertEquals(PlaybackStatus.IDLE, player.state.value.status)
 
             // 3. Prepare audio player with encrypted file

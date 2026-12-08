@@ -1,5 +1,6 @@
 package com.assistant
 
+import com.assistant.domain.common.AppDispatchers
 import android.app.Instrumentation
 import android.content.Context
 import android.os.Bundle
@@ -72,17 +73,18 @@ class DeviceM6InterviewTest {
                 .build()
 
             val catalogSource = com.assistant.data.models.catalog.ModelCatalogDataSource(context)
-            llmEngine = LiteRtLmEngine(context)
+            llmEngine = LiteRtLmEngine(context, dispatchers = AppDispatchers.platform())
 
             modelRepository = com.assistant.data.models.repository.ModelRepositoryImpl(
                 context = context,
                 catalogDataSource = catalogSource,
                 installedModelDao = database.installedModelDao(),
                 llmEngine = llmEngine,
-                residencyManager = testResidencyManager(llmEngine)
+                residencyManager = testResidencyManager(llmEngine),
+                dispatchers = AppDispatchers.platform()
             )
             sessionRepository = SessionRepositoryImpl(database.sessionDao(), database.turnDao())
-            evaluationRepository = EvaluationRepositoryImpl(database.assessmentDao())
+            evaluationRepository = EvaluationRepositoryImpl(database.assessmentDao(), dispatchers = AppDispatchers.platform())
 
             interviewEngine = InterviewEngine(
                 sessionRepository = sessionRepository,

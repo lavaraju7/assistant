@@ -1,5 +1,6 @@
 package com.assistant.feature.replay
 
+import com.assistant.testing.testAppDispatchers
 import com.assistant.testing.TestAudioKeySource
 import androidx.lifecycle.SavedStateHandle
 import com.assistant.domain.speech.AsrCapabilities
@@ -50,8 +51,9 @@ class ReplayViewModelTest {
         savedStateHandle = SavedStateHandle(if (id != null) mapOf("recordingId" to id) else emptyMap()),
         recordingRepository = repo,
         audioPlayer = player,
-        audioCipher = AudioStorageCipher(TestAudioKeySource())
-    ).also { it.workDispatcher = testDispatcher }
+        audioCipher = AudioStorageCipher(TestAudioKeySource()),
+        dispatchers = testAppDispatchers(testDispatcher)
+    )
 
     private fun report(timestamps: Boolean): SpeechReport = SpeechMetricsCalculator.compute(
         pcm = ShortArray(16000 * 3),

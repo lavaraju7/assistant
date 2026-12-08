@@ -1,5 +1,6 @@
 package com.assistant
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -74,14 +75,15 @@ class DeviceM3ConversationTest {
             .build()
 
         val catalogSource = ModelCatalogDataSource(context)
-        llmEngine = LiteRtLmEngine(context)
+        llmEngine = LiteRtLmEngine(context, dispatchers = AppDispatchers.platform())
 
         modelRepository = ModelRepositoryImpl(
             context = context,
             catalogDataSource = catalogSource,
             installedModelDao = database.installedModelDao(),
             llmEngine = llmEngine,
-            residencyManager = testResidencyManager(llmEngine)
+            residencyManager = testResidencyManager(llmEngine),
+            dispatchers = AppDispatchers.platform()
         )
         profileRepository = UserProfileRepositoryImpl(database.userProfileDao())
         sessionRepository = SessionRepositoryImpl(database.sessionDao(), database.turnDao())

@@ -1,5 +1,6 @@
 package com.assistant
 
+import com.assistant.domain.common.AppDispatchers
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,7 +36,7 @@ class DevicePracticeRecordingTest {
     @Test
     fun testHardwareMicrophoneRecordingPauseResumeAndStop(): Unit = runBlocking {
         val cipher = AudioStorageCipher()
-        val recorder = AudioRecorderImpl(cipher)
+        val recorder = AudioRecorderImpl(cipher, dispatchers = AppDispatchers.platform())
 
         val outputFile = File(context.filesDir, "test_live_practice_${System.currentTimeMillis()}.encwav")
         val target = RecordingTarget(

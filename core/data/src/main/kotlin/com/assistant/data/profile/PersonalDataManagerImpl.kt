@@ -1,5 +1,6 @@
 package com.assistant.data.profile
 
+import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.speech.live.LiveCoachLevel
 import android.content.Context
@@ -15,7 +16,6 @@ import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.domain.interview.InterviewPreferencesRepository
 import com.assistant.domain.speech.SpeechSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,11 +34,12 @@ class PersonalDataManagerImpl @Inject constructor(
     private val encryptedAudioHelper: EncryptedAudioHelper,
     private val speechSettingsRepository: SpeechSettingsRepository,
     private val interviewPreferencesRepository: InterviewPreferencesRepository,
-    private val coachingPackRepository: CoachingPackRepository
+    private val coachingPackRepository: CoachingPackRepository,
+    private val dispatchers: AppDispatchers
 ) : PersonalDataManager {
 
     override suspend fun exportAllToZip(outputStream: OutputStream): DomainResult<ExportSummary> =
-        withContext(Dispatchers.IO) {
+        withContext(dispatchers.io) {
             try {
                 val db = database.openHelper.readableDatabase
 
@@ -174,7 +175,7 @@ class PersonalDataManagerImpl @Inject constructor(
             }
         }
 
-    override suspend fun deleteEverything(): DomainResult<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun deleteEverything(): DomainResult<Unit> = withContext(dispatchers.io) {
         try {
             database.runInTransaction {
                 val db = database.openHelper.writableDatabase

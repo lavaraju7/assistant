@@ -1,5 +1,6 @@
 package com.assistant.engine.speech.audio
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.speech.SpeechAudio
 import kotlinx.coroutines.CancellationException
 import android.content.Context
@@ -10,7 +11,6 @@ import com.assistant.domain.speech.PlaybackState
 import com.assistant.domain.speech.PlaybackStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -31,7 +31,8 @@ import javax.inject.Singleton
 @Singleton
 class AudioPlayerImpl @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val audioCipher: AudioStorageCipher
+    private val audioCipher: AudioStorageCipher,
+    private val dispatchers: AppDispatchers
 ) : AudioPlayer {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -41,7 +42,7 @@ class AudioPlayerImpl @Inject constructor(
     /** Bumped by every prepare and release, so a preparation that was overtaken is discarded. */
     private var preparation = 0L
     private var progressJob: Job? = null
-    private val playerScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+    private val playerScope = CoroutineScope(dispatchers.main.immediate + SupervisorJob())
 
     // Earlier versions decrypted to playback_temp_*.wav in the cache folder; remove any left behind.
     init {
@@ -60,7 +61,7 @@ class AudioPlayerImpl @Inject constructor(
         }
     }
 
-    override suspend fun prepare(sourceUri: String) = withContext(Dispatchers.Main.immediate) {
+    override suspend fun prepare(sourceUri: String) = withContext(dispatchers.main.immediate) {
         cleanUp()
         val generation = preparation
         _state.value = PlaybackState(status = PlaybackStatus.PREPARING)
@@ -74,7 +75,7 @@ class AudioPlayerImpl @Inject constructor(
 
             // Decrypted into memory and served through a MediaDataSource: no plaintext WAV is
             // ever written to the cache folder (O13).
-            val wavBytes = withContext(Dispatchers.IO) {
+            val wavBytes = withContext(dispatchers.io) {
                 audioCipher.decryptToWavBytes(encryptedFile, sampleRate = SpeechAudio.SAMPLE_RATE_HZ, channels = 1)
             }
             if (generation != preparation) return@withContext // released or re-prepared meanwhile
@@ -153,7 +154,7 @@ class AudioPlayerImpl @Inject constructor(
         player.prepareAsync()
     }
 
-    override suspend fun play() = withContext(Dispatchers.Main.immediate) {
+    override suspend fun play() = withContext(dispatchers.main.immediate) {
         val player = mediaPlayer ?: return@withContext
         try {
             if (_state.value.status == PlaybackStatus.COMPLETED) {
@@ -170,7 +171,7 @@ class AudioPlayerImpl @Inject constructor(
         }
     }
 
-    override suspend fun pause() = withContext(Dispatchers.Main.immediate) {
+    override suspend fun pause() = withContext(dispatchers.main.immediate) {
         val player = mediaPlayer ?: return@withContext
         try {
             if (player.isPlaying) {
@@ -186,7 +187,7 @@ class AudioPlayerImpl @Inject constructor(
         }
     }
 
-    override suspend fun seekTo(positionMs: Long) = withContext(Dispatchers.Main.immediate) {
+    override suspend fun seekTo(positionMs: Long) = withContext(dispatchers.main.immediate) {
         val player = mediaPlayer ?: return@withContext
         try {
             val targetPos = positionMs.coerceIn(0L, _state.value.durationMs).toInt()
@@ -199,7 +200,7 @@ class AudioPlayerImpl @Inject constructor(
         }
     }
 
-    override suspend fun stop() = withContext(Dispatchers.Main.immediate) {
+    override suspend fun stop() = withContext(dispatchers.main.immediate) {
         val player = mediaPlayer ?: return@withContext
         try {
             stopProgressUpdates()
@@ -215,7 +216,7 @@ class AudioPlayerImpl @Inject constructor(
         }
     }
 
-    override suspend fun release() = withContext(Dispatchers.Main.immediate) {
+    override suspend fun release() = withContext(dispatchers.main.immediate) {
         cleanUp()
         _state.value = PlaybackState(status = PlaybackStatus.IDLE)
     }

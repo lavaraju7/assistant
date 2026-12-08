@@ -1,5 +1,7 @@
 package com.assistant.data.evaluation
 
+import kotlinx.coroutines.Dispatchers
+import com.assistant.domain.common.AppDispatchers
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.evaluation.BuiltInPacks
@@ -43,7 +45,7 @@ class CoachingPackRepositoryTest {
             context = null, // Uses domain BuiltInPacks
             dataStore = dataStore,
             packsDir = packsDir,
-            ioDispatcher = testDispatcher
+            dispatchers = AppDispatchers(io = testDispatcher, default = testDispatcher, main = Dispatchers.Main)
         )
     }
 

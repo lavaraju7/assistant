@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.testing.testAppDispatchers
 import com.assistant.testing.TestAudioKeySource
 import org.junit.Assert.assertNull
 import kotlinx.coroutines.launch
@@ -153,10 +154,9 @@ class PracticeViewModelTest {
             fakeCipher, fakeVad, fakeAsr, fakeModelRepo, fakeRecRepo, fakeSpeechSettings, fakeAligner
         ),
         sessionRepository = fakeSessionRepo,
-        applicationScope = applicationScope
-    ).apply {
-        workDispatcher = testDispatcher
-    }
+        applicationScope = applicationScope,
+        dispatchers = testAppDispatchers(testDispatcher)
+    )
 
     @Test
     fun testInitialStateWithoutConsent() = runTest(testDispatcher) {

@@ -1,5 +1,6 @@
 package com.assistant.data.models.di
 
+import com.assistant.domain.common.AppDispatchers
 import com.assistant.data.models.catalog.ModelCatalogDataSource
 import com.assistant.data.models.catalog.ModelCatalogSource
 import com.assistant.data.models.download.DownloadClient
@@ -15,7 +16,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
@@ -43,6 +43,7 @@ abstract class ModelDataModule {
         @Provides
         @Singleton
         @ModelInstallScope
-        fun provideModelInstallScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        fun provideModelInstallScope(dispatchers: AppDispatchers): CoroutineScope =
+            CoroutineScope(SupervisorJob() + dispatchers.default)
     }
 }
