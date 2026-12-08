@@ -1,5 +1,6 @@
 package com.assistant.feature.settings
 
+import com.assistant.domain.speech.live.LiveCoachLevel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.common.DomainResult
@@ -26,6 +27,8 @@ data class SettingsUiState(
     val contextLength: Int = 4096,
     val fillerLexicon: FillerLexicon = FillerLexicon.DEFAULT,
     val audioRetentionPolicy: AudioRetentionPolicy = AudioRetentionPolicy.KEEP_FOREVER,
+    val liveCoachLevel: LiveCoachLevel = LiveCoachLevel.GENTLE,
+    val liveCoachVibration: Boolean = false,
     val isSaved: Boolean = false,
     val isExporting: Boolean = false,
     val exportStatusMessage: String? = null,
@@ -76,6 +79,18 @@ class SettingsViewModel @Inject constructor(
                 _uiState.update { it.copy(audioRetentionPolicy = policy) }
             }
         }
+
+        viewModelScope.launch {
+            speechSettingsRepository.liveCoachLevel.collect { level ->
+                _uiState.update { it.copy(liveCoachLevel = level) }
+            }
+        }
+
+        viewModelScope.launch {
+            speechSettingsRepository.liveCoachVibration.collect { enabled ->
+                _uiState.update { it.copy(liveCoachVibration = enabled) }
+            }
+        }
     }
 
     fun onNameChanged(name: String) {
@@ -98,6 +113,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             speechSettingsRepository.setAudioRetentionPolicy(policy)
         }
+    }
+
+    fun setLiveCoachLevel(level: LiveCoachLevel) {
+        viewModelScope.launch { speechSettingsRepository.setLiveCoachLevel(level) }
+    }
+
+    fun setLiveCoachVibration(enabled: Boolean) {
+        viewModelScope.launch { speechSettingsRepository.setLiveCoachVibration(enabled) }
     }
 
     fun addUnambiguousFiller(word: String) {

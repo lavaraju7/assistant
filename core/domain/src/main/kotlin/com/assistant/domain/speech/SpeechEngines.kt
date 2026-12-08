@@ -49,7 +49,16 @@ data class RecordingInfo(
 
 interface VadEngine {
     fun segments(pcm: Flow<AudioFrame>): Flow<SpeechSegment>
+
+    /**
+     * Live use (P2.3): each recorder chunk with the VAD's "speaking now" flag after it. The flag
+     * stays on until a 250 ms gap, the pause threshold, so a run of `false` is a real pause.
+     */
+    fun activity(pcm: Flow<AudioFrame>): Flow<VadActivity>
 }
+
+/** A recorder chunk and whether the VAD hears speech at its end (P2.3). */
+data class VadActivity(val frame: AudioFrame, val isSpeech: Boolean)
 
 data class SpeechSegment(
     val startMs: Long,

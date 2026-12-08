@@ -226,3 +226,17 @@ Part of G2. Pronunciation and phoneme analysis are excluded from P2.2 (decision 
 | AS7 | New metrics are stored under `metricsVersion` 2. Older reports open unchanged and are not re-analysed. |
 | AS8 | All of it runs offline. The speech-timing model is downloaded only when the user taps Download (Hard Rule 1). |
 
+## 13. Live coach (P2.3; owner-approved 2026-12-08)
+
+Part of G3. Applies to Speaking practice only for now (decision 54).
+
+| ID | Requirement |
+|----|-------------|
+| LC1 | Nudges appear only while a speaking drill is being recorded, and only from measured signals. No LLM is involved (Hard Rule 4). |
+| LC2 | Four nudge types: long silence, long run without a pause, possible filled pause, faster than usual. |
+| LC3 | Nudges are rate-limited: a minimum gap between them, a cap per recording, none in the first 10 s, and the same type not repeated within 60 s. Never constant interruption. |
+| LC4 | "Faster than usual" compares only with the user's own earlier recordings and stays off until 5 analysed recordings exist (F6.10). |
+| LC5 | The level is configurable: off, gentle (default) or active. Vibration is a separate setting, off by default. |
+| LC6 | Nudges are visual, and optionally haptic, never audible. |
+| LC7 | The full analysis after recording is unchanged. Nudges shown are kept with the recording and marked in replay. |
+| LC8 | All of it runs offline on the VAD model. Nothing about the speaker's state is inferred (Hard Rule 7). |

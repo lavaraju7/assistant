@@ -53,6 +53,7 @@ import java.util.Locale
 private val PauseBand = Color(0xFF7E57C2)
 private val FillerMark = Color(0xFFF08A6B)
 private val SoundFillerMark = Color(0xFF26A69A)
+private val LiveNudgeMark = Color(0xFF7E57C2)
 
 /**
  * Delivery replay (P2.1, SPEC section 11): waveform with pause bands and filler marks, a playhead,
@@ -135,6 +136,9 @@ private fun ReplayContent(
                 if (timeline.soundFillers.isNotEmpty()) {
                     LegendItem(SoundFillerMark.copy(alpha = 0.5f), stringResource(R.string.replay_legend_sound_filler))
                 }
+                if (timeline.liveNudgeTimes.isNotEmpty()) {
+                    LegendItem(LiveNudgeMark, stringResource(R.string.replay_legend_live_nudge))
+                }
             }
         }
 
@@ -211,6 +215,14 @@ private fun Waveform(
         timeline.words.filter { it.isFiller }.forEach { f ->
             val x = timeline.fraction(f.startMs) * w
             drawRect(FillerMark, topLeft = Offset(x - 2f, 0f), size = Size(4f, h * 0.18f))
+        }
+        // Where a live coach hint was shown while recording (P2.3, LC7): a small triangle on top.
+        timeline.liveNudgeTimes.forEach { t ->
+            val x = timeline.fraction(t) * w
+            val tri = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x - 7f, 0f); lineTo(x + 7f, 0f); lineTo(x, 12f); close()
+            }
+            drawPath(tri, LiveNudgeMark)
         }
         val px = timeline.fraction(positionMs) * w
         drawRect(playhead, topLeft = Offset(px - 1.5f, 0f), size = Size(3f, h))

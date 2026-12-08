@@ -471,4 +471,18 @@
     <string name="packs_version_history_title">Version History</string>
     <string name="packs_details_title">Pack Details</string>
     <string name="settings_btn_manage_packs">Manage Coaching Packs</string>
+    <!-- Live coach (P2.3) -->
+    <string name="live_nudge_long_silence">Long pause. Take your time, or carry on</string>
+    <string name="live_nudge_long_run">Long stretch without a pause</string>
+    <string name="live_nudge_possible_filler">Possible filled pause (\"um\")</string>
+    <string name="live_nudge_faster">Faster than your usual pace</string>
+    <string name="live_coach_measured_label">Measured from your audio, not an AI opinion</string>
+    <string name="live_coach_needs_vad">Live coach is off: install the Silero VAD model to use it</string>
+    <string name="settings_live_coach_label">Live coach</string>
+    <string name="settings_live_coach_desc">Brief on-screen hints while you record: long pauses, long stretches without a pause, possible filled pauses and, once you have 5 analysed recordings, speaking faster than your usual pace. Never a sound.</string>
+    <string name="settings_live_coach_off">Off</string>
+    <string name="settings_live_coach_gentle">Gentle</string>
+    <string name="settings_live_coach_active">Active</string>
+    <string name="settings_live_coach_vibrate">Vibrate with each hint</string>
+    <string name="replay_legend_live_nudge">Live hint</string>
 </resources>

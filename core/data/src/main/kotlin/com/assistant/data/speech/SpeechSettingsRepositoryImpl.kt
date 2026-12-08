@@ -2,6 +2,7 @@ package com.assistant.data.speech
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -9,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.domain.speech.SpeechSettingsRepository
+import com.assistant.domain.speech.live.LiveCoachLevel
 import com.assistant.domain.speech.metrics.FillerLexicon
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -29,6 +31,8 @@ class SpeechSettingsRepositoryImpl @Inject constructor(
         val AUDIO_RETENTION_POLICY = stringPreferencesKey("audio_retention_policy")
         val PAUSE_THRESHOLD_MS = longPreferencesKey("pause_threshold_ms")
         val EXTENDED_SILENCE_THRESHOLD_MS = longPreferencesKey("extended_silence_threshold_ms")
+        val LIVE_COACH_LEVEL = stringPreferencesKey("live_coach_level")
+        val LIVE_COACH_VIBRATION = booleanPreferencesKey("live_coach_vibration")
     }
 
     override val fillerLexicon: Flow<FillerLexicon> = dataStore.data
@@ -173,5 +177,31 @@ class SpeechSettingsRepositoryImpl @Inject constructor(
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.EXTENDED_SILENCE_THRESHOLD_MS] = ms
         }
+    }
+
+    private val safeData: Flow<Preferences> = dataStore.data.catch { exception ->
+        if (exception is IOException) emit(emptyPreferences()) else throw exception
+    }
+
+    override val liveCoachLevel: Flow<LiveCoachLevel> = safeData.map { preferences ->
+        preferences[PreferencesKeys.LIVE_COACH_LEVEL]
+            ?.let { stored -> LiveCoachLevel.entries.firstOrNull { it.name == stored } }
+            ?: LiveCoachLevel.GENTLE
+    }
+
+    override suspend fun getLiveCoachLevel(): LiveCoachLevel = liveCoachLevel.first()
+
+    override suspend fun setLiveCoachLevel(level: LiveCoachLevel) {
+        dataStore.edit { it[PreferencesKeys.LIVE_COACH_LEVEL] = level.name }
+    }
+
+    override val liveCoachVibration: Flow<Boolean> = safeData.map { preferences ->
+        preferences[PreferencesKeys.LIVE_COACH_VIBRATION] ?: false
+    }
+
+    override suspend fun getLiveCoachVibration(): Boolean = liveCoachVibration.first()
+
+    override suspend fun setLiveCoachVibration(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.LIVE_COACH_VIBRATION] = enabled }
     }
 }

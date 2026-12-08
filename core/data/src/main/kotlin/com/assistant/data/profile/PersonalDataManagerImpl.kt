@@ -1,5 +1,6 @@
 package com.assistant.data.profile
 
+import com.assistant.domain.speech.live.LiveCoachLevel
 import android.content.Context
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -179,6 +180,8 @@ class PersonalDataManagerImpl @Inject constructor(
 
             speechSettingsRepository.resetFillerLexicon()
             speechSettingsRepository.setAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER)
+            speechSettingsRepository.setLiveCoachLevel(LiveCoachLevel.GENTLE)
+            speechSettingsRepository.setLiveCoachVibration(false)
 
             DomainResult.Success(Unit)
         } catch (e: Exception) {

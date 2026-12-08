@@ -523,4 +523,51 @@ class SpeechMetricsCalculatorTest {
         assertEquals(1, decoded.metricsVersion)
         assertEquals(null, decoded.breathGroups)
     }
+
+    // --- P2.3: live coach fields (decisions 49 and 53) ---
+
+    @Test
+    fun reportCarriesTheRecordingsSyllableRateForTheLiveCoachBaseline() {
+        val sr = 16000
+        var phase = 0.0
+        // 20 s of a voiced tone whose loudness pulses 4 times a second.
+        val pcm = ShortArray(sr * 20) { i ->
+            val t = i.toDouble() / sr
+            phase += 2 * Math.PI * 150.0 / sr
+            ((0.55 - 0.45 * kotlin.math.cos(2 * Math.PI * 4.0 * t)) * 0.3 * kotlin.math.sin(phase) * 32767).toInt().toShort()
+        }
+        val report = SpeechMetricsCalculator.compute(
+            pcm = pcm, sampleRate = sr, totalDurationMs = 20_000L,
+            segments = listOf(SpeechSegment(0L, 20_000L, true)),
+            words = listOf(AsrWord("Hello.", 0L, 1_000L)),
+            capabilities = defaultCapabilities
+        )
+        assertEquals(4.0, report.syllableRateP90!!, 0.5)
+        // Too little speech for five one-second samples: no value.
+        val short = SpeechMetricsCalculator.compute(
+            pcm = pcm.copyOf(sr * 3), sampleRate = sr, totalDurationMs = 3_000L,
+            segments = listOf(SpeechSegment(0L, 3_000L, true)),
+            words = listOf(AsrWord("Hello.", 0L, 1_000L)),
+            capabilities = defaultCapabilities
+        )
+        assertEquals(null, short.syllableRateP90)
+    }
+
+    @Test
+    fun liveNudgesRoundTripAndOlderReportsOpenWithout() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val nudges = listOf(
+            com.assistant.domain.speech.live.LiveNudge(16_000L, com.assistant.domain.speech.live.LiveNudgeType.LONG_SILENCE)
+        )
+        val report = pauseReport(false, timestamps = true).copy(liveNudges = nudges, syllableRateP90 = 4.2)
+        val text = json.encodeToString(SpeechReport.serializer(), report)
+        assertEquals(nudges, json.decodeFromString(SpeechReport.serializer(), text).liveNudges)
+
+        // A report stored before P2.3 has neither key.
+        val obj = json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+        val old = kotlinx.serialization.json.JsonObject(obj - "liveNudges" - "syllableRateP90").toString()
+        val decoded = json.decodeFromString(SpeechReport.serializer(), old)
+        assertTrue(decoded.liveNudges.isEmpty())
+        assertEquals(null, decoded.syllableRateP90)
+    }
 }

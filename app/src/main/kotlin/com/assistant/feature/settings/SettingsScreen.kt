@@ -1,5 +1,7 @@
 package com.assistant.feature.settings
 
+import androidx.compose.material3.Switch
+import com.assistant.domain.speech.live.LiveCoachLevel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -99,6 +101,8 @@ fun SettingsScreen(
         onTemperatureChanged = viewModel::onTemperatureChanged,
         onContextLengthChanged = viewModel::onContextLengthChanged,
         onSetAudioRetentionPolicy = viewModel::setAudioRetentionPolicy,
+        onSetLiveCoachLevel = viewModel::setLiveCoachLevel,
+        onSetLiveCoachVibration = viewModel::setLiveCoachVibration,
         onAddUnambiguousFiller = viewModel::addUnambiguousFiller,
         onAddContextDependentFiller = viewModel::addContextDependentFiller,
         onRemoveFiller = viewModel::removeFiller,
@@ -127,6 +131,8 @@ fun SettingsContent(
     onTemperatureChanged: (Float) -> Unit,
     onContextLengthChanged: (Int) -> Unit,
     onSetAudioRetentionPolicy: (AudioRetentionPolicy) -> Unit = {},
+    onSetLiveCoachLevel: (LiveCoachLevel) -> Unit = {},
+    onSetLiveCoachVibration: (Boolean) -> Unit = {},
     onAddUnambiguousFiller: (String) -> Unit = {},
     onAddContextDependentFiller: (String) -> Unit = {},
     onRemoveFiller: (String) -> Unit = {},
@@ -312,6 +318,53 @@ fun SettingsContent(
                         onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.DELETE_AFTER_ANALYSIS) },
                         label = { Text(stringResource(R.string.settings_retention_delete_after)) }
                     )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Live coach (P2.3, LC5)
+                    Text(
+                        text = stringResource(R.string.settings_live_coach_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_live_coach_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            LiveCoachLevel.OFF to R.string.settings_live_coach_off,
+                            LiveCoachLevel.GENTLE to R.string.settings_live_coach_gentle,
+                            LiveCoachLevel.ACTIVE to R.string.settings_live_coach_active
+                        ).forEach { (level, label) ->
+                            FilterChip(
+                                selected = uiState.liveCoachLevel == level,
+                                onClick = { onSetLiveCoachLevel(level) },
+                                label = { Text(stringResource(label)) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_live_coach_vibrate),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = uiState.liveCoachVibration,
+                            enabled = uiState.liveCoachLevel != LiveCoachLevel.OFF,
+                            onCheckedChange = onSetLiveCoachVibration
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 

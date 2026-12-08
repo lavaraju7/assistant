@@ -26,7 +26,9 @@ class DeliveryTimeline private constructor(
     /** Likely filled pauses heard in the sound (P2.2, SPEC AS3), as start–end in ms. */
     val soundFillers: List<LongRange> = emptyList(),
     /** Share of words timed by the speech-timing model (AS1); null when it was not used. */
-    val alignedWordShare: Double? = null
+    val alignedWordShare: Double? = null,
+    /** Times (ms) at which a live coach nudge was shown while recording (P2.3, LC7). */
+    val liveNudgeTimes: List<Long> = emptyList()
 ) {
 
     /**
@@ -62,7 +64,8 @@ class DeliveryTimeline private constructor(
             disfluencies: List<DisfluencyItem>,
             wordTimingEstimated: Boolean,
             possibleFillers: List<com.assistant.domain.speech.metrics.PossibleFiller> = emptyList(),
-            alignedWordShare: Double? = null
+            alignedWordShare: Double? = null,
+            liveNudges: List<com.assistant.domain.speech.live.LiveNudge> = emptyList()
         ): DeliveryTimeline {
             val fillerSpans = disfluencies
                 .filter { it.type == DisfluencyType.FILLER_UNAMBIGUOUS || it.type == DisfluencyType.FILLER_CONTEXT_DEPENDENT }
@@ -92,7 +95,8 @@ class DeliveryTimeline private constructor(
                 .filter { it.last > it.first }
                 .sortedBy { it.first }
             return DeliveryTimeline(
-                maxOf(durationMs, 0), timelineWords, timelinePauses, wordTimingEstimated, soundFillers, alignedWordShare
+                maxOf(durationMs, 0), timelineWords, timelinePauses, wordTimingEstimated, soundFillers, alignedWordShare,
+                liveNudges.map { it.atMs.coerceIn(0, maxOf(durationMs, 0)) }.sorted()
             )
         }
     }

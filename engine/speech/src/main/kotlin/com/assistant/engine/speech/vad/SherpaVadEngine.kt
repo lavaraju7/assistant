@@ -4,6 +4,7 @@ import com.assistant.domain.model.ModelRole
 import com.assistant.domain.residency.ModelResolver
 import com.assistant.domain.speech.AudioFrame
 import com.assistant.domain.speech.SpeechSegment
+import com.assistant.domain.speech.VadActivity
 import com.assistant.domain.speech.VadEngine
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
@@ -127,6 +128,47 @@ class SherpaVadEngine @Inject constructor(
         }
     }
 
+    override fun activity(pcm: Flow<AudioFrame>): Flow<VadActivity> = flow {
+        val modelFile = findSileroVadModel()
+        if (modelFile == null) {
+            // Same energy gate as segments(), with the same 250 ms hangover as Silero.
+            var lastVoicedEndMs = Long.MIN_VALUE / 2
+            pcm.collect { frame ->
+                val endMs = frame.timestampMs + frame.samples.size * 1000L / frame.sampleRate
+                if (calculateFrameRmsDbfs(frame.samples) > ENERGY_THRESHOLD_DBFS) lastVoicedEndMs = endMs
+                emit(VadActivity(frame, isSpeech = endMs - lastVoicedEndMs < LIVE_HANGOVER_MS))
+            }
+            return@flow
+        }
+        val vad = Vad(liveConfig(modelFile))
+        try {
+            pcm.collect { frame ->
+                vad.acceptWaveform(FloatArray(frame.samples.size) { frame.samples[it] / 32768.0f })
+                // Closed segments are not needed live; drop them so the queue does not grow.
+                while (!vad.empty()) vad.pop()
+                emit(VadActivity(frame, vad.isSpeechDetected()))
+            }
+        } finally {
+            vad.release()
+        }
+    }
+
+    private fun liveConfig(modelFile: File): VadModelConfig =
+        VadModelConfig.builder()
+            .setSileroVadModelConfig(
+                SileroVadModelConfig.builder()
+                    .setModel(modelFile.absolutePath)
+                    .setMinSilenceDuration(LIVE_HANGOVER_MS / 1000f)
+                    .setMinSpeechDuration(0.25f)
+                    .setThreshold(0.5f)
+                    // The library's 5 s default forces cuts in long speech, which would hide a
+                    // long run without a pause (LC2).
+                    .setMaxSpeechDuration(LIVE_MAX_SPEECH_S)
+                    .build()
+            )
+            .setSampleRate(16000)
+            .build()
+
     private fun calculateFrameRmsDbfs(samples: ShortArray): Double {
         if (samples.isEmpty()) return -100.0
         var sumSquares = 0.0
@@ -137,5 +179,11 @@ class SherpaVadEngine @Inject constructor(
         val meanSquare = sumSquares / samples.size
         val rms = sqrt(meanSquare)
         return if (rms > 1e-7) 20.0 * log10(rms) else -100.0
+    }
+
+    private companion object {
+        const val ENERGY_THRESHOLD_DBFS = -42.0
+        const val LIVE_HANGOVER_MS = 250L
+        const val LIVE_MAX_SPEECH_S = 600f
     }
 }

@@ -1,5 +1,6 @@
 package com.assistant.domain.speech
 
+import com.assistant.domain.speech.live.LiveCoachLevel
 import com.assistant.domain.speech.metrics.FillerLexicon
 import kotlinx.coroutines.flow.Flow
 
@@ -90,4 +91,18 @@ interface SpeechSettingsRepository {
     suspend fun getExtendedSilenceThresholdMs(): Long
 
     suspend fun setExtendedSilenceThresholdMs(ms: Long)
+
+    /** How much the live coach may interrupt while recording (P2.3, LC5); gentle by default. */
+    val liveCoachLevel: Flow<LiveCoachLevel>
+
+    suspend fun getLiveCoachLevel(): LiveCoachLevel
+
+    suspend fun setLiveCoachLevel(level: LiveCoachLevel)
+
+    /** Whether a live nudge also vibrates (P2.3, decision 51); off by default. */
+    val liveCoachVibration: Flow<Boolean>
+
+    suspend fun getLiveCoachVibration(): Boolean
+
+    suspend fun setLiveCoachVibration(enabled: Boolean)
 }

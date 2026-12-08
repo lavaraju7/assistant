@@ -1,5 +1,11 @@
 package com.assistant.feature.practice
 
+import org.junit.Assert.assertNull
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.flow.map
+import com.assistant.domain.speech.live.LiveNudgeType
+import com.assistant.domain.speech.live.LiveCoachLevel
+import com.assistant.domain.speech.VadActivity
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.model.CatalogModel
 import com.assistant.domain.model.InstalledModel
@@ -552,9 +558,106 @@ class PracticeViewModelTest {
         }
     }
 
+    // --- Live coach (P2.3) ---
+
+    private fun vadModel() = InstalledModel(
+        id = "silero-vad-v4", role = ModelRole.VAD, runtime = "sherpa-onnx", displayName = "Silero VAD",
+        fileName = "silero_vad.onnx", path = "/x/silero_vad.onnx", sizeBytes = 1L, sha256 = "",
+        status = ModelStatus.INSTALLED, license = "MIT"
+    )
+
+    /** Emits [seconds] of 100 ms chunks; a 150 Hz tone where [speechAt] is true, silence elsewhere. */
+    private suspend fun emitChunks(seconds: Int, speechAt: (Long) -> Boolean) {
+        var phase = 0.0
+        for (i in 0 until seconds * 10) {
+            val t = i * 100L
+            val speaking = speechAt(t)
+            val samples = ShortArray(1600) {
+                phase += 2 * Math.PI * 150.0 / 16000
+                if (speaking) (9000 * kotlin.math.sin(phase)).toInt().toShort() else 0
+            }
+            fakeRecorder.frameFlow.emit(AudioFrame(samples = samples, sampleRate = 16000, timestampMs = t))
+        }
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.startRecordingWithConsent() {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun testLiveCoachShowsALongSilenceNudgeAndStoresItWithTheReport() = runTest(testDispatcher) {
+        fakeModelRepo.vadModels = listOf(vadModel())
+        val speech: (Long) -> Boolean = { it < 12_000 || it >= 17_000 }
+        fakeVad.speechAt = speech
+        startRecordingWithConsent()
+
+        emitChunks(17, speech)
+        advanceTimeBy(100)
+        val shown = viewModel.uiState.value.activeNudge
+        assertEquals(LiveNudgeType.LONG_SILENCE, shown?.type)
+
+        // It leaves the screen after three seconds.
+        advanceTimeBy(PracticeViewModel.NUDGE_VISIBLE_MS + 100)
+        assertNull(viewModel.uiState.value.activeNudge)
+
+        viewModel.stopRecording()
+        advanceUntilIdle()
+        var id: String? = null
+        viewModel.analyzeRecording { id = it }
+        advanceUntilIdle()
+        assertEquals(listOf(shown), fakeRecRepo.reports[id!!]!!.liveNudges)
+    }
+
+    @Test
+    fun testLiveCoachNeedsTheVadModel() = runTest(testDispatcher) {
+        startRecordingWithConsent()
+        emitChunks(20) { it < 12_000 }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.liveCoachNeedsVadModel)
+        assertNull(viewModel.uiState.value.activeNudge)
+        assertEquals(0, fakeVad.activityCalls)
+    }
+
+    @Test
+    fun testLiveCoachOffDoesNotRunTheVadWhileRecording() = runTest(testDispatcher) {
+        fakeModelRepo.vadModels = listOf(vadModel())
+        fakeSpeechSettings.level = LiveCoachLevel.OFF
+        startRecordingWithConsent()
+        emitChunks(20) { it < 12_000 }
+        advanceUntilIdle()
+
+        assertEquals(0, fakeVad.activityCalls)
+        assertFalse(viewModel.uiState.value.liveCoachNeedsVadModel)
+        assertNull(viewModel.uiState.value.activeNudge)
+    }
+
+    @Test
+    fun testVibrationSettingReachesTheScreen() = runTest(testDispatcher) {
+        fakeModelRepo.vadModels = listOf(vadModel())
+        fakeSpeechSettings.vibration = true
+        startRecordingWithConsent()
+        assertTrue(viewModel.uiState.value.vibrateOnNudge)
+    }
+
     private class FakeVadEngine : VadEngine {
+        /** Live "speaking now" flag by chunk start time; speech everywhere unless set. */
+        var speechAt: (Long) -> Boolean = { true }
+        var activityCalls = 0
+
         override fun segments(pcm: Flow<AudioFrame>): Flow<SpeechSegment> = flow {
             emit(SpeechSegment(startMs = 0L, endMs = 2500L, isSpeech = true))
+        }
+
+        override fun activity(pcm: Flow<AudioFrame>): Flow<VadActivity> {
+            activityCalls++
+            return pcm.map { VadActivity(it, speechAt(it.timestampMs)) }
         }
     }
 
@@ -602,6 +705,7 @@ class PracticeViewModelTest {
     private class FakeModelRepository : ModelRepository {
         var asrModels: List<InstalledModel> = emptyList()
         var alignerModels: List<InstalledModel> = emptyList()
+        var vadModels: List<InstalledModel> = emptyList()
 
         override fun getInstalledModels(): Flow<List<InstalledModel>> = flow { emit(emptyList()) }
         override suspend fun getInstalledModel(id: String): InstalledModel? = null
@@ -609,6 +713,7 @@ class PracticeViewModelTest {
             when (role) {
                 ModelRole.ASR -> asrModels
                 ModelRole.ASR_ALIGNER -> alignerModels
+                ModelRole.VAD -> vadModels
                 else -> emptyList()
             }
         override fun getCatalog(): Flow<List<CatalogModel>> = flow { emit(emptyList()) }
@@ -662,5 +767,13 @@ class PracticeViewModelTest {
         override val extendedSilenceThresholdMs: Flow<Long> = flow { emit(2000L) }
         override suspend fun getExtendedSilenceThresholdMs(): Long = 2000L
         override suspend fun setExtendedSilenceThresholdMs(ms: Long) {}
+        var level = LiveCoachLevel.GENTLE
+        var vibration = false
+        override val liveCoachLevel: Flow<LiveCoachLevel> get() = flow { emit(level) }
+        override suspend fun getLiveCoachLevel(): LiveCoachLevel = level
+        override suspend fun setLiveCoachLevel(level: LiveCoachLevel) { this.level = level }
+        override val liveCoachVibration: Flow<Boolean> get() = flow { emit(vibration) }
+        override suspend fun getLiveCoachVibration(): Boolean = vibration
+        override suspend fun setLiveCoachVibration(enabled: Boolean) { vibration = enabled }
     }
 }

@@ -1,5 +1,12 @@
 package com.assistant.feature.practice
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.delay
+import com.assistant.domain.speech.live.SyllableRateEstimator
+import com.assistant.domain.speech.live.LiveNudge
+import com.assistant.domain.speech.live.LiveCoachSession
+import com.assistant.domain.speech.live.LiveCoachLevel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.learning.ExerciseAttempt
@@ -75,7 +82,13 @@ data class PracticeUiState(
     val isAnalyzing: Boolean = false,
     val analysisProgress: String = "",
     val analyzedRecordingId: String? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** The live nudge on screen now (P2.3), cleared after [PracticeViewModel.NUDGE_VISIBLE_MS]. */
+    val activeNudge: LiveNudge? = null,
+    /** Whether the screen should vibrate when a nudge appears (decision 51). */
+    val vibrateOnNudge: Boolean = false,
+    /** True while recording when the live coach is wanted but no VAD model is installed. */
+    val liveCoachNeedsVadModel: Boolean = false
 )
 
 @HiltViewModel
@@ -102,6 +115,10 @@ class PracticeViewModel @Inject constructor(
     var workDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     private var recordingJob: Job? = null
+    private var nudgeClearJob: Job? = null
+    private var liveCoach: LiveCoachSession? = null
+    /** Nudges shown during the last recording, stored with its report (LC7). */
+    private var recordedNudges: List<LiveNudge> = emptyList()
 
     init {
         loadConsentStatus()
@@ -233,9 +250,22 @@ class PracticeViewModel @Inject constructor(
             )
         }
 
+        recordedNudges = emptyList()
         recordingJob = viewModelScope.launch {
             try {
-                audioRecorder.start(target).collect { frame ->
+                val coach = prepareLiveCoach().also { liveCoach = it }
+                val frames = audioRecorder.start(target)
+                // Live coach (P2.3): frames also go through the VAD and the pure coach on the work
+                // dispatcher; the encrypted file is written by the recorder as before.
+                val stream = if (coach == null) {
+                    frames.map { it to null }
+                } else {
+                    vadEngine.activity(frames)
+                        .map { act -> act.frame to coach.accept(act.frame.samples, act.frame.timestampMs, act.isSpeech) }
+                        .flowOn(workDispatcher)
+                }
+                stream.collect { (frame, nudge) ->
+                    nudge?.let(::showNudge)
                     val dbfs = calculateRmsDbfs(frame.samples)
                     val normalized = dbfsToNormalized(dbfs)
                     val elapsedSec = frame.timestampMs / 1000L
@@ -259,6 +289,28 @@ class PracticeViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /** The live coach for a new recording, or null when it is off or cannot run (LC5, LC8). */
+    private suspend fun prepareLiveCoach(): LiveCoachSession? {
+        val level = speechSettingsRepository.getLiveCoachLevel()
+        if (level == LiveCoachLevel.OFF) return null
+        val hasVad = modelRepository.getInstalledModelsByRole(ModelRole.VAD).any { it.status == ModelStatus.INSTALLED }
+        val vibrate = speechSettingsRepository.getLiveCoachVibration()
+        _uiState.update { it.copy(liveCoachNeedsVadModel = !hasVad, vibrateOnNudge = vibrate) }
+        if (!hasVad) return null
+        // Reports come newest first; the threshold wants oldest first (LC4).
+        val p90s = recordingRepository.getAllSpeechReports().mapNotNull { it.syllableRateP90 }.reversed()
+        return LiveCoachSession(level, SyllableRateEstimator.personalThreshold(p90s))
+    }
+
+    private fun showNudge(nudge: LiveNudge) {
+        _uiState.update { it.copy(activeNudge = nudge) }
+        nudgeClearJob?.cancel()
+        nudgeClearJob = viewModelScope.launch {
+            delay(NUDGE_VISIBLE_MS)
+            _uiState.update { if (it.activeNudge == nudge) it.copy(activeNudge = null) else it }
         }
     }
 
@@ -295,12 +347,17 @@ class PracticeViewModel @Inject constructor(
                 val info = audioRecorder.stop()
                 recordingJob?.cancel()
                 recordingJob = null
+                recordedNudges = liveCoach?.nudges.orEmpty()
+                liveCoach = null
+                nudgeClearJob?.cancel()
 
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.STOPPED,
                         lastRecordingUri = info.uri,
                         lastRecordingDurationMs = info.durationMs,
+                        activeNudge = null,
+                        liveCoachNeedsVadModel = false,
                         liveRmsDbfs = -100.0,
                         normalizedLevel = 0.0f
                     )
@@ -435,7 +492,7 @@ class PracticeViewModel @Inject constructor(
                     fillerLexicon = fillerLexicon,
                     // Aligned times count as real timestamps for pace windows and pauses (AS6).
                     capabilities = asrEngine.capabilities.let { if (timingMeasured) it.copy(wordTimestamps = true) else it }
-                ).copy(alignedWordShare = alignedShare)
+                ).copy(alignedWordShare = alignedShare, liveNudges = recordedNudges)
 
                 _uiState.update { it.copy(analysisProgress = "Saving report...") }
 
@@ -580,6 +637,9 @@ class PracticeViewModel @Inject constructor(
     }
 
     companion object {
+        /** How long a live nudge stays on screen (decision 51). */
+        const val NUDGE_VISIBLE_MS = 3_000L
+
         fun calculateRmsDbfs(samples: ShortArray): Double {
             if (samples.isEmpty()) return -100.0
             var sumSquares = 0.0

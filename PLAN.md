@@ -408,7 +408,7 @@ H9 Home order: header and status → today's practice → progress → continue 
 |-----------|-------|-----------|
 | P2.1 Delivery replay | Synchronized waveform, transcript, pause and filler markers (G2). **Planned in detail below; started 2026-12-06.** | M4 data |
 | P2.2 Advanced speech | Better alignment, pause and hesitation classification, prosody, breath groups, pronunciation (G2). **Planned in detail below; approved 2026-12-06.** | P2.1, M1 findings |
-| P2.3 Live coach | Real-time pace, pause and hesitation nudges from the VAD stream, rate-limited, configurable (G3) | M4 |
+| P2.3 Live coach | Real-time pace, pause and hesitation nudges from the VAD stream, rate-limited, configurable (G3). **Planned in detail below; approved 2026-12-08.** | M4 |
 | P2.4 Adaptive learning | Context-specific weaknesses, regression, exercise effectiveness, learning plan (G1) | M8 history |
 | P2.5 Interview simulation | Multi-stage loops, personas, follow-up trees, whiteboard and coding discussion, deep-dives (G4), coaching styles (G7) | M6 |
 | P2.6 Knowledge intelligence | Pack export, bundles, relations, conflict detection, quality assessment (G5) | M7 |
@@ -514,6 +514,60 @@ H9 Home order: header and status → today's practice → progress → continue 
 | Q6 | **Accepted 2026-12-06: (a), decision 48.** How the app gets the aligner files. The release has only a 47.6 MB `.tar.bz2`; the catalog installs per-file links only, and Android cannot decode bzip2 by itself. | **Recommended: (a)** teach `ModelDownloader` to install an archive: download it, check its SHA-256, extract only the listed files with path checks, check each file's SHA-256. Needs Apache Commons Compress for bzip2 (pure Java, Apache-2.0; its dependencies commons-io, commons-codec and commons-lang3 have no network code; to be checked at the exact version). **(b)** The owner hosts the seven files somewhere with direct links (e.g. their own Hugging Face repo, keeping the CC BY 4.0 credit); no code change, but an outside account to maintain. |
 
 Context-aware delivery assessment and speaking-style comparison (also G2) are left for after P2.2: they need the G7 coaching styles to say what style is wanted.
+
+## P2.3 — Live coach (approved 2026-12-08)
+
+**Status:** drafted 2026-12-08 when the owner asked to continue implementation and leave the P2.2 voice checks for the end. The owner accepted L1–L6 on 2026-12-08 (decisions 49–54). **Tasks 1–8 done in code 2026-12-08**, JVM-tested; device checks deferred to the end with P2.2's (owner, 2026-12-08).
+
+**Goal (G3, SPEC section 7):** while the user records a speaking drill, the app notices a long silence, a long run without a pause, a likely filled pause or speaking much faster than usual, and shows a brief, discreet nudge. It never interrupts constantly, can be turned down or off, and the full analysis afterwards is unchanged.
+
+### Where we start (found 2026-12-08 reading code)
+
+- Speech detection (Silero VAD) runs only **after** recording, over the whole file (`PracticeViewModel`, analysis step). During recording the screen gets level and timer only.
+- `SherpaVadEngine.segments` takes a `Flow<AudioFrame>`, so it can run on the live frames, but it emits a segment only once it closes. "Silence so far" and "speaking so far" come from the gap since the last segment and from the open one.
+- There is no live word count: Whisper runs on 28 s chunks after recording, too slow to run alongside. Live pace needs a proxy (decision L1).
+- `FilledPauseDetector` (P2.2) is a pure function over pitch and energy frames, so it can run on a sliding window of recent audio.
+- `SpeechBaseline` gives the user's own medians after 5 analysed sessions (F6.10); `articulationWpm` exists.
+- Interviews take typed answers only (voice is P2.5), so live coaching applies to Speaking practice only.
+
+### Tasks
+
+1. **Docs.** SPEC section 13 (LC1–LC8), ARCHITECTURE section 8.4 and decisions for L1–L6. **Done 2026-12-08** (decisions 49–54).
+2. **Live speech state (domain, pure).** **Done 2026-12-08:** `LiveFrameAnalyzer` (the offline 40 ms/10 ms frames, rebuilt across recorder chunks), `LiveSpeechTracker`, `LiveCoachSession`; the VAD port gained `activity()` (per-chunk "speaking now" from Silero's `isSpeechDetected`), since closed segments arrive too late. Planned: `LiveSpeechTracker` folds frames and closed VAD segments into a state: current silence length, current speaking run length, speaking time in the last 30 s. JVM tests with scripted frames and segments.
+3. **Live pace proxy (domain, pure).** **Done 2026-12-08**, with `SpeechReport.syllableRateP90` per recording and `personalThreshold` (median of the last 20, once 5 exist). `SyllableRateEstimator`: syllable nuclei from energy-envelope peaks in voiced frames, counted over a sliding 10 s window. It is compared only with the same estimate from the user's own past recordings, never with a universal rate (F6.10, decision L1). JVM tests on synthetic pulsed tones.
+4. **Coach rules and rate limit (domain, pure).** **Done 2026-12-08.** `LiveCoachPolicy` turns tracker state into at most one nudge type at a time: long silence, long run without a pause, possible filled pause, faster than usual. Rules: thresholds from the user's baseline when one exists, otherwise only the absolute-time rules; a minimum gap between nudges; a per-recording cap; no nudge in the first 10 s; the same type not repeated within 60 s. Settings: off, gentle (default) and active (decision L4). JVM tests for every rule, including that a long recording can never exceed the cap.
+5. **Live pipeline in Practice.** **Done 2026-12-08.** During recording, frames also feed the VAD engine and the tracker on the speech dispatcher. This needs the VAD model loaded during recording (it is light, so residency allows it). Without a VAD model there is no live coach, with a plain note. Tests in `PracticeViewModelTest` with fakes.
+6. **Nudge UI.** **Done 2026-12-08** (`LiveNudgeArea`; vibration through Compose haptic feedback, so no VIBRATE permission). A small chip above the record button for 3 s with an icon and a short text ("Long pause — take your time or continue", "Faster than your usual pace"), labelled as a measurement, not an AI opinion. Optional vibration (decision L3). Nothing is played as sound, since it would be recorded. Strings in resources; accessible content descriptions.
+7. **Settings and storage.** **Done 2026-12-08** (Settings, Speech section; reset by delete-everything). Live coach level and vibration in `SpeechSettingsRepository` (DataStore). Nudges shown are stored with the recording in its report JSON (`SpeechReport.liveNudges`, no schema change), so replay can mark them (decision L5).
+8. **Replay markers.** **Done 2026-12-08** (purple triangles on the waveform, with a legend entry). Replay shows a small marker where each nudge appeared.
+9. **Validation.** JVM tests and `./gradlew build`; offline guard. Device checks are listed under Acceptance; at the owner's request (2026-12-08) they run with the P2.2 checks at the end.
+
+### Requirements (docs/SPEC.md section 13)
+
+- **LC1** Nudges appear only while recording a speaking drill, and only from measured signals. No LLM is involved (Hard Rule 4).
+- **LC2** Four nudge types: long silence, long run without a pause, possible filled pause, faster than usual.
+- **LC3** Rate-limited: a minimum gap, a per-recording cap, none in the first 10 s, and no repeats of one type within 60 s. Never constant interruption.
+- **LC4** "Faster than usual" uses the user's own baseline only, and is off until one exists (F6.10).
+- **LC5** The level is configurable (off, gentle, active). Vibration is separate and off by default.
+- **LC6** Nudges are visual (and optionally haptic), never audible.
+- **LC7** The full analysis after recording is unchanged. Nudges shown are kept with the recording and marked in replay.
+- **LC8** All of it runs offline on the light VAD model. Nothing about the speaker's state is inferred (Hard Rule 7).
+
+### Acceptance
+
+- JVM tests for the tracker, the syllable-rate estimator and every coach rule and limit; `./gradlew build` passes; offline guard passes.
+- **Device checks (deferred to the end with P2.2's):** a scripted 90 s answer with one 5 s silence, one 25 s run without a pause and two drawn-out "um"s; each nudge appears within 2 s of its cause, at most the cap appears, and recording audio contains no nudge sound. CPU use while recording stays low enough that the level meter does not stutter on the Motorola.
+
+### Owner decisions (accepted 2026-12-08)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| L1 | How to sense speed live without a live word count | **Syllable-rate proxy** from the audio, compared only with the user's own past recordings, and off until 5 analysed recordings exist. Alternatives: no speed nudge (pauses and fillers only), or a live streaming recogniser (a new model download of about 70 MB, more CPU while recording). |
+| L2 | Default thresholds | Long silence 4 s; long run without a pause 20 s; possible filled pause as P2.2 detects it; faster than usual when the 10 s rate is above the user's 90th percentile for 10 s. First guesses, tuned at the device check. |
+| L3 | How nudges are shown | A visual chip for 3 s, plus optional vibration, off by default. Never sound. |
+| L4 | How often | Gentle (default): at most one nudge every 30 s and 4 per recording. Active: every 15 s, 8 per recording. Off. |
+| L5 | Keep nudges after recording | Yes, in the report JSON, marked in replay, so the user can see what triggered them. |
+| L6 | Where it applies | Speaking practice only, for now. Voice interviews (P2.5) can reuse it later. |
 
 ## Requirement coverage
 

@@ -87,7 +87,8 @@ class ReplayViewModel @Inject constructor(
                 disfluencies = report.fluency.value.items,
                 wordTimingEstimated = report.wordTimingEstimated,
                 possibleFillers = report.possibleFillers,
-                alignedWordShare = report.alignedWordShare
+                alignedWordShare = report.alignedWordShare,
+                liveNudges = report.liveNudges
             )
 
             val file = recording.filePath.takeIf { it.isNotBlank() }?.let(::File)

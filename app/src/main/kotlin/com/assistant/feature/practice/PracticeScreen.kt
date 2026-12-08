@@ -399,7 +399,18 @@ fun PracticeContent(
                         recentAmplitudes = uiState.recentAmplitudes
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Live coach nudge (P2.3)
+                    LiveNudgeArea(
+                        isRecording = uiState.recordingState == RecordingState.RECORDING ||
+                            uiState.recordingState == RecordingState.PAUSED,
+                        nudge = uiState.activeNudge,
+                        vibrate = uiState.vibrateOnNudge,
+                        needsVadModel = uiState.liveCoachNeedsVadModel
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     // Controls
                     RecordingControls(

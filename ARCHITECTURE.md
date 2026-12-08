@@ -260,6 +260,25 @@ all of the above ─► pause and hesitation classification v2 ─► SpeechRepo
 - **Pause classification v2** (Task 8, AS6): possible fillers from the sound count as disfluencies for *hesitation*. Confidence may be HIGH when word times are measured and punctuation is present; F6.3's medium cap still applies to estimated timing.
 - **Use of the new measurements** (decision 45): described and compared with the user's own baseline (F6.10); they feed observations only, never skill bands.
 
+### 8.4 Live coach (P2.3, SPEC section 13)
+
+```
+recorder frames ─┬─► encrypted file (unchanged)
+                 └─► VadEngine.activity ─► chunk + "speaking now" ─► LiveFrameAnalyzer (YIN + RMS, 10 ms)
+                                                                       ─► LiveSpeechTracker
+LiveSpeechTracker state + SyllableRateEstimator + baseline + settings ─► LiveCoachPolicy ─► LiveNudge?
+LiveNudge ─► chip (3 s) + optional vibration;  all nudges shown ─► SpeechReport.liveNudges
+```
+
+- **Where it runs:** inside `PracticeViewModel`'s recording loop, on the speech dispatcher. Everything after the arrow into `LiveSpeechTracker` is pure domain code in `domain.speech.live`, tested on the JVM.
+- **VAD port:** `VadEngine.activity` gives each recorder chunk Silero's `isSpeechDetected` flag (250 ms hangover, the pause threshold); closed segments arrive too late for live use. The live VAD sets `maxSpeechDuration` to 600 s, because the library's 5 s default forces cuts in long speech. With no model it uses the same energy gate as `segments`, but the coach does not start without a model.
+- **Models:** only the VAD model, which is light and may stay resident with others (section 4). With no VAD model installed the live coach is off and the screen says so. No LLM is used (decision 49).
+- **Pace proxy** (decision 49): `SyllableRateEstimator` counts syllable nuclei (peaks of the smoothed energy envelope in voiced frames, at least 100 ms apart and 2 dB above the surrounding dips) over a sliding 10 s window. It is never shown as words per minute. It is compared only with the same estimate from the user's own analysed recordings: the 90th percentile of their 10 s windows, stored with each report as `syllableRateP90` and summarised once 5 recordings have it.
+- **Rules** (decision 50): long silence over 4 s after speech has started; a speaking run over 20 s without a 250 ms pause; a possible filled pause as `FilledPauseDetector` defines it, on the last 2 s of audio; faster than usual when the 10 s rate stays above the personal 90th percentile for 10 s.
+- **Limits** (decision 52): none in the first 10 s; the same type not again within 60 s; gentle allows one every 30 s and 4 per recording, active one every 15 s and 8 per recording.
+- **Display** (decision 51): a chip above the record button for 3 s, labelled as a measurement; optional vibration; never sound, because the microphone would record it.
+- **Storage** (decision 53): nudges shown are stored as `SpeechReport.liveNudges` (time and type) in the existing report JSON, without a schema change; replay marks them.
+
 ### 8.1 Metric definitions
 
 All computed in pure Kotlin in `domain.speech.metrics`. `T` = recording duration excluding user-paused time; `S` = summed VAD speech time; `W` = word count excluding fillers.
@@ -518,6 +537,12 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 46 | Older recordings keep their version 1 report and are not re-analysed. (Owner, 2026-12-06, P2.2 Q5.) | re-analyse everything on upgrade | No surprise background work; a re-analyse action can come later |
 | 47 | Word timing comes from sherpa-onnx's `ForcedAligner` (MFA English model, optional download, role `ASR_ALIGNER`) run on Whisper's text; supersedes 42. (Owner, 2026-12-06, P2.2 Q1b after the Task 2 desk check.) | the Zipformer second pass (42); Whisper token timestamps (needs a self-hosted attention export) | Made for aligning a known transcript, returns word and phone times, already in the vendored library, no matching of two transcripts. Loses the Zipformer's few extra fillers (M1: 5/20), left to the acoustic detector (43) |
 | 48 | A catalog model may be published as a `tar.bz2` archive: the app downloads the archive, checks its SHA-256, extracts only the listed files under their catalog names (no links, no deep or `..` paths, size-capped), checks each file's SHA-256, then moves the folder into place. Uses Apache Commons Compress 1.28.0. (Owner, 2026-12-06, P2.2 Q6.) | the owner hosts per-file copies | The sherpa-onnx aligner model is only published as an archive; no outside account to maintain |
+| 49 | Live pace uses a syllable-rate proxy from the audio, compared only with the user's own recordings and off until 5 exist; no LLM in the live coach. (Owner, 2026-12-08, P2.3 L1.) | no speed nudge; a live streaming recogniser | No live word count exists; a second recogniser costs about 70 MB and CPU while recording. |
+| 50 | Live coach thresholds: silence over 4 s, a run over 20 s without a pause, possible filled pause as P2.2 detects it, rate above the personal 90th percentile for 10 s. First guesses, tuned at the device check. (Owner, 2026-12-08, P2.3 L2.) | universal norms | F6.10: no universal speaking-rate norms. |
+| 51 | Nudges are a 3 s visual chip with optional vibration (off by default), never sound. (Owner, 2026-12-08, P2.3 L3.) | spoken or audible cues | Sound would be recorded into the answer. |
+| 52 | Live coach levels: gentle (default, one per 30 s, 4 per recording), active (one per 15 s, 8 per recording), off; none in the first 10 s; one type not repeated within 60 s. (Owner, 2026-12-08, P2.3 L4.) | unlimited nudges | G3: never constant interruption. |
+| 53 | Nudges shown are stored with the recording (`SpeechReport.liveNudges`) and marked in replay. (Owner, 2026-12-08, P2.3 L5.) | discard after display | The user can see what triggered each nudge. |
+| 54 | The live coach applies to Speaking practice only; voice interviews (P2.5) may reuse it. (Owner, 2026-12-08, P2.3 L6.) | all voice screens now | Interviews take typed answers until P2.5. |
 
 ## 18. Risk register
 

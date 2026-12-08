@@ -1,5 +1,6 @@
 package com.assistant.domain.speech.metrics
 
+import com.assistant.domain.speech.live.LiveNudge
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -54,5 +55,12 @@ data class SpeechReport(
     /** Runs of speech between pauses (AS4); null in reports made before P2.2. */
     val breathGroups: Measured<BreathGroupMetrics>? = null,
     /** Per-sentence pitch range and flat-pitch stretches (AS5); null in reports made before P2.2. */
-    val pitchDetail: Measured<PitchDetailMetrics>? = null
+    val pitchDetail: Measured<PitchDetailMetrics>? = null,
+    /**
+     * 90th percentile of this recording's 10 s syllable rate (P2.3, decision 49), the input to
+     * the user's own "faster than usual" threshold. Null for short recordings and older reports.
+     */
+    val syllableRateP90: Double? = null,
+    /** Live coach nudges shown while recording (P2.3, LC7); empty when none or before P2.3. */
+    val liveNudges: List<LiveNudge> = emptyList()
 )

@@ -56,7 +56,14 @@ The full Phase 1 log (every task, device run, benchmark and superseded investiga
   - **Test fixes (no app code changed):** catalog test accepts per-file hashes; analytics test scrolls to off-screen text; playback test records 1.5 s (980 ms was captured in a 1.2 s window).
   - **Gradle lost the instrumentation stream** during a long test and uninstalled the running app. Long device runs: use `adb shell nohup am instrument ... &`.
 - **Cleanup and release (2026-12-08):** app, test package and `/data/local/tmp` files removed from XT2571-1 (not from the Edge 60 Pro, which was disconnected). M10, M11, P2.1 and P2.2 committed to `main` and pushed. Release APK (0.1.0, debug-key signed) uploaded as a draft GitHub release, then published as `v0.1.0` at the owner's request (public).
-- **Next step:** the P2.2 voice checks below (install the release APK).
+- **Owner 2026-12-08:** voice and device checks for P2.1 and P2.2 move to the end, after the implementation is complete; continue with the next milestone.
+- **P2.3 Live coach drafted in PLAN.md 2026-12-08** (decisions L1-L6 with recommendations). Found while planning: speech detection runs only after recording, and there is no live word count, so live pace needs a proxy (L1).
+- **P2.3 Live coach approved 2026-12-08** (owner accepted L1-L6, decisions 49-54). **Tasks 1-8 done in code, JVM-tested, pending device verification:**
+  - Domain `domain.speech.live`: `LiveFrameAnalyzer` (equals the offline frames exactly), `SyllableRateEstimator`, `LiveSpeechTracker`, `LiveCoachPolicy`, `LiveCoachSession`. Tests 28/28; the session test caught a real bug (a held sound longer than the 2 s filler window looked like a 2 s filler; runs touching the window start are now ignored). The other new tests passed first time, not seen failing first.
+  - `VadEngine.activity` (Silero `isSpeechDetected` per chunk); `SpeechReport.syllableRateP90` and `liveNudges` (JSON, no schema change; older reports decode); live coach level and vibration in DataStore, Settings controls, reset by delete-everything; chip on Speaking practice; replay markers.
+  - Tests: `PracticeViewModelTest` 18/18 (4 new), `SpeechSettingsRepositoryTest` 8/8 (1 new), calculator +2, replay +1. `./gradlew build` passed 2026-12-08: 386 domain, 54 data, 117 app, 6 speech unit tests, offline guard included.
+  - **Device checks deferred** (owner): the P2.3 Acceptance scenario (5 s silence, 25 s run, two "um"s, cap respected, no sound in the recording, meter does not stutter), with the P2.2 checks.
+- **Next step:** P2.4 Adaptive learning: plan it in PLAN.md with owner decisions.
 - **Still pending (P2.2 acceptance, needs a person):** 60 s answer with five deliberate "um"s (filler recall with and without the aligner), replay word timing within about 0.3 s, analysis time under 1.5x.
 - **Blocked on:** nothing in code. Device checks for Tasks 2 and 3a wait for the phone (see Recent work).
 - **Device state (2026-12-06):** the M10 debug build is installed on the Motorola (profile "Tester", priorities 60/40 with one objective), airplane mode on. Test model files are in `/data/local/tmp/llama/models` again (including `gemma-4-E2B-it.litertlm`), which corrects the note below. No chat model is installed inside the app.
@@ -131,6 +138,8 @@ Carried in from Phase 1, to fold into the matching milestone when it is planned:
 
 ## Known issues and risks carried forward
 
+- **Offline VAD forces cuts in speech over 5 s (found 2026-12-08, not changed).** The vendored `SileroVadModelConfig` defaults `maxSpeechDuration` to 5 s, and `SherpaVadEngine.segments` does not set it, so long speech may be split at short gaps. That can add spurious pauses and shorten breath groups in the post-recording analysis. The live path sets 600 s. Changing the offline value alters Phase 1 metrics, so it needs the owner's go-ahead and a device comparison.
+- **Live coach thresholds are first guesses** (decision 50), and the syllable-rate proxy has only been tested on synthetic pulsed tones, not real speech.
 - **Evaluation is slow:** one JSON-constrained evaluation takes about 2.4 minutes per item on Gemma 4 E2B / LiteRT-LM CPU (down from 12.7 minutes on llama.cpp). Users wait for feedback.
 - **Do not use the LiteRT-LM GPU backend:** it silently ignores the JSON-schema constraint (verified 2026-11-20). CPU only.
 - **`LiteRtLmEngine` acceptance test has one open content assertion:** on the rambling item of `DeviceEvaluationBenchmarkTest#testAcceptance_RamblingAndClearAnswersOnDevice`, the model left `problems` empty. Output was valid and on time; this is model reliability, not an engine bug.

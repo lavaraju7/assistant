@@ -1,5 +1,7 @@
 package com.assistant.domain.speech.metrics
 
+import com.assistant.domain.speech.live.AcousticFrame
+import com.assistant.domain.speech.live.SyllableRateEstimator
 import com.assistant.domain.speech.AsrCapabilities
 import com.assistant.domain.speech.AsrWord
 import com.assistant.domain.speech.SpeechSegment
@@ -159,9 +161,24 @@ object SpeechMetricsCalculator {
             possibleFillers = possibleFillers,
             breathGroups = breathGroups,
             pitchDetail = pitchDetail,
+            syllableRateP90 = syllableRateP90(pitchFrames, dbfsFrames, speechSegments),
             // Version 2 (P2.2, AS7): possible fillers, breath groups, pitch detail, pause v2.
             metricsVersion = METRICS_VERSION
         )
+    }
+
+    /** The same estimate the live coach uses, over the whole recording (P2.3, decision 49). */
+    private fun syllableRateP90(
+        pitchFrames: List<PitchFrame>,
+        dbfsFrames: List<Double>,
+        speechSegments: List<SpeechSegment>
+    ): Double? {
+        val speech = speechSegments.filter { it.isSpeech }
+        val frames = (0 until minOf(pitchFrames.size, dbfsFrames.size)).map { i ->
+            val t = i * 10L
+            AcousticFrame(t, dbfsFrames[i], pitchFrames[i], speech.any { t >= it.startMs && t < it.endMs })
+        }
+        return SyllableRateEstimator.p90Of(frames)
     }
 
     private fun computePace(

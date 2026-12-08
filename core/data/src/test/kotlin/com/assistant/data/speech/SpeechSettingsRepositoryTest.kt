@@ -2,6 +2,7 @@ package com.assistant.data.speech
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.assistant.domain.speech.AudioRetentionPolicy
+import com.assistant.domain.speech.live.LiveCoachLevel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -117,5 +118,19 @@ class SpeechSettingsRepositoryTest {
 
         assertEquals(300L, repository.getPauseThresholdMs())
         assertEquals(2500L, repository.getExtendedSilenceThresholdMs())
+    }
+
+    @Test
+    fun testLiveCoachDefaultsToGentleWithoutVibrationAndPersists() = testScope.runTest {
+        assertEquals(LiveCoachLevel.GENTLE, repository.getLiveCoachLevel())
+        assertFalse(repository.getLiveCoachVibration())
+
+        repository.setLiveCoachLevel(LiveCoachLevel.OFF)
+        repository.setLiveCoachVibration(true)
+        assertEquals(LiveCoachLevel.OFF, repository.liveCoachLevel.first())
+        assertTrue(repository.liveCoachVibration.first())
+
+        repository.setLiveCoachLevel(LiveCoachLevel.ACTIVE)
+        assertEquals(LiveCoachLevel.ACTIVE, repository.getLiveCoachLevel())
     }
 }

@@ -108,4 +108,17 @@ class ReplayDataTest {
         assertEquals(listOf(900L..1_300L, 2_500L..3_000L), t.soundFillers)
         assertEquals(0.95, t.alignedWordShare!!, 0.0)
     }
+
+    @Test
+    fun liveNudgeTimesAreSortedAndClamped() {
+        val t = DeliveryTimeline.build(
+            3_000, words, pauses, fillers, wordTimingEstimated = false,
+            liveNudges = listOf(
+                com.assistant.domain.speech.live.LiveNudge(5_000, com.assistant.domain.speech.live.LiveNudgeType.LONG_RUN),
+                com.assistant.domain.speech.live.LiveNudge(1_200, com.assistant.domain.speech.live.LiveNudgeType.LONG_SILENCE)
+            )
+        )
+        assertEquals(listOf(1_200L, 3_000L), t.liveNudgeTimes)
+        assertTrue(DeliveryTimeline.build(3_000, words, pauses, fillers, wordTimingEstimated = false).liveNudgeTimes.isEmpty())
+    }
 }
