@@ -87,7 +87,8 @@ The full Phase 1 log (every task, device run, benchmark and superseded investiga
   - Fixed on the way: `DevicePersonalDataManagerTest` had not compiled since P2.3 (its fake lacked the live-coach settings).
   - Tests: domain +21 (engine styles, loops, deep-dive, carry-over, resume, spoken answer; `InterviewStagesTest` 7; content prompt rule; turn lookup), data +3 (`InterviewPreferencesRepositoryTest`), app +7 (`InterviewViewModelTest` +6, `InterviewReportViewModelTest` +1). `./gradlew build` passed 2026-12-08 (one intermittent lint crash, passed on rerun): 437 domain, 57 data, 130 app unit tests, offline guard included. No dependency added.
   - **Pending device verification:** a full loop with resume after killing the app (IS3); a voice answer, including the Whisper/chat model swap time; the live coach in an interview; both interview golden-set gates with content prompt 1.5.0 (IS8; `correct_but_clumsy` was 0/10).
-- **Next step:** owner review of P2.5, then commit. After that, the deferred device checks for P2.2-P2.5.
+- **P2.5 committed and pushed 2026-12-08** (`1707c08`).
+- **Next step:** the deferred device checks for P2.2-P2.5.
 - **Still pending (P2.2 acceptance, needs a person):** 60 s answer with five deliberate "um"s (filler recall with and without the aligner), replay word timing within about 0.3 s, analysis time under 1.5x.
 - **Blocked on:** nothing in code. Device checks for Tasks 2 and 3a wait for the phone (see Recent work).
 - **Device state (2026-12-06):** the M10 debug build is installed on the Motorola (profile "Tester", priorities 60/40 with one objective), airplane mode on. Test model files are in `/data/local/tmp/llama/models` again (including `gemma-4-E2B-it.litertlm`), which corrects the note below. No chat model is installed inside the app.
