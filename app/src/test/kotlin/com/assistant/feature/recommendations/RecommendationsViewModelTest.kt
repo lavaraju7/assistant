@@ -84,85 +84,91 @@ class RecommendationsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    @Test
-    fun testInitialStateRanksDueReviewCardsFirst() = runTest {
-        val now = System.currentTimeMillis()
-        val card = ReviewCard(
-            id = "card-1",
-            skillId = "conciseness",
-            box = 1,
-            nextReviewDue = now - 1000L
-        )
-        learningRepository.reviewCardsState.value = listOf(card)
+    private val now = 100L * 24 * 60 * 60 * 1000
 
-        viewModel = RecommendationsViewModel(learningRepository)
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoading)
-        assertTrue(state.recommendations.isNotEmpty())
-
-        val top = state.recommendations.first()
-        assertEquals(1, top.priority) // Due review card has priority 1
-        assertEquals("conciseness", top.targetSkillId)
-        assertTrue(top.reason.contains("Review drill due"))
-    }
-
-    @Test
-    fun testWeakestNonProvisionalSkillRankedSecond() = runTest {
-        val weakSkill = Skill(
-            id = "clarity",
-            category = SkillCategory.COMMUNICATION,
-            name = "Clarity",
-            level = 2.1,
-            spread = 0.2,
-            observationCount = 4,
-            sessionCount = 2,
-            lastAssessedAt = 1000L,
-            trend = SkillTrend.REGRESSING,
-            isProvisional = false
-        )
-        learningRepository.skillsState.value = listOf(weakSkill)
-
-        viewModel = RecommendationsViewModel(learningRepository)
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoading)
-        assertTrue(state.recommendations.isNotEmpty())
-
-        val top = state.recommendations.first()
-        assertEquals(2, top.priority) // Weakest skill priority 2
-        assertEquals("clarity", top.targetSkillId)
-        assertTrue(top.reason.contains("Focus area"))
-    }
-
-    @Test
-    fun testLeastRecentlyPractisedExerciseRankedPriorityThree() = runTest {
-        // No review cards, no skills
-        viewModel = RecommendationsViewModel(learningRepository)
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoading)
-        assertTrue(state.recommendations.isNotEmpty())
-
-        val top = state.recommendations.first()
-        assertEquals(3, top.priority)
-        assertTrue(top.reason.contains("drill") || top.reason.contains("practice"))
-    }
-
-    @Test
-    fun testAttemptsCountPopulatedCorrectly() = runTest {
+    /** Some history in both tracks so the ranking, not a starting point, decides. */
+    private fun withHistory() {
         learningRepository.attemptsState.value = listOf(
-            ExerciseAttempt("att-1", "two_minute_elevator_pitch", null, 1000L, null, null),
-            ExerciseAttempt("att-2", "two_minute_elevator_pitch", null, 2000L, null, null)
+            ExerciseAttempt("a1", "explain_60s", null, now - 86_400_000L, null, null),
+            ExerciseAttempt("a2", "explain_120s", null, now - 86_400_000L, null, null)
         )
+    }
 
-        viewModel = RecommendationsViewModel(learningRepository)
+    private fun create() = RecommendationsViewModel(learningRepository).apply { clock = { now } }
+
+    @Test
+    fun testFirstRowIsWhatHomeRecommends() = runTest(testDispatcher) {
+        // No history at all: Home's starting point leads the list too.
+        viewModel = create()
         advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(2, state.attemptsCountByExercise["two_minute_elevator_pitch"])
+        val first = viewModel.uiState.value.allRows.first().recommendation
+        assertEquals("drill:explain_60s", first.activity.id)
+        assertTrue(first.reason is com.assistant.domain.learning.RecommendationReason.StartingPoint)
+        assertEquals(
+            "each activity appears once",
+            viewModel.uiState.value.allRows.size,
+            viewModel.uiState.value.allRows.map { it.recommendation.activity.id }.toSet().size
+        )
+    }
+
+    @Test
+    fun testDueReviewLeadsAndShowsUnderRevision() = runTest(testDispatcher) {
+        withHistory()
+        learningRepository.reviewCardsState.value = listOf(
+            ReviewCard(id = "card-1", skillId = "conciseness", box = 1, nextReviewDue = now - 86_400_000L)
+        )
+        viewModel = create()
+        advanceUntilIdle()
+
+        val top = viewModel.uiState.value.allRows.first().recommendation
+        assertTrue(top.activity.targetSkills.contains("conciseness"))
+        assertTrue(top.reason is com.assistant.domain.learning.RecommendationReason.ReviewDue)
+
+        viewModel.selectFilter(DrillFilter.REVISION)
+        val revision = viewModel.uiState.value.rows
+        assertTrue(revision.isNotEmpty())
+        assertTrue(revision.all { it.recommendation.reason is com.assistant.domain.learning.RecommendationReason.ReviewDue })
+    }
+
+    @Test
+    fun testWeakEstablishedSkillIsTargeted() = runTest(testDispatcher) {
+        withHistory()
+        learningRepository.skillsState.value = listOf(
+            Skill(id = "transitions", category = SkillCategory.COMMUNICATION, name = "Transitions", level = 1.5,
+                spread = 0.2, observationCount = 4, sessionCount = 2, lastAssessedAt = 1000L,
+                trend = SkillTrend.STABLE, isProvisional = false)
+        )
+        viewModel = create()
+        advanceUntilIdle()
+
+        val top = viewModel.uiState.value.allRows.first().recommendation
+        assertEquals("transitions", top.targetSkillId)
+        assertTrue(top.reason is com.assistant.domain.learning.RecommendationReason.WeakSkill)
+    }
+
+    @Test
+    fun testTrackFiltersShowOnlyThatTrack() = runTest(testDispatcher) {
+        withHistory()
+        viewModel = create()
+        advanceUntilIdle()
+
+        viewModel.selectFilter(DrillFilter.INTERVIEW)
+        assertTrue(viewModel.uiState.value.rows.isNotEmpty())
+        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.learning.LearningTrack.INTERVIEW })
+        viewModel.selectFilter(DrillFilter.COMMUNICATION)
+        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.learning.LearningTrack.COMMUNICATION })
+    }
+
+    @Test
+    fun testChatActivitiesAreListedButCannotStartWithoutAModel() = runTest(testDispatcher) {
+        withHistory()
+        viewModel = create() // no model repository: nothing installed
+        advanceUntilIdle()
+
+        val interview = viewModel.uiState.value.allRows.first { it.recommendation.activity.id == "interview:technical" }
+        assertFalse(interview.canStart)
+        val drill = viewModel.uiState.value.allRows.first { it.recommendation.activity.id == "drill:no_fillers" }
+        assertTrue(drill.canStart)
     }
 }

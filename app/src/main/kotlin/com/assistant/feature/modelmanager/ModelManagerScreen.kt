@@ -1,5 +1,8 @@
 package com.assistant.feature.modelmanager
 
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.MoreVert
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -127,6 +130,34 @@ fun ModelManagerScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "banner") {
+                StatusBanner(
+                    readiness = uiState.availability.readiness,
+                    modelCount = uiState.usableModelCount
+                )
+            }
+
+            item(key = "installed_header") {
+                SectionHeader(stringResource(R.string.models_on_device_section))
+            }
+            if (uiState.installedModels.isEmpty()) {
+                item(key = "installed_empty") {
+                    Text(
+                        text = stringResource(R.string.models_no_installed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                items(uiState.installedModels, key = { "installed_${it.id}" }) { model ->
+                    InstalledModelCard(
+                        model = model,
+                        isActive = model.id in uiState.loadedModelIds,
+                        onDelete = { viewModel.requestDelete(model) }
+                    )
+                }
+            }
+
             item(key = "storage") {
                 StorageSummaryCard(
                     modelsUsed = uiState.storageStats.modelsUsedBytes,
@@ -145,23 +176,6 @@ fun ModelManagerScreen(
                     onCancel = { viewModel.cancelDownload(entry.model) },
                     onDismissFailure = { viewModel.dismissFailure(entry.model) }
                 )
-            }
-
-            item(key = "installed_header") {
-                SectionHeader(stringResource(R.string.models_on_device_section))
-            }
-            if (uiState.installedModels.isEmpty()) {
-                item(key = "installed_empty") {
-                    Text(
-                        text = stringResource(R.string.models_no_installed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                items(uiState.installedModels, key = { "installed_${it.id}" }) { model ->
-                    InstalledModelCard(model = model, onDelete = { viewModel.requestDelete(model) })
-                }
             }
 
             item(key = "import") {
@@ -417,36 +431,107 @@ private fun FailedSection(message: String, onRetry: () -> Unit, onDismiss: () ->
 @Composable
 private fun InstalledModelCard(
     model: InstalledModel,
+    isActive: Boolean,
     onDelete: () -> Unit
 ) {
+    var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Column(modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)) {
-            Text(model.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PillChip(text = roleLabel(model.role))
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.model_meta_installed, formatBytes(model.sizeBytes), model.runtime),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Default.Memory,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
             )
-            if (model.status == ModelStatus.INCOMPATIBLE) {
-                Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(model.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    stringResource(R.string.model_status_incompatible),
+                    stringResource(R.string.model_meta_installed, formatBytes(model.sizeBytes), model.runtime),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.btn_delete), color = MaterialTheme.colorScheme.error)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillChip(text = roleLabel(model.role))
+                    if (isActive) {
+                        PillChip(
+                            text = stringResource(R.string.model_active),
+                            containerColor = androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.25f),
+                            contentColor = androidx.compose.ui.graphics.Color(0xFF81C784)
+                        )
+                    }
                 }
+                if (model.status == ModelStatus.INCOMPATIBLE) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.model_status_incompatible),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            Box {
+                androidx.compose.material3.IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        androidx.compose.material.icons.Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.model_more_actions, model.displayName)
+                    )
+                }
+                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.btn_delete), color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Top banner (SPEC.md S7, H8): never "ready" while the chat model is missing. */
+@Composable
+private fun StatusBanner(readiness: com.assistant.domain.model.ModelReadiness, modelCount: Int) {
+    val ready = readiness != com.assistant.domain.model.ModelReadiness.MISSING
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (ready) androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.18f)
+            else MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (ready) androidx.compose.material.icons.Icons.Default.CheckCircle
+                else androidx.compose.material.icons.Icons.Default.Warning,
+                contentDescription = null,
+                tint = if (ready) androidx.compose.ui.graphics.Color(0xFF81C784) else MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    stringResource(if (ready) R.string.models_banner_ready else R.string.models_banner_missing),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = when (readiness) {
+                        com.assistant.domain.model.ModelReadiness.LOADED -> androidx.compose.ui.res.pluralStringResource(R.plurals.models_banner_ready_loaded, modelCount, modelCount)
+                        com.assistant.domain.model.ModelReadiness.INSTALLED_NOT_LOADED -> androidx.compose.ui.res.pluralStringResource(R.plurals.models_banner_ready_idle, modelCount, modelCount)
+                        com.assistant.domain.model.ModelReadiness.MISSING -> stringResource(R.string.models_banner_missing_desc)
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
@@ -489,6 +574,7 @@ private fun roleLabel(role: ModelRole): String = stringResource(
         ModelRole.EMBEDDING -> R.string.model_role_embedding
         ModelRole.VAD -> R.string.model_role_vad
         ModelRole.TTS -> R.string.model_role_tts
+        ModelRole.ASR_ALIGNER -> R.string.model_role_asr_aligner
     }
 )
 

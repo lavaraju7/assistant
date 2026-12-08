@@ -163,3 +163,66 @@ The original brief was reviewed before this file was written. These changes were
 | A8 | **Technical and behavioural and scenario interviews are one screen with three modes** and three Home entry points. | Same state machine; three copies would triple the bugs. F13 is still satisfied from the user's view. |
 | A9 | **Target device: arm64-v8a, Android 10 (API 29) or later, 8 GB RAM.** All benchmarks and performance targets are for 8 GB. 6 GB devices are supported with a smaller model on a best-effort basis. (Owner decision, 2026-11-17.) | The brief named no device; benchmarks need a target. |
 | A10 | **English only in Phase 1.** (Owner decision, 2026-11-17.) | Filler lexicons, sentence segmentation and ASR choice are language-specific. Other languages are a later, explicit decision. |
+
+## 9. Personalized home (M10; owner-approved 2026-12-06)
+
+Source: the "Homepage Redesign — Product & Implementation Specification" brief. This section refines F1.3, F11.2, F12 and F13 for the Home screen; everything above still applies.
+
+| ID | Requirement |
+|----|-------------|
+| H1 | **Learning tracks.** Communication and Interview, each with on/off, a share of a priority split (in steps of 10%; the enabled tracks' shares add up to 100% and each enabled track has at least 10%; a disabled track has 0%), chosen objectives from a fixed list per track, and preferred session length (5, 10, 15, 20 or 30 minutes). At least one track is on. The defaults are both on at 50/50; onboarding suggests both but never forces an equal split. Changing them affects future recommendations only and never deletes history. |
+| H2 | **Deterministic recommendation** from track preferences, due review cards, weak non-provisional skills, recent practice balance, unpractised activities, and installed models. Activities in a disabled track, or needing a model role that is not installed, are never recommended. Every reason is built from stored data only; no observation is invented. No LLM call (E6). |
+| H3 | **Recommendation contents:** activity id and type, track, target skill, reason, estimated minutes, score, required model role, required pack id if any, and the time it was computed. |
+| H4 | **Fallbacks**, each a typed result: first-time user → a starting point (below); returning user with no personal signal → a general practice activity; missing model → name the missing model and offer activities that can run; nothing eligible → an empty state that says why. |
+| H5 | **Track progress** is the mean 1–5 band of the track's non-provisional AI-judged skills, shown with "based on N sessions", never as a percentage (A5, F12.3). Measured speech metrics are shown beside it as trends and never mixed into it (P4, E7). Interview progress is also broken down by mode: technical, behavioural, scenario. |
+| H6 | **Combined progress** = Σ wₜ·vₜ / Σ wₜ over enabled tracks that have data, where vₜ is the H5 value and wₜ the track's share of the priority split. It is marked provisional when any enabled track has no data, and hidden when none has data. A track with no data is left out, never counted as zero. Practice completed is shown separately from measured skill. |
+| H7 | **Continue learning:** the most recent resumable session (an interview with an unanswered question, else a chat) opens in its own screen. The section is hidden when nothing can be resumed. |
+| H8 | **Model status** has three states: loaded and ready; installed but not loaded (normal, loads when needed); required model missing. It is checked against the model role the recommended activity needs, not only the chat model. No general "ready" sign is shown while a required model is missing. |
+| H9 | **Home order:** header and status → today's practice → progress (with day streak and estimated practice time) → continue learning. A bottom bar gives Home, Practice, Progress and Library. The Practice tab holds the practice modes grouped by track and the secondary resources (owner decision O5, 2026-12-06). A first-time user (no priorities saved) sees track setup and a starting point, with no progress section. Every existing feature stays reachable within two taps of Home (F13.1). |
+
+**Starting point (H4):** existing activities only, one at a time: the `explain_60s` drill for Communication, a technical interview for Interview. The higher-priority enabled track goes first (Communication on a tie); the other track's starting point follows once the first is done.
+
+## 10. Screen redesign (M11; owner-approved 2026-12-06)
+
+Source: the owner's ten-screen mockup set. These screens follow the mockups' structure, within sections 3–9 above: AI ratings are 1–5 bands (A5, F12.3), measured and AI values are kept apart (P4, E7), and no change is shown from one answer (F10.3).
+
+| ID | Requirement |
+|----|-------------|
+| S1 | **Progress dashboard** has Overview, Communication and Interview tabs. Overview: the combined rating ring with its 7-day change (S8), session, practice-time and day-streak tiles, a band bar per track, and "Recent improvement" (skills whose trend is improving). |
+| S2 | **Track progress** (Communication; Interview by mode) has Overview, Skills and Trends tabs. Skills lists measured values with units in one section and AI-rated skills as band bars with "based on N sessions" in another. Trends keeps the existing charts. |
+| S3 | **Speaking practice** puts the prompt in a large question card above the waveform and timer, with a round record button between restart and notes controls. One prompt per drill; no set counter. Consent, permission, pause/resume and analysis behave as before. |
+| S4 | **Session feedback** opens with one "AI rating x.x / 5" ring: the mean of that assessment's scored bands. Under it is a one-line verdict chosen by fixed rules (S9), then a tappable band bar per dimension that opens its evidence, problem and suggestion. Strengths, the improved example and the exercise stay below. |
+| S5 | **Recommended drills** uses the same ranking as Home, with All, Communication, Interview and Revision filters, and each row shows track, minutes and its reason. |
+| S6 | **Knowledge library** shows the document categories (F8.14) as folders with document counts, a folder's documents on tap, and search across all documents. |
+| S7 | **Model management** opens with a status banner using the three states of H8 across installed roles, then one row per model with its size, an "Active" badge when loaded, and its actions in a menu. Only catalog models appear. |
+| S8 | **Change over 7 days** is shown in band units only when the level is established both now and 7 days ago, the difference is at least 0.3 band, and the 7 days hold new answers from at least two sessions. Otherwise no change is shown. The two-session condition keeps one answer from producing a change (F10.3). |
+| S9 | **Verdict lines** are fixed sentences from string resources, chosen by the mean band and the top-rated dimension. The model writes none of them. |
+
+## 11. Delivery replay (P2.1; owner-approved 2026-12-06)
+
+Part of G2. Replay lets the user see how an answer was delivered, in time with the audio.
+
+| ID | Requirement |
+|----|-------------|
+| DR1 | Replay plays the recording with a playhead on a waveform of the audio. |
+| DR2 | The transcript highlights the word being spoken. Tapping a word seeks playback to it. |
+| DR3 | Pauses appear as bands on the waveform and fillers as marks, both also marked in the transcript. Tapping one seeks to it. |
+| DR4 | When word times are estimated rather than produced by the speech model, the screen says "Word timing is approximate". Estimates are never shown as measurements. |
+| DR5 | If the audio was deleted under the retention policy, replay shows the transcript and markers without playback and says why. |
+| DR6 | Replay works offline and sends nothing anywhere. |
+
+## 12. Advanced speech (P2.2; owner-approved 2026-12-06)
+
+Part of G2. Pronunciation and phoneme analysis are excluded from P2.2 (decision 44).
+
+| ID | Requirement |
+|----|-------------|
+| AS1 | With the optional speech-timing model installed, word times come from forced alignment of the transcript to the audio; words it cannot place are interpolated and labelled approximate. |
+| AS2 | *Withdrawn 2026-12-06 (decision 47):* the forced aligner cannot hear words missing from the transcript, so fillers the recogniser drops are covered by AS3 only. |
+| AS3 | Without that model, likely filled pauses are found from the audio and shown as "possible" with low confidence. They never change the word count. |
+| AS4 | Breath groups: the words, length and rate of each run of speech between pauses. |
+| AS5 | Per-sentence pitch range and intonation, and flat-pitch stretches of at least 5 s, are described in measured units. Nothing about the speaker's state is inferred (F6.9, Hard Rule 7). |
+| AS6 | Pause classification uses the better timings, and its confidence follows the timing source. |
+| AS7 | New metrics are stored under `metricsVersion` 2. Older reports open unchanged and are not re-analysed. |
+| AS8 | All of it runs offline. The speech-timing model is downloaded only when the user taps Download (Hard Rule 1). |
+

@@ -9,6 +9,7 @@ import com.assistant.data.db.dao.ChunkDao
 import com.assistant.data.db.dao.DocumentDao
 import com.assistant.data.db.dao.ExerciseAttemptDao
 import com.assistant.data.db.dao.InstalledModelDao
+import com.assistant.data.db.dao.LearningPreferenceDao
 import com.assistant.data.db.dao.MemoryDao
 import com.assistant.data.db.dao.RecordingDao
 import com.assistant.data.db.dao.ReviewCardDao
@@ -52,7 +53,8 @@ object DatabaseModule {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .build()
@@ -102,4 +104,7 @@ object DatabaseModule {
 
     @Provides
     fun provideExerciseAttemptDao(database: AppDatabase): ExerciseAttemptDao = database.exerciseAttemptDao()
+
+    @Provides
+    fun provideLearningPreferenceDao(database: AppDatabase): LearningPreferenceDao = database.learningPreferenceDao()
 }

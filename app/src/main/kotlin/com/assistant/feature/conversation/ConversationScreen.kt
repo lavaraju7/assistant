@@ -382,7 +382,8 @@ fun TurnBubble(
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Text(
-                text = turn.text,
+                // Model replies are formatted (bold, bullets, maths symbols); the user's text is shown as typed.
+                text = if (isUser) androidx.compose.ui.text.AnnotatedString(turn.text) else com.assistant.ui.text.ChatMarkdown.format(turn.text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)

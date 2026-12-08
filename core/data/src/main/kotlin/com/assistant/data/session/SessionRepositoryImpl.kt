@@ -27,6 +27,9 @@ class SessionRepositoryImpl @Inject constructor(
     override suspend fun getSession(id: String): Session? =
         sessionDao.getSession(id)?.toDomain()
 
+    override suspend fun getTurn(id: String): Turn? =
+        turnDao.getTurn(id)?.toDomain()
+
     override suspend fun saveSession(session: Session) {
         sessionDao.upsertSession(SessionEntity.fromDomain(session))
     }

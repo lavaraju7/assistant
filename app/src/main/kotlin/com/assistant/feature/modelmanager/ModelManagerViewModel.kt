@@ -1,5 +1,9 @@
 package com.assistant.feature.modelmanager
 
+import com.assistant.domain.model.ModelAvailability
+import com.assistant.domain.model.ModelAvailabilityRule
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.residency.ModelResidencyManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.data.models.install.ModelInstallEvent
@@ -47,13 +51,20 @@ data class ModelManagerUiState(
     val pendingDelete: InstalledModel? = null,
     val importState: ImportUiState = ImportUiState.Idle,
     val isLoading: Boolean = true,
-    val userMessage: String? = null
-)
+    val userMessage: String? = null,
+    /** Banner state (M11 Task 10, SPEC.md S7): chat plus every installed role, three states as on Home. */
+    val availability: ModelAvailability = ModelAvailabilityRule.availability(emptySet(), emptySet(), emptySet()),
+    /** Ids of models in memory now, for the "Active" badge. A snapshot: the residency manager has no stream. */
+    val loadedModelIds: Set<String> = emptySet()
+) {
+    val usableModelCount: Int get() = installedModels.count { it.status == ModelStatus.INSTALLED }
+}
 
 @HiltViewModel
 class ModelManagerViewModel @Inject constructor(
     private val modelRepository: ModelRepository,
-    private val installer: ModelInstaller
+    private val installer: ModelInstaller,
+    private val residencyManager: ModelResidencyManager? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ModelManagerUiState())
@@ -72,8 +83,21 @@ class ModelManagerViewModel @Inject constructor(
                 }
             }.collect { (installed, entries) ->
                 val stats = modelRepository.getStorageStats()
+                val installedRoles = installed.filter { it.status == ModelStatus.INSTALLED }.map { it.role }.toSet()
+                val loaded = ModelRole.entries.mapNotNull { residencyManager?.getLoadedModel(it) }
                 _uiState.update {
-                    it.copy(installedModels = installed, catalog = entries, storageStats = stats, isLoading = false)
+                    it.copy(
+                        installedModels = installed,
+                        catalog = entries,
+                        storageStats = stats,
+                        isLoading = false,
+                        availability = ModelAvailabilityRule.availability(
+                            requiredRoles = installedRoles + ModelRole.CHAT,
+                            installedRoles = installedRoles,
+                            loadedRoles = loaded.map { m -> m.role }.toSet()
+                        ),
+                        loadedModelIds = loaded.map { m -> m.id }.toSet()
+                    )
                 }
             }
         }

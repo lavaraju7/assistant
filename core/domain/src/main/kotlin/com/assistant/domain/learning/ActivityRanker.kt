@@ -1,0 +1,273 @@
+package com.assistant.domain.learning
+
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.practice.ActivityType
+import com.assistant.domain.practice.PracticeActivity
+import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionType
+
+/**
+ * Why an activity was chosen. Typed so the screen can word it from string resources; every value
+ * comes from stored data (SPEC.md H2). [WeakSkill] is an AI rating and must be labelled as one.
+ */
+sealed interface RecommendationReason {
+    data class ReviewDue(val skillId: String, val skillName: String, val daysOverdue: Int) : RecommendationReason
+    data class WeakSkill(val skillId: String, val skillName: String, val level: Double, val sessionCount: Int) :
+        RecommendationReason
+    data class FocusObjective(val objective: LearningObjective) : RecommendationReason
+    data class TrackPriority(val track: LearningTrack, val weightPercent: Int) : RecommendationReason
+    data class NotPractisedRecently(val days: Int) : RecommendationReason
+    data object NewActivity : RecommendationReason
+    /** The first activity in a track the user has not practised yet (SPEC.md H4, decision 24). */
+    data class StartingPoint(val track: LearningTrack) : RecommendationReason
+}
+
+/** One recommended activity with everything SPEC.md H3 asks for. */
+data class ActivityRecommendation(
+    val activity: PracticeActivity,
+    val targetSkillId: String?,
+    val reason: RecommendationReason,
+    val score: Double,
+    val computedAt: Long
+) {
+    val track: LearningTrack get() = activity.track
+    val estimatedMinutes: Int get() = activity.estimatedMinutes
+    val requiredModelRoles: Set<ModelRole> get() = activity.requiredModelRoles
+    val requiredPackId: String? get() = activity.requiredPackId
+}
+
+/** An activity that would have ranked first but cannot run because a model is missing. */
+data class BlockedActivity(val activity: PracticeActivity, val missingRoles: Set<ModelRole>)
+
+sealed interface RecommendationResult {
+    /**
+     * [blocked] is set when a better-ranked activity needs a model that is not installed, so Home
+     * can name the missing model next to the alternative (SPEC.md H4).
+     */
+    data class Recommended(val recommendation: ActivityRecommendation, val blocked: BlockedActivity? = null) :
+        RecommendationResult
+
+    /** Nothing can run. [missingRoles] is empty when the cause is not a missing model. */
+    data class NothingEligible(val missingRoles: Set<ModelRole>) : RecommendationResult
+}
+
+/** What the ranker reads. All lists come from storage; nothing here is model output. */
+data class RankingInput(
+    val preferences: LearningPreferences,
+    val activities: List<PracticeActivity>,
+    val skills: List<Skill>,
+    val reviewCards: List<ReviewCard>,
+    val exerciseAttempts: List<ExerciseAttempt>,
+    val sessions: List<Session>,
+    val installedRoles: Set<ModelRole>,
+    val nowMs: Long
+)
+
+/**
+ * Picks today's practice (M10 Task 4, ARCHITECTURE.md section 11 "Activity ranking", decision 22).
+ *
+ * Deterministic: the same input always gives the same result; ties break by activity id. No LLM
+ * call. Provisional skills are ignored, so a single response never changes the ranking (Hard Rule 6).
+ */
+object ActivityRanker {
+
+    // Factor weights. Ordered so the brief's precedence holds when signals are comparable:
+    // due review > weakness > user priority > balance > exploration.
+    const val DUE_REVIEW = 40.0
+    const val DUE_REVIEW_PER_DAY_OVERDUE = 2.0
+    const val DUE_REVIEW_OVERDUE_CAP_DAYS = 5
+    const val WEAKNESS_PER_BAND_BELOW_TOP = 8.0
+    const val TRACK_PRIORITY = 30.0
+    const val FOCUS_OBJECTIVE = 10.0
+    const val BALANCE_PER_DAY = 1.0
+    const val BALANCE_CAP_DAYS = 7
+    const val EXPLORATION = 6.0
+    const val FITS_PREFERRED_DURATION = 3.0
+
+    private const val TOP_BAND = 5.0
+
+    fun recommend(input: RankingInput): RecommendationResult {
+        val eligible = input.activities.filter { input.preferences.forTrack(it.track).enabled }
+        if (eligible.isEmpty()) return RecommendationResult.NothingEligible(emptySet())
+
+        val history = PracticeHistory(input.exerciseAttempts, input.sessions)
+        startingPoint(input, eligible, history)?.let { return RecommendationResult.Recommended(it) }
+
+        val ranked = rank(input, eligible, history)
+        val best = ranked.firstOrNull { it.activity.isAvailableWith(input.installedRoles) }
+            ?: return RecommendationResult.NothingEligible(
+                eligible.flatMap { it.missingRoles(input.installedRoles) }.toSet()
+            )
+        val top = ranked.first()
+        val blocked = if (top !== best) {
+            BlockedActivity(top.activity, top.activity.missingRoles(input.installedRoles))
+        } else {
+            null
+        }
+        return RecommendationResult.Recommended(best, blocked)
+    }
+
+    /** Every activity in an enabled track, best first, ignoring model availability. */
+    fun rank(input: RankingInput): List<ActivityRecommendation> {
+        val eligible = input.activities.filter { input.preferences.forTrack(it.track).enabled }
+        return rank(input, eligible, PracticeHistory(input.exerciseAttempts, input.sessions))
+    }
+
+    private fun rank(
+        input: RankingInput,
+        eligible: List<PracticeActivity>,
+        history: PracticeHistory
+    ): List<ActivityRecommendation> =
+        eligible.map { score(it, input, history) }
+            .sortedWith(compareByDescending<ActivityRecommendation> { it.score }.thenBy { it.activity.id })
+
+    /**
+     * The first enabled track, in priority order (Communication on a tie), with no practice
+     * history gets its starting activity, if that activity can run.
+     */
+    private fun startingPoint(
+        input: RankingInput,
+        eligible: List<PracticeActivity>,
+        history: PracticeHistory
+    ): ActivityRecommendation? {
+        val tracks = input.preferences.tracks
+            .filter { it.enabled }
+            .sortedWith(compareByDescending<TrackPreference> { it.weightPercent }.thenBy { it.track.ordinal })
+        for (pref in tracks) {
+            val trackActivities = eligible.filter { it.track == pref.track }
+            if (trackActivities.any { history.lastPractised(it) != null }) continue
+            val start = trackActivities.firstOrNull { it.id == startingActivityId(pref.track) } ?: continue
+            if (!start.isAvailableWith(input.installedRoles)) continue
+            return ActivityRecommendation(
+                activity = start,
+                targetSkillId = start.targetSkills.firstOrNull(),
+                reason = RecommendationReason.StartingPoint(pref.track),
+                score = 0.0,
+                computedAt = input.nowMs
+            )
+        }
+        return null
+    }
+
+    fun startingActivityId(track: LearningTrack): String = when (track) {
+        LearningTrack.COMMUNICATION -> "drill:explain_60s"
+        LearningTrack.INTERVIEW -> "interview:technical"
+    }
+
+/** [reason] is null for a factor that is never shown as the reason (duration fit). */
+    private data class Contribution(val points: Double, val reason: RecommendationReason?, val skillId: String? = null)
+
+    private fun score(activity: PracticeActivity, input: RankingInput, history: PracticeHistory): ActivityRecommendation {
+        val pref = input.preferences.forTrack(activity.track)
+        val skillsById = input.skills.associateBy { it.id }
+        val contributions = mutableListOf<Contribution>()
+
+        // Due review cards for a skill this activity trains.
+        input.reviewCards
+            .filter { it.nextReviewDue <= input.nowMs && it.skillId in activity.targetSkills }
+            .maxByOrNull { input.nowMs - it.nextReviewDue }
+            ?.let { card ->
+                val daysOverdue = ((input.nowMs - card.nextReviewDue) / ReviewCard.DAY_MS).toInt()
+                val points = DUE_REVIEW + DUE_REVIEW_PER_DAY_OVERDUE * minOf(daysOverdue, DUE_REVIEW_OVERDUE_CAP_DAYS)
+                val name = skillsById[card.skillId]?.name ?: card.skillId
+                contributions += Contribution(points, RecommendationReason.ReviewDue(card.skillId, name, daysOverdue), card.skillId)
+            }
+
+        // The weakest established skill this activity trains.
+        activity.targetSkills
+            .mapNotNull { skillsById[it] }
+            .filter { !it.isProvisional && it.level != null }
+            .minByOrNull { it.level!! }
+            ?.let { skill ->
+                val level = skill.level!!
+                val points = WEAKNESS_PER_BAND_BELOW_TOP * (TOP_BAND - level).coerceAtLeast(0.0)
+                if (points > 0.0) {
+                    contributions += Contribution(
+                        points,
+                        RecommendationReason.WeakSkill(skill.id, skill.name, level, skill.sessionCount),
+                        skill.id
+                    )
+                }
+            }
+
+        contributions += Contribution(
+            TRACK_PRIORITY * pref.weightPercent / LearningPreferences.MAX_WEIGHT,
+            RecommendationReason.TrackPriority(activity.track, pref.weightPercent)
+        )
+
+        activity.objectives.firstOrNull { it in pref.objectives }?.let {
+            contributions += Contribution(FOCUS_OBJECTIVE, RecommendationReason.FocusObjective(it))
+        }
+
+        val lastActivity = history.lastPractised(activity)
+        if (lastActivity == null) {
+            contributions += Contribution(EXPLORATION, RecommendationReason.NewActivity)
+        } else {
+            val activityDays = daysBetween(lastActivity, input.nowMs)
+            val trackDays = history.lastPractisedTrack(activity.track, input.activities)?.let { daysBetween(it, input.nowMs) }
+                ?: BALANCE_CAP_DAYS
+            val points = BALANCE_PER_DAY * (minOf(activityDays, BALANCE_CAP_DAYS) + minOf(trackDays, BALANCE_CAP_DAYS))
+            if (points > 0.0) {
+                contributions += Contribution(points, RecommendationReason.NotPractisedRecently(activityDays))
+            }
+        }
+
+        if (activity.estimatedMinutes <= pref.preferredMinutes) {
+            contributions += Contribution(FITS_PREFERRED_DURATION, reason = null)
+        }
+
+        return ActivityRecommendation(
+            activity = activity,
+            targetSkillId = contributions.firstNotNullOfOrNull { it.skillId } ?: activity.targetSkills.firstOrNull(),
+            reason = reasonFor(contributions.mapNotNull { it.reason }, activity.track, input.preferences),
+            score = contributions.sumOf { it.points },
+            computedAt = input.nowMs
+        )
+    }
+
+    /**
+     * The reason shown follows the brief's precedence, not the largest score term: due review,
+     * weak skill, chosen objective, then track priority, but only when it set this track apart
+     * (both tracks on and this one weighted higher). Otherwise the gap since it was last practised,
+     * or that it is new.
+     */
+    private fun reasonFor(
+        reasons: List<RecommendationReason>,
+        track: LearningTrack,
+        preferences: LearningPreferences
+    ): RecommendationReason {
+        reasons.firstOrNull { it is RecommendationReason.ReviewDue }?.let { return it }
+        reasons.firstOrNull { it is RecommendationReason.WeakSkill }?.let { return it }
+        reasons.firstOrNull { it is RecommendationReason.FocusObjective }?.let { return it }
+        val own = preferences.forTrack(track)
+        val other = preferences.tracks.first { it.track != track }
+        val priority = RecommendationReason.TrackPriority(track, own.weightPercent)
+        if (other.enabled && own.weightPercent > other.weightPercent) return priority
+        reasons.firstOrNull { it is RecommendationReason.NotPractisedRecently }?.let { return it }
+        reasons.firstOrNull { it is RecommendationReason.NewActivity }?.let { return it }
+        return priority
+    }
+
+    private fun daysBetween(fromMs: Long, toMs: Long): Int =
+        ((toMs - fromMs).coerceAtLeast(0L) / ReviewCard.DAY_MS).toInt()
+
+    /** When each activity was last practised, from exercise attempts and sessions. */
+    private class PracticeHistory(attempts: List<ExerciseAttempt>, sessions: List<Session>) {
+        private val lastAttemptByExercise: Map<String, Long> =
+            attempts.groupBy { it.exerciseId }.mapValues { (_, list) -> list.maxOf { it.completedAt } }
+        private val lastChat: Long? = sessions.filter { it.type == SessionType.CHAT }.maxOfOrNull { it.lastActivityAt() }
+        private val lastInterviewByMode: Map<String, Long> = sessions.filter { it.type == SessionType.INTERVIEW }
+            .groupBy { it.mode.lowercase() }.mapValues { (_, list) -> list.maxOf { it.lastActivityAt() } }
+
+        fun lastPractised(activity: PracticeActivity): Long? = when (activity.type) {
+            ActivityType.DRILL -> activity.exerciseId?.let { lastAttemptByExercise[it] }
+            ActivityType.CONVERSATION -> lastChat
+            ActivityType.INTERVIEW -> activity.interviewMode?.let { lastInterviewByMode[it.name.lowercase()] }
+        }
+
+        fun lastPractisedTrack(track: LearningTrack, catalog: List<PracticeActivity>): Long? =
+            catalog.filter { it.track == track }.mapNotNull { lastPractised(it) }.maxOrNull()
+
+        private fun Session.lastActivityAt(): Long = endedAt ?: startedAt
+    }
+}

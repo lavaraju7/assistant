@@ -18,6 +18,7 @@ import com.assistant.domain.prompt.QuestionKind
 import com.assistant.domain.residency.ModelResidencyManager
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionRepository
+import com.assistant.domain.session.SessionStatus
 import com.assistant.domain.session.SessionType
 import com.assistant.domain.session.Turn
 import com.assistant.domain.session.TurnRole
@@ -207,6 +208,17 @@ class InterviewEngine(
         val completedState = state.copy(phase = InterviewPhase.COMPLETED)
         val completedSession = session.copy(endedAt = System.currentTimeMillis())
         return persistAndReturn(completedSession, completedState, state.currentQuestion)
+    }
+
+    /**
+     * True when [session] is an interview whose saved state is waiting for an answer to a question,
+     * so it can be resumed (SPEC.md H7). Interview sessions are not marked completed in their status;
+     * the saved phase is what says whether they finished.
+     */
+    fun isAwaitingAnswer(session: Session): Boolean {
+        if (session.type != SessionType.INTERVIEW || session.status == SessionStatus.CANCELLED) return false
+        val state = decodeState(session.stateJson) ?: return false
+        return state.phase == InterviewPhase.AWAITING_ANSWER && state.currentQuestion != null
     }
 
     /** Loads the persisted session and state so a killed interview can continue (N3). */

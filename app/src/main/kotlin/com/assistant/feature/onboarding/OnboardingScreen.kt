@@ -69,7 +69,7 @@ fun OnboardingScreen(
         ) {
             Column {
                 LinearProgressIndicator(
-                    progress = { uiState.step / 3f },
+                    progress = { uiState.step / LAST_STEP.toFloat() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp)
@@ -84,16 +84,21 @@ fun OnboardingScreen(
                             onNameChanged = viewModel::onNameChanged,
                             onGoalsChanged = viewModel::onGoalsChanged
                         )
+                        3 -> PrioritiesStep(preferences = uiState.priorities, actions = viewModel)
                         else -> ModelGuideStep()
                     }
                 }
             }
 
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                if (uiState.step < 3) {
+                if (uiState.step < LAST_STEP) {
                     Button(
                         onClick = { viewModel.nextStep() },
-                        enabled = if (uiState.step == 2) uiState.canProceed else true,
+                        enabled = when (uiState.step) {
+                            2 -> uiState.canProceed
+                            3 -> uiState.priorities.isValid
+                            else -> true
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(R.string.onboarding_continue))
@@ -108,6 +113,31 @@ fun OnboardingScreen(
                 }
             }
         }
+    }
+}
+
+/** Welcome, profile, learning priorities, model guide. */
+private const val LAST_STEP = 4
+
+@Composable
+private fun PrioritiesStep(
+    preferences: com.assistant.domain.learning.LearningPreferences,
+    actions: com.assistant.feature.goals.LearningPrioritiesActions
+) {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Text(
+            text = stringResource(R.string.priorities_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.priorities_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        com.assistant.feature.goals.LearningPrioritiesEditor(preferences = preferences, actions = actions)
     }
 }
 

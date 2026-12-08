@@ -22,6 +22,9 @@ import kotlin.math.sqrt
 object SpeechMetricsCalculator {
 
     const val DEFAULT_PAUSE_THRESHOLD_MS: Long = 250L
+
+    /** Report version written by this calculator; 1 = Phase 1, 2 = P2.2 (AS7). */
+    const val METRICS_VERSION = 2
     const val DEFAULT_EXTENDED_SILENCE_THRESHOLD_MS: Long = 2000L
     const val MIN_SPEECH_DURATION_FOR_ANALYSIS_SEC: Double = 3.0
     const val CONFIDENCE_DURATION_THRESHOLD_SEC: Double = 20.0
@@ -63,13 +66,32 @@ object SpeechMetricsCalculator {
             isShortSpeech = isShortSpeech
         )
 
-        // 3. Acoustic Metrics (Pitch, Loudness, Rhythm, Intonation)
+        // 3. Acoustic Metrics (Pitch, Loudness, Rhythm, Intonation). Pitch and loudness frames
+        // are computed once and shared with the filled-pause detector (P2.2 Task 5).
+        val floatSamples = FloatArray(pcm.size) { i -> pcm[i].toFloat() / 32768.0f }
+        val pitchFrames = YinPitchEstimator(sampleRate = sampleRate).processAudio(floatSamples)
+        val dbfsFrames = RmsLoudnessEstimator(sampleRate = sampleRate).processAudio(floatSamples)
         val acousticsResult = computeAcoustics(
             pcm = pcm,
             sampleRate = sampleRate,
             speechSegments = speechSegments,
             words = words,
-            isShortSpeech = isShortSpeech
+            isShortSpeech = isShortSpeech,
+            pitchFrames = pitchFrames,
+            dbfsFrames = dbfsFrames
+        )
+
+        // 3b. Possible filled pauses from the sound (decision 43, SPEC AS3): low confidence,
+        // never counted as words.
+        val possibleFillers = FilledPauseDetector().detect(
+            pitchFrames = pitchFrames,
+            dbfsFrames = dbfsFrames,
+            speechSegments = speechSegments,
+            words = words,
+            wordTimesMeasured = capabilities.wordTimestamps,
+            textFillers = fluencyResult.value.items.filter {
+                it.type == DisfluencyType.FILLER_UNAMBIGUOUS || it.type == DisfluencyType.FILLER_CONTEXT_DEPENDENT
+            }
         )
 
         // 4. Pause Metrics & Classifications
@@ -85,6 +107,27 @@ object SpeechMetricsCalculator {
             speechDurationSec = speechDurationSec,
             capabilities = capabilities,
             baseline = baseline,
+            isShortSpeech = isShortSpeech,
+            possibleFillers = possibleFillers
+        )
+
+        // 4b. Breath groups and pitch detail (P2.2 Tasks 6–7, SPEC AS4–AS5).
+        val textFillers = fluencyResult.value.items.filter {
+            it.type == DisfluencyType.FILLER_UNAMBIGUOUS || it.type == DisfluencyType.FILLER_CONTEXT_DEPENDENT
+        }
+        val breathGroups = BreathGroups.compute(
+            speechSegments = speechSegments,
+            words = words,
+            textFillers = textFillers,
+            wordTimesMeasured = capabilities.wordTimestamps,
+            isShortSpeech = isShortSpeech
+        )
+        val pitchDetail = PitchDetail.compute(
+            words = words,
+            pitchFrames = pitchFrames,
+            speechSegments = speechSegments,
+            intonations = acousticsResult.value.sentenceIntonations,
+            wordTimesMeasured = capabilities.wordTimestamps,
             isShortSpeech = isShortSpeech
         )
 
@@ -111,7 +154,13 @@ object SpeechMetricsCalculator {
             acoustics = acousticsResult,
             observations = observations,
             positives = positives,
-            improvementAreas = improvementAreas
+            improvementAreas = improvementAreas,
+            wordTimingEstimated = !capabilities.wordTimestamps,
+            possibleFillers = possibleFillers,
+            breathGroups = breathGroups,
+            pitchDetail = pitchDetail,
+            // Version 2 (P2.2, AS7): possible fillers, breath groups, pitch detail, pause v2.
+            metricsVersion = METRICS_VERSION
         )
     }
 
@@ -235,7 +284,8 @@ object SpeechMetricsCalculator {
         speechDurationSec: Double,
         capabilities: AsrCapabilities,
         baseline: SpeechBaseline?,
-        isShortSpeech: Boolean
+        isShortSpeech: Boolean,
+        possibleFillers: List<PossibleFiller> = emptyList()
     ): Measured<PauseMetrics> {
         val pauses = mutableListOf<PauseEvent>()
         val extendedSilenceThreshold = if (baseline?.pauseDurationMs?.p90 != null) {
@@ -296,8 +346,12 @@ object SpeechMetricsCalculator {
                         PauseClassification.THINKING
                     }
                 } else { // WITHIN_SENTENCE or UNKNOWN
+                    // v2 (P2.2 Task 8, AS6): fillers heard in the sound count too, since the
+                    // recogniser drops most of them.
                     val isAdjacentToDisfluency = disfluencies.any { d ->
                         abs(d.startMs - gapEnd) <= 600 || abs(d.endMs - gapStart) <= 600
+                    } || possibleFillers.any { f ->
+                        abs(f.startMs - gapEnd) <= 600 || abs(f.endMs - gapStart) <= 600
                     }
                     if (isAdjacentToDisfluency) {
                         PauseClassification.HESITATION
@@ -324,7 +378,13 @@ object SpeechMetricsCalculator {
         val limitations = mutableListOf<String>()
         limitations.add("Pause classifications are rule-based heuristics shown as likely.")
 
-        var confidence = MetricConfidence.MEDIUM // Never above MEDIUM in Phase 1 per ARCHITECTURE.md section 8.1
+        // v2 (P2.2 Task 8, AS6): confidence follows the timing source. With measured word times,
+        // punctuation and enough speech, locations are reliable and confidence may be HIGH;
+        // otherwise it stays at the Phase 1 cap of MEDIUM.
+        var confidence = if (capabilities.wordTimestamps && capabilities.punctuation) MetricConfidence.HIGH else MetricConfidence.MEDIUM
+        if (!capabilities.wordTimestamps) {
+            limitations.add("Word times are estimated, so whether a pause falls between or within sentences is approximate.")
+        }
         if (isShortSpeech) {
             confidence = MetricConfidence.LOW
             limitations.add("Speech duration is under 20 seconds; pause counts have reduced confidence.")
@@ -526,18 +586,16 @@ object SpeechMetricsCalculator {
         sampleRate: Int,
         speechSegments: List<SpeechSegment>,
         words: List<AsrWord>,
-        isShortSpeech: Boolean
+        isShortSpeech: Boolean,
+        pitchFrames: List<PitchFrame>,
+        dbfsFrames: List<Double>
     ): Measured<AcousticMetrics> {
-        val floatSamples = FloatArray(pcm.size) { i -> pcm[i].toFloat() / 32768.0f }
-
         // YIN Pitch
         val pitchEstimator = YinPitchEstimator(sampleRate = sampleRate)
-        val pitchFrames = pitchEstimator.processAudio(floatSamples)
         val pitchMetrics = pitchEstimator.computeMetrics(pitchFrames)
 
         // RMS Loudness
         val loudnessEstimator = RmsLoudnessEstimator(sampleRate = sampleRate)
-        val dbfsFrames = loudnessEstimator.processAudio(floatSamples)
 
         // Create speech mask matching frame boundaries (40ms frame, 10ms hop)
         val speechMask = dbfsFrames.indices.map { frameIdx ->

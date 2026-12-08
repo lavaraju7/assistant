@@ -36,6 +36,12 @@ abstract class SpeechEngineModule {
 
     @Binds
     @Singleton
+    abstract fun bindForcedAlignmentEngine(
+        impl: com.assistant.engine.speech.align.SherpaForcedAligner
+    ): com.assistant.domain.speech.ForcedAlignmentEngine
+
+    @Binds
+    @Singleton
     abstract fun bindAudioPlayer(impl: AudioPlayerImpl): AudioPlayer
 
     @Binds

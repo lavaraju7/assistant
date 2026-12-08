@@ -78,5 +78,61 @@
     "minRamMb": 256,
     "recommendedContext": 0,
     "capabilities": {}
+  },
+  {
+    "id": "sherpa-onnx-fa-english-mfa-v3.1.0",
+    "role": "asr_aligner",
+    "runtime": "sherpa-onnx-fa",
+    "displayName": "English Speech Timing (MFA)",
+    "license": "CC-BY-4.0",
+    "licenseUrl": "https://mfa-models.readthedocs.io/en/latest/acoustic/English/English%20MFA%20acoustic%20model%20v3_1_0.html",
+    "fileName": "english-mfa-v3.1.0",
+    "sizeBytes": 51702461,
+    "minRamMb": 512,
+    "recommendedContext": 0,
+    "capabilities": {},
+    "archive": {
+      "fileName": "english-mfa-v3.1.0.tar.bz2",
+      "downloadUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/fa-models/english-mfa-v3.1.0.tar.bz2",
+      "sha256": "945eb4c4a7e620c10ec26d85976b8c9a4221c5d739e01260893acecc0fa81f1f",
+      "sizeBytes": 47559669
+    },
+    "files": [
+      {
+        "fileName": "final.alimdl",
+        "sha256": "1780c629972e968a2fc4a7808c0076945df62865a0acb6ad09a02feed8d74edf",
+        "sizeBytes": 50106787
+      },
+      {
+        "fileName": "lexicon.txt",
+        "sha256": "eb38afd9a6fceceb8164463ac7c2d3713ef63eb24e19c9e340b440877ead072a",
+        "sizeBytes": 1104823
+      },
+      {
+        "fileName": "tree",
+        "sha256": "71d2741b42fe55707ca41d908d6157bc94c6171623b156f71274b13ecb6dade7",
+        "sizeBytes": 468787
+      },
+      {
+        "fileName": "lda.mat",
+        "sha256": "096f0a38207a5b58d9f5f36fa64440d26f1de7da9598acfdd7685809f08a9ffc",
+        "sizeBytes": 14575
+      },
+      {
+        "fileName": "meta.json",
+        "sha256": "84cba5f36f0c9dd2d84e4bce4df41f07d3fa3957bd980094f31a433786a28451",
+        "sizeBytes": 4294
+      },
+      {
+        "fileName": "phones.txt",
+        "sha256": "e3b177d34ccb13730032fb008c48e056b27a2cefadb4af01a9562a74b2433da9",
+        "sizeBytes": 650
+      },
+      {
+        "fileName": "README.md",
+        "sha256": "6c9559727f3277c05333f21e7b021838d158a19b295e77d2e7a8e5b4450e88ff",
+        "sizeBytes": 2545
+      }
+    ]
   }
 ]

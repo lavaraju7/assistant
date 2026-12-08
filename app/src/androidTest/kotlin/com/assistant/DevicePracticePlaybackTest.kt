@@ -59,17 +59,17 @@ class DevicePracticePlaybackTest {
 
             val capturedFrames = mutableListOf<com.assistant.domain.speech.AudioFrame>()
 
-            // 1. Record live microphone audio for 1.2 seconds
+            // 1. Record live microphone audio for 1.5 seconds
             val recordJob = launch {
                 recorder.start(target).toList(capturedFrames)
             }
-            delay(1200)
+            delay(1500) // leaves room for microphone start-up latency
 
             // 2. Stop recording
             val info = recorder.stop()
             recordJob.cancelAndJoin()
 
-            assertTrue("Recording duration should be >= 1000 ms", info.durationMs >= 1000L)
+            assertTrue("Recording duration should be >= 1000 ms, was ${info.durationMs}", info.durationMs >= 1000L)
             assertTrue("Sample count should be >= 16000", info.sampleCount >= 16000L)
             assertTrue("Encrypted file must exist", recordingFile.exists())
 

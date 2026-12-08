@@ -1,5 +1,27 @@
 package com.assistant.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.assistant.R
+import com.assistant.domain.practice.ActivityType
+import com.assistant.domain.practice.PracticeActivity
+import com.assistant.domain.practice.PracticeSessions
+import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionType
+import com.assistant.feature.practicehub.PracticeHubScreen
+import com.assistant.feature.practicehub.PracticeHubViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,21 +81,57 @@ object Destinations {
     const val KNOWLEDGE = "knowledge"
     const val PACKS = "packs"
     const val PROFILE = "profile"
+    const val LEARNING_PRIORITIES = "learning_priorities"
+    const val PRACTICE_HUB = "practice_hub"
+    const val TRACK_PROGRESS = "track_progress/{track}"
+
+    fun trackProgressRoute(track: com.assistant.domain.learning.LearningTrack): String = "track_progress/${track.name}"
+
+    /** The four bottom-bar destinations (decision 28). */
+    val TOP_LEVEL = listOf(HOME, PRACTICE_HUB, PROGRESS, KNOWLEDGE)
     const val PROGRESS = "progress"
     const val ANALYTICS = "analytics/{recordingId}"
+    const val REPLAY = "replay/{recordingId}"
     const val CHAT = "chat?sessionId={sessionId}"
     const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}&answerText={answerText}"
-    const val INTERVIEW = "interview?mode={mode}"
+    const val INTERVIEW = "interview?mode={mode}&sessionId={sessionId}"
     const val INTERVIEW_REPORT = "interview_report/{sessionId}"
 
     fun practiceRoute(exerciseId: String? = null): String =
         if (!exerciseId.isNullOrBlank()) "practice?exerciseId=$exerciseId" else "practice"
 
-    fun interviewRoute(mode: InterviewMode): String = "interview?mode=${mode.name}"
+    /** With [sessionId], the interview screen continues that unfinished interview (M10 Task 6). */
+    fun interviewRoute(mode: InterviewMode, sessionId: String? = null): String =
+        "interview?mode=${mode.name}" + (sessionId?.let { "&sessionId=$it" } ?: "")
 
     fun interviewReportRoute(sessionId: String): String = "interview_report/$sessionId"
 
+    /**
+     * Where a stored session opens, for History and Continue learning: chat in Chat, an unfinished
+     * interview at its waiting question, a finished one at its report, practice at its analytics.
+     */
+    fun sessionRoute(session: Session, interviewAwaitingAnswer: Boolean): String = when (session.type) {
+        SessionType.CHAT -> chatRoute(session.id)
+        SessionType.INTERVIEW ->
+            if (interviewAwaitingAnswer) interviewRoute(interviewModeOf(session.mode), session.id)
+            else interviewReportRoute(session.id)
+        SessionType.PRACTICE ->
+            PracticeSessions.recordingIdFor(session.id)?.let { analyticsRoute(it) } ?: RECORDINGS
+    }
+
+    /** Where Home's "Start" opens a recommended activity. */
+    fun activityRoute(activity: PracticeActivity): String = when (activity.type) {
+        ActivityType.DRILL -> practiceRoute(activity.exerciseId)
+        ActivityType.CONVERSATION -> chatRoute()
+        ActivityType.INTERVIEW -> interviewRoute(activity.interviewMode ?: InterviewMode.TECHNICAL)
+    }
+
+    private fun interviewModeOf(mode: String): InterviewMode =
+        runCatching { InterviewMode.valueOf(mode.uppercase()) }.getOrDefault(InterviewMode.TECHNICAL)
+
     fun analyticsRoute(recordingId: String): String = "analytics/$recordingId"
+
+    fun replayRoute(recordingId: String): String = "replay/$recordingId"
 
     fun chatRoute(sessionId: String? = null): String =
         if (sessionId != null) "chat?sessionId=$sessionId" else "chat"
@@ -91,15 +149,43 @@ object Destinations {
     }
 }
 
+/** Switches tabs without stacking them: one copy of each tab, state kept (decision 28). */
+fun NavHostController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(Destinations.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    // Home shows onboarding until it is finished; no bar over onboarding.
+    val onboarding: OnboardingViewModel = hiltViewModel()
+    val onboarded by onboarding.uiState.collectAsState()
+    val showBar = currentRoute in Destinations.TOP_LEVEL && onboarded.isComplete
+
+    // Short windows (a phone in landscape) get a side rail instead of a bottom bar, so the bar
+    // does not take a quarter of the height (found on device, M11 Task 11).
+    val useRail = showBar && com.assistant.ui.components.isCompactHeight()
+
+    androidx.compose.foundation.layout.Row(modifier) {
+    if (useRail) AppNavigationRail(currentRoute) { navController.navigateToTab(it) }
+    Scaffold(
+        modifier = Modifier.weight(1f),
+        // Screens handle the status bar themselves; the scaffold only reserves the bar's space.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { if (showBar && !useRail) AppBottomBar(currentRoute) { navController.navigateToTab(it) } }
+    ) { innerPadding ->
     NavHost(
         navController = navController,
         startDestination = Destinations.HOME,
-        modifier = modifier
+        modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
     ) {
         composable(Destinations.ONBOARDING) {
             val viewModel: OnboardingViewModel = hiltViewModel()
@@ -133,15 +219,12 @@ fun AppNavHost(
                     viewModel = homeViewModel,
                     onNavigateToModels = { navController.navigate(Destinations.MODELS) },
                     onNavigateToSettings = { navController.navigate(Destinations.SETTINGS) },
-                    onNavigateToHistory = { navController.navigate(Destinations.HISTORY) },
-                    onNavigateToChat = { navController.navigate(Destinations.chatRoute()) },
-                    onNavigateToPractice = { exerciseId -> navController.navigate(Destinations.practiceRoute(exerciseId)) },
-                    onNavigateToInterview = { mode -> navController.navigate(Destinations.interviewRoute(mode)) },
-                    onNavigateToKnowledgeLibrary = { navController.navigate(Destinations.KNOWLEDGE) },
-                    onNavigateToCoachingPacks = { navController.navigate(Destinations.PACKS) },
                     onNavigateToProfile = { navController.navigate(Destinations.PROFILE) },
-                    onNavigateToRecommendations = { navController.navigate(Destinations.RECOMMENDATIONS) },
-                    onNavigateToProgress = { navController.navigate(Destinations.PROGRESS) }
+                    onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
+                    onOpenPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
+                    onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
+                    // Home only offers a session that can be continued, so an interview is always waiting.
+                    onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session, true)) }
                 )
             }
         }
@@ -177,9 +260,7 @@ fun AppNavHost(
             RecommendationsScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStartExercise = { exerciseId ->
-                    navController.navigate(Destinations.practiceRoute(exerciseId))
-                }
+                onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) }
             )
         }
 
@@ -221,7 +302,7 @@ fun AppNavHost(
                 onNavigateToRecordings = { navController.navigate(Destinations.RECORDINGS) },
                 onNavigateToPacks = { navController.navigate(Destinations.PACKS) },
                 onNavigateToProfile = { navController.navigate(Destinations.PROFILE) },
-                onNavigateToProgress = { navController.navigate(Destinations.PROGRESS) },
+                onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
                 onResetCompleted = {
                     navController.navigate(Destinations.ONBOARDING) {
                         popUpTo(Destinations.HOME) { inclusive = true }
@@ -248,7 +329,19 @@ fun AppNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToEvaluation = { recordingId ->
                     navController.navigate(Destinations.evaluationRoute(recordingId = recordingId))
-                }
+                },
+                onOpenReplay = { recordingId -> navController.navigate(Destinations.replayRoute(recordingId)) }
+            )
+        }
+
+        composable(
+            route = Destinations.REPLAY,
+            arguments = listOf(navArgument("recordingId") { type = NavType.StringType })
+        ) {
+            val viewModel: com.assistant.feature.replay.ReplayViewModel = hiltViewModel()
+            com.assistant.feature.replay.ReplayScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 
@@ -286,6 +379,11 @@ fun AppNavHost(
                     type = NavType.StringType
                     nullable = true
                     defaultValue = InterviewMode.TECHNICAL.name
+                },
+                navArgument("sessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) {
@@ -314,10 +412,7 @@ fun AppNavHost(
 
         composable(Destinations.KNOWLEDGE) {
             val viewModel: KnowledgeLibraryViewModel = hiltViewModel()
-            KnowledgeLibraryScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            KnowledgeLibraryScreen(viewModel = viewModel)
         }
 
         composable(Destinations.PACKS) {
@@ -344,7 +439,16 @@ fun AppNavHost(
                 onSetShowAddDialog = viewModel::setShowAddDialog,
                 onSetShowClearAllDialog = viewModel::setShowClearAllDialog,
                 onClearAllMemory = viewModel::clearAllPersonalMemory,
-                onClearErrorMessage = viewModel::clearErrorMessage
+                onClearErrorMessage = viewModel::clearErrorMessage,
+                onOpenLearningPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) }
+            )
+        }
+
+        composable(Destinations.LEARNING_PRIORITIES) {
+            val viewModel: com.assistant.feature.goals.LearningPrioritiesViewModel = hiltViewModel()
+            com.assistant.feature.goals.LearningPrioritiesScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 
@@ -352,7 +456,34 @@ fun AppNavHost(
             val viewModel: ProgressViewModel = hiltViewModel()
             ProgressDashboardScreen(
                 viewModel = viewModel,
+                onOpenTrack = { track -> navController.navigate(Destinations.trackProgressRoute(track)) }
+            )
+        }
+
+        composable(
+            route = Destinations.TRACK_PROGRESS,
+            arguments = listOf(navArgument("track") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val track = backStackEntry.arguments?.getString("track")
+                ?.let { name -> com.assistant.domain.learning.LearningTrack.entries.firstOrNull { it.name == name } }
+                ?: com.assistant.domain.learning.LearningTrack.COMMUNICATION
+            val viewModel: ProgressViewModel = hiltViewModel()
+            com.assistant.feature.progress.TrackProgressScreen(
+                track = track,
+                viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Destinations.PRACTICE_HUB) {
+            val viewModel: PracticeHubViewModel = hiltViewModel()
+            PracticeHubScreen(
+                viewModel = viewModel,
+                onOpenChat = { navController.navigate(Destinations.chatRoute()) },
+                onOpenSpeakingPractice = { navController.navigate(Destinations.practiceRoute(null)) },
+                onOpenInterview = { mode -> navController.navigate(Destinations.interviewRoute(mode)) },
+                onOpenDrills = { navController.navigate(Destinations.RECOMMENDATIONS) },
+                onOpenHistory = { navController.navigate(Destinations.HISTORY) }
             )
         }
 
@@ -361,8 +492,50 @@ fun AppNavHost(
             HistoryScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onSessionClick = { sessionId -> navController.navigate(Destinations.chatRoute(sessionId)) }
+                onSessionClick = { session ->
+                    navController.navigate(Destinations.sessionRoute(session, viewModel.isAwaitingAnswer(session)))
+                }
             )
         }
+    }
+    }
+    }
+}
+
+/** The four tabs, shared by the bottom bar and the landscape rail (decision 28). */
+private val TabItems = listOf(
+    Triple(Destinations.HOME, Icons.Default.Home, R.string.nav_home),
+    Triple(Destinations.PRACTICE_HUB, Icons.Default.FitnessCenter, R.string.nav_practice),
+    Triple(Destinations.PROGRESS, Icons.Default.TrendingUp, R.string.nav_progress),
+    Triple(Destinations.KNOWLEDGE, Icons.Default.LibraryBooks, R.string.nav_library)
+)
+
+@Composable
+private fun AppBottomBar(currentRoute: String?, onSelect: (String) -> Unit) {
+    NavigationBar {
+        for ((route, icon, label) in TabItems) {
+            NavigationBarItem(
+                selected = currentRoute == route,
+                onClick = { if (currentRoute != route) onSelect(route) },
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(stringResource(label)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppNavigationRail(currentRoute: String?, onSelect: (String) -> Unit) {
+    androidx.compose.material3.NavigationRail {
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        for ((route, icon, label) in TabItems) {
+            androidx.compose.material3.NavigationRailItem(
+                selected = currentRoute == route,
+                onClick = { if (currentRoute != route) onSelect(route) },
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(stringResource(label)) }
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
     }
 }

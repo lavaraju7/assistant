@@ -57,6 +57,7 @@ dependencies {
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.sqlite)
     implementation(libs.pdfbox.android)
+    implementation(libs.commons.compress)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -23,23 +23,48 @@ val KNOWLEDGE_CATEGORIES = listOf(
     "evaluation rubrics", "coaching methodologies", "user notes"
 )
 
+/** A library folder (M11 Task 9, SPEC.md S6, decision 34): one per existing category. */
+data class LibraryFolder(val category: String, val documentCount: Int)
+
+/** Folder for documents whose category is outside [KNOWLEDGE_CATEGORIES] (older imports), so none are hidden. */
+const val OTHER_FOLDER = "other"
+
 data class KnowledgeLibraryUiState(
     val documents: List<KnowledgeDocument> = emptyList(),
     val searchQuery: String = "",
+    /** The folder being viewed, or null for the folder list. */
+    val openedFolder: String? = null,
     val importingDocumentId: String? = null,
     val importProgressText: String? = null,
     val openedDocumentId: String? = null,
     val openedDocumentChunks: List<DocumentChunk> = emptyList(),
     val userMessage: String? = null
 ) {
+    /** Search always covers every document; otherwise the opened folder's documents, or none (folders shown). */
     val visibleDocuments: List<KnowledgeDocument>
-        get() = if (searchQuery.isBlank()) {
-            documents
-        } else {
-            documents.filter {
+        get() = when {
+            searchQuery.isNotBlank() -> documents.filter {
                 it.title.contains(searchQuery, ignoreCase = true) || it.category.contains(searchQuery, ignoreCase = true)
             }
+            openedFolder != null -> documents.filter { folderOf(it) == openedFolder }
+            else -> emptyList()
         }
+
+    val showFolders: Boolean get() = searchQuery.isBlank() && openedFolder == null
+
+    /** Every category folder in F8.14 order with its count, then "other" only when it has documents. */
+    val folders: List<LibraryFolder>
+        get() {
+            val counts = documents.groupingBy { folderOf(it) }.eachCount()
+            val known = KNOWLEDGE_CATEGORIES.map { LibraryFolder(it, counts[it] ?: 0) }
+            val other = counts[OTHER_FOLDER]?.let { listOf(LibraryFolder(OTHER_FOLDER, it)) }.orEmpty()
+            return known + other
+        }
+
+    companion object {
+        fun folderOf(document: KnowledgeDocument): String =
+            KNOWLEDGE_CATEGORIES.firstOrNull { it.equals(document.category.trim(), ignoreCase = true) } ?: OTHER_FOLDER
+    }
 }
 
 @HiltViewModel
@@ -61,6 +86,14 @@ class KnowledgeLibraryViewModel @Inject constructor(
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun openFolder(category: String) {
+        _uiState.update { it.copy(openedFolder = category) }
+    }
+
+    fun closeFolder() {
+        _uiState.update { it.copy(openedFolder = null) }
     }
 
     fun importFile(fileName: String, category: String, inputStream: InputStream) {

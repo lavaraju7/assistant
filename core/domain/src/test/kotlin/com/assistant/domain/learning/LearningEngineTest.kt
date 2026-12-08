@@ -305,56 +305,7 @@ class LearningEngineTest {
         assertEquals(60000L + 1 * 24 * 3600 * 1000L, resetCard.nextReviewDue)
     }
 
-    // --- Exercise Recommendation Ranking ---
-
-    @Test
-    fun testExerciseRecommendation_DueReviewCardsRankFirstThenWeakestSkillsThenUnpractised() {
-        val now = 1_000_000L
-
-        val exercises = listOf(
-            PracticeExercise("ex-clarity", "Clarity Drill", "Desc", 60, "Prompt A", targetSkills = listOf("clarity")),
-            PracticeExercise("ex-logic", "Logic Drill", "Desc", 60, "Prompt B", targetSkills = listOf("logical_structure")),
-            PracticeExercise("ex-story", "Story Drill", "Desc", 60, "Prompt C", targetSkills = listOf("storytelling")),
-            PracticeExercise("ex-unrelated", "General Drill", "Desc", 60, "Prompt D", targetSkills = emptyList())
-        )
-
-        val reviewCards = listOf(
-            ReviewCard("rc-logic", "logical_structure", box = 1, nextReviewDue = now - 5000L) // Overdue!
-        )
-
-        val skills = listOf(
-            Skill("clarity", SkillCategory.COMMUNICATION, "Clarity", level = 2.1, isProvisional = false), // Weakest established skill
-            Skill("storytelling", SkillCategory.COMMUNICATION, "Storytelling", level = null, isProvisional = true) // Provisional (ignored for weak rank)
-        )
-
-        val attempts = listOf(
-            ExerciseAttempt("att-1", "ex-logic", completedAt = now - 10000L)
-        )
-
-        val recommendations = LearningEngine.rankExerciseRecommendations(
-            availableExercises = exercises,
-            skills = skills,
-            reviewCards = reviewCards,
-            attempts = attempts,
-            nowMs = now,
-            limit = 3
-        )
-
-        assertEquals(3, recommendations.size)
-        // 1. Due review card (logic)
-        assertEquals("ex-logic", recommendations[0].exerciseId)
-        assertEquals(1, recommendations[0].priority)
-        assertTrue(recommendations[0].reason.contains("Review drill due"))
-
-        // 2. Weakest non-provisional skill (clarity)
-        assertEquals("ex-clarity", recommendations[1].exerciseId)
-        assertEquals(2, recommendations[1].priority)
-        assertTrue(recommendations[1].reason.contains("Focus area"))
-
-        // 3. Unpractised exercise (story)
-        assertEquals("ex-story", recommendations[2].exerciseId)
-        assertEquals(3, recommendations[2].priority)
-    }
+    // Exercise recommendation ranking moved to ActivityRanker (M11 Task 6); see ActivityRankerTest.
 
     // --- Speech Baseline Computation ---
 

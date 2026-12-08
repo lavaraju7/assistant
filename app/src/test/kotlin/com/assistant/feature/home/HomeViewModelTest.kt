@@ -1,0 +1,186 @@
+package com.assistant.feature.home
+
+import com.assistant.domain.common.DomainResult
+import com.assistant.domain.learning.LearningPreferences
+import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.learning.RecommendationReason
+import com.assistant.domain.learning.RecommendationResult
+import com.assistant.domain.model.CatalogModel
+import com.assistant.domain.model.InstalledModel
+import com.assistant.domain.model.ModelReadiness
+import com.assistant.domain.model.ModelRepository
+import com.assistant.domain.model.ModelRole
+import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.model.StorageStats
+import com.assistant.domain.profile.UserProfile
+import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionRepository
+import com.assistant.domain.session.SessionType
+import com.assistant.domain.session.Turn
+import com.assistant.feature.goals.FakeLearningPreferencesRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.InputStream
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private val now = LocalDateTime.of(2026, 12, 10, 8, 30).atZone(zone).toInstant().toEpochMilli()
+
+    private class FakeProfiles : UserProfileRepository {
+        override fun getProfileFlow(): Flow<UserProfile?> = flowOf(UserProfile(name = "Sam", goals = "", isOnboarded = true))
+        override suspend fun getProfile(): UserProfile? = null
+        override suspend fun saveProfile(profile: UserProfile) = Unit
+        override suspend fun clearAll() = Unit
+    }
+
+    private class FakeModels(models: List<InstalledModel>) : ModelRepository {
+        val installed = MutableStateFlow(models)
+        override fun getInstalledModels(): Flow<List<InstalledModel>> = installed
+        override suspend fun getInstalledModel(id: String) = installed.value.find { it.id == id }
+        override suspend fun getInstalledModelsByRole(role: ModelRole) = installed.value.filter { it.role == role }
+        override fun getCatalog(): Flow<List<CatalogModel>> = flowOf(emptyList())
+        override suspend fun deleteModel(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = DomainResult.Success(Unit)
+        override suspend fun importModel(fileName: String, inputStream: InputStream, expectedSha256: String?, onProgress: (Long) -> Unit): DomainResult<InstalledModel> = DomainResult.Failure("unused")
+        override suspend fun registerDownloadedModel(catalogModel: CatalogModel, downloadedFile: File): DomainResult<InstalledModel> = DomainResult.Failure("unused")
+        override suspend fun getStorageStats(): StorageStats = StorageStats(0, 0, 0)
+    }
+
+    private class FakeSessions(sessions: List<Session>) : SessionRepository {
+        val all = MutableStateFlow(sessions)
+        override fun getAllSessions(): Flow<List<Session>> = all
+        override fun getTurnsForSession(sessionId: String): Flow<List<Turn>> = flowOf(emptyList())
+        override suspend fun getSession(id: String) = all.value.find { it.id == id }
+        override suspend fun getTurn(id: String): Turn? = null
+        override suspend fun saveSession(session: Session) = Unit
+        override suspend fun saveTurn(turn: Turn) = Unit
+        override suspend fun deleteTurn(id: String) = Unit
+        override suspend fun deleteSession(id: String) = Unit
+        override suspend fun clearAll() = Unit
+    }
+
+    private val chatModel = InstalledModel(
+        id = "chat", role = ModelRole.CHAT, runtime = "litertlm", displayName = "Chat model", fileName = "c",
+        path = "/c", sizeBytes = 1, sha256 = "", status = ModelStatus.INSTALLED, license = "x"
+    )
+
+    private fun viewModel(
+        models: List<InstalledModel> = listOf(chatModel),
+        sessions: List<Session> = emptyList(),
+        preferences: LearningPreferences? = LearningPreferences.DEFAULT
+    ) = HomeViewModel(
+        profileRepository = FakeProfiles(),
+        modelRepository = FakeModels(models),
+        sessionRepository = FakeSessions(sessions),
+        learningPreferencesRepository = FakeLearningPreferencesRepository(preferences)
+    ).apply {
+        clock = { now }
+        zone = this@HomeViewModelTest.zone
+    }
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun aFirstTimeUserSeesSetupAndAStartingPointButNoProgress() = runTest(dispatcher) {
+        val vm = viewModel(preferences = null)
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertTrue(state.isFirstTime)
+        assertFalse(state.showProgress)
+        val rec = (state.recommendation as RecommendationResult.Recommended).recommendation
+        assertEquals(RecommendationReason.StartingPoint(LearningTrack.COMMUNICATION), rec.reason)
+        assertEquals("drill:explain_60s", rec.activity.id)
+    }
+
+    @Test
+    fun theModelHeaderIsMissingWhenNoChatModelIsInstalled() = runTest(dispatcher) {
+        val vm = viewModel(models = emptyList())
+        advanceUntilIdle()
+        assertEquals(ModelReadiness.MISSING, vm.uiState.value.modelAvailability.readiness)
+        assertEquals(setOf(ModelRole.CHAT), vm.uiState.value.modelAvailability.missingRoles)
+    }
+
+    @Test
+    fun anInstalledChatModelNotInMemoryIsInstalledNotLoaded() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(ModelReadiness.INSTALLED_NOT_LOADED, vm.uiState.value.modelAvailability.readiness)
+        assertEquals("Chat model", vm.uiState.value.chatModelName)
+    }
+
+    @Test
+    fun theHeaderChecksTheRecommendedActivitysOwnModel() = runTest(dispatcher) {
+        // Interview track only, with history so no starting point: an interview is recommended.
+        val prefs = LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.COMMUNICATION, false)
+        val past = Session("i0", SessionType.INTERVIEW, "technical", startedAt = now - 86_400_000L, endedAt = now - 86_000_000L)
+        val vm = viewModel(sessions = listOf(past), preferences = prefs)
+        advanceUntilIdle()
+        val rec = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
+        assertEquals(rec.requiredModelRoles.ifEmpty { setOf(ModelRole.CHAT) }, vm.uiState.value.modelAvailability.checkedRoles)
+    }
+
+    @Test
+    fun aReturningUserSeesProgressStatsAndTheLatestChatToContinue() = runTest(dispatcher) {
+        val chat = Session("chat-1", SessionType.CHAT, "free_chat", startedAt = now - 3_600_000L)
+        val vm = viewModel(sessions = listOf(chat))
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertFalse(state.isFirstTime)
+        assertTrue(state.showProgress)
+        assertEquals(1, state.stats.dayStreak)
+        assertEquals("chat-1", state.continueSession?.id)
+    }
+
+    @Test
+    fun nothingToContinueForANewUser() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.continueSession)
+    }
+
+    @Test
+    fun theGreetingFollowsTheLocalTime() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(Greeting.MORNING, vm.uiState.value.greeting)
+    }
+
+    @Test
+    fun recomputingDoesNotCreateSessions() = runTest(dispatcher) {
+        val sessions = FakeSessions(emptyList())
+        val vm = HomeViewModel(FakeProfiles(), FakeModels(listOf(chatModel)), sessions,
+            learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT))
+            .apply { clock = { now }; zone = this@HomeViewModelTest.zone }
+        advanceUntilIdle()
+        sessions.all.value = emptyList() // triggers a recompute
+        advanceUntilIdle()
+        assertTrue(sessions.all.value.isEmpty())
+        assertTrue(vm.uiState.value.recommendation is RecommendationResult.Recommended)
+    }
+}

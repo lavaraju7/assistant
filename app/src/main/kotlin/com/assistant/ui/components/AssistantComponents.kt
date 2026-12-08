@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -88,6 +90,27 @@ fun Modifier.readableContentWidth(): Modifier = this
     .wrapContentWidth(Alignment.CenterHorizontally)
     .widthIn(max = ReadableContentMaxWidth)
 
+/**
+ * True when the window is short, as on a phone in landscape (under 480 dp, Material's compact
+ * height). Navigation moves to a side rail and headers tighten so content keeps its room.
+ */
+@Composable
+fun isCompactHeight(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
+/**
+ * The header gradient fixed behind the status bar, for screens whose header scrolls away (Home).
+ * Without it, light content slides under the white status-bar icons in light theme.
+ */
+@Composable
+fun StatusBarScrim(modifier: Modifier = Modifier, brush: Brush = com.assistant.ui.theme.AssistantGradients.brand) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars)
+            .background(brush)
+    )
+}
+
 /** A gradient-filled hero surface for the top of a screen, replacing a plain TopAppBar. */
 @Composable
 fun GradientHeroHeader(
@@ -102,7 +125,7 @@ fun GradientHeroHeader(
         modifier = modifier
             .background(brush, shape)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = if (isCompactHeight()) 4.dp else 16.dp),
     ) {
         content()
     }

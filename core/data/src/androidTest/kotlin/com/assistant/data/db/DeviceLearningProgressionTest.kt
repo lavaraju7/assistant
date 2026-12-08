@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
  * M8 acceptance device check (PLAN.md M8): "after one session, skills show as 'not enough data';
  * after sessions on three days (use a debug clock), a weakness appears with its evidence and a
  * matching exercise is recommended." [LearningEngine.computeSkillStatus] and
- * [LearningEngine.rankExerciseRecommendations] are pure functions already covered by
+ * [com.assistant.domain.learning.ActivityRanker] are pure functions already covered by
  * `LearningEngineTest` at the JVM level with fabricated timestamps (the "debug clock"); this test
  * is the missing piece - proving the same staggered-timestamp observations round-trip correctly
  * through the real encrypted Room/SQLCipher database on a physical device, which is what the
@@ -177,14 +177,20 @@ class DeviceLearningProgressionTest {
         repo.saveSkill(afterThreeDays)
 
         // --- A matching exercise must be recommended for the now-established weakness ---
-        val recommendations = LearningEngine.rankExerciseRecommendations(
-            availableExercises = PracticeExercise.BUILT_IN_EXERCISES,
-            skills = listOf(afterThreeDays),
-            reviewCards = emptyList(),
-            attempts = emptyList(),
-            nowMs = day0 + 3 * oneDayMs
+        // ActivityRanker replaced LearningEngine.rankExerciseRecommendations in M11 Task 6 (decision 22).
+        val ranked = com.assistant.domain.learning.ActivityRanker.rank(
+            com.assistant.domain.learning.RankingInput(
+                preferences = com.assistant.domain.learning.LearningPreferences.DEFAULT,
+                activities = com.assistant.domain.practice.PracticeActivityCatalog.ALL,
+                skills = listOf(afterThreeDays),
+                reviewCards = emptyList(),
+                exerciseAttempts = emptyList(),
+                sessions = emptyList(),
+                installedRoles = emptySet(),
+                nowMs = day0 + 3 * oneDayMs
+            )
         )
-        val topRecommendation = recommendations.firstOrNull()
+        val topRecommendation = ranked.firstOrNull()
         assertNotNull("A weak, established skill must produce at least one recommendation", topRecommendation)
         assertEquals(
             "The top recommendation must target the weak skill established over the three days",
@@ -192,8 +198,8 @@ class DeviceLearningProgressionTest {
             topRecommendation?.targetSkillId
         )
         assertTrue(
-            "The recommended exercise must be the one whose targetSkills actually include '$skillId'",
-            PracticeExercise.BUILT_IN_EXERCISES.first { it.id == topRecommendation?.exerciseId }.targetSkills.contains(skillId)
+            "The recommended activity must be one whose targetSkills actually include '$skillId'",
+            topRecommendation!!.activity.targetSkills.contains(skillId)
         )
     }
 }

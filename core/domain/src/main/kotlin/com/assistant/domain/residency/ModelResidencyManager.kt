@@ -48,7 +48,8 @@ class ModelResidencyManager(
 
         fun isHeavy(model: InstalledModel): Boolean {
             return when (model.role) {
-                ModelRole.CHAT, ModelRole.CHAT_FALLBACK, ModelRole.ASR -> true
+                // The aligner is heavy so it is never resident with Whisper (decision 47).
+                ModelRole.CHAT, ModelRole.CHAT_FALLBACK, ModelRole.ASR, ModelRole.ASR_ALIGNER -> true
                 ModelRole.EMBEDDING -> model.sizeBytes > HEAVY_EMBEDDING_THRESHOLD_BYTES
                 ModelRole.VAD, ModelRole.TTS -> false
             }

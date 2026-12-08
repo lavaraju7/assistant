@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ import com.assistant.ui.components.readableContentWidth
 fun HistoryScreen(
     viewModel: HistoryViewModel,
     onNavigateBack: () -> Unit,
-    onSessionClick: (sessionId: String) -> Unit = {},
+    onSessionClick: (session: Session) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -105,7 +104,7 @@ fun HistoryScreen(
                 items(uiState.sessions, key = { it.id }) { session ->
                     SessionItemCard(
                         session = session,
-                        onClick = { onSessionClick(session.id) },
+                        onClick = { onSessionClick(session) },
                         onDelete = { viewModel.deleteSession(session.id) }
                     )
                 }
@@ -162,10 +161,8 @@ fun SessionItemCard(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text(session.status.name, style = MaterialTheme.typography.labelSmall) }
-                        )
+                        // A label, not a button: a clickable chip here swallowed taps on the row (M11 Task 11).
+                        com.assistant.ui.components.PillChip(text = session.status.name)
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(

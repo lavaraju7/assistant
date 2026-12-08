@@ -101,6 +101,7 @@ class InterviewReportViewModelTest {
         override fun getAllSessions(): Flow<List<Session>> = flowOf(sessions.values.toList())
         override fun getTurnsForSession(sessionId: String): Flow<List<Turn>> = flowOf(emptyList())
         override suspend fun getSession(id: String): Session? = sessions[id]
+        override suspend fun getTurn(id: String): Turn? = null
         override suspend fun saveSession(session: Session) { sessions[session.id] = session }
         override suspend fun saveTurn(turn: Turn) {}
         override suspend fun deleteTurn(id: String) {}

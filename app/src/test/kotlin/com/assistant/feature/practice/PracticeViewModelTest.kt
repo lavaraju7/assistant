@@ -92,6 +92,46 @@ class PracticeViewModelTest {
         tempDir.deleteRecursively()
     }
 
+    private var fakeSessionRepo: SavingSessionRepository? = null
+    private var fakeAligner: FakeAligner? = null
+    private val engineEvents = mutableListOf<String>()
+
+    /** Returns every word lower-cased, 100 ms later than the recogniser placed it. */
+    private inner class FakeAligner : com.assistant.domain.speech.ForcedAlignmentEngine {
+        override var isLoaded = false
+        override suspend fun load(model: InstalledModel): com.assistant.domain.llm.LoadResult {
+            engineEvents += "aligner.load"
+            isLoaded = true
+            return com.assistant.domain.llm.LoadResult.Success(model.id)
+        }
+        override suspend fun align(pcm: ShortArray, offsetMs: Long, transcript: String) =
+            com.assistant.domain.speech.ForcedAlignment(
+                words = fakeAsrWords.map { com.assistant.domain.speech.AlignedInterval(it.word.lowercase(), it.startMs + 100, it.endMs + 100) },
+                phones = emptyList()
+            )
+        override suspend fun unload() { engineEvents += "aligner.unload"; isLoaded = false }
+    }
+
+    private val fakeAsrWords = listOf(
+        AsrWord("Hello", 0L, 400L), AsrWord("world", 450L, 850L), AsrWord("this", 900L, 1200L),
+        AsrWord("is", 1250L, 1450L), AsrWord("a", 1500L, 1600L), AsrWord("practice", 1650L, 2100L),
+        AsrWord("test", 2150L, 2500L)
+    )
+
+    private class SavingSessionRepository : com.assistant.domain.session.SessionRepository {
+        val saved = mutableListOf<com.assistant.domain.session.Session>()
+        override fun getAllSessions() = kotlinx.coroutines.flow.flowOf(saved.toList())
+        override fun getTurnsForSession(sessionId: String) =
+            kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.session.Turn>())
+        override suspend fun getSession(id: String) = saved.find { it.id == id }
+        override suspend fun getTurn(id: String): com.assistant.domain.session.Turn? = null
+        override suspend fun saveSession(session: com.assistant.domain.session.Session) { saved += session }
+        override suspend fun saveTurn(turn: com.assistant.domain.session.Turn) = Unit
+        override suspend fun deleteTurn(id: String) = Unit
+        override suspend fun deleteSession(id: String) = Unit
+        override suspend fun clearAll() = Unit
+    }
+
     private fun createViewModel() = PracticeViewModel(
         audioRecorder = fakeRecorder,
         audioPlayer = fakePlayer,
@@ -102,7 +142,9 @@ class PracticeViewModelTest {
         asrEngine = fakeAsr,
         modelRepository = fakeModelRepo,
         recordingRepository = fakeRecRepo,
-        speechSettingsRepository = fakeSpeechSettings
+        speechSettingsRepository = fakeSpeechSettings,
+        sessionRepository = fakeSessionRepo,
+        alignmentEngine = fakeAligner
     ).apply {
         workDispatcher = testDispatcher
     }
@@ -308,6 +350,21 @@ class PracticeViewModelTest {
         assertTrue((report?.pace?.value?.overallWpm ?: 0.0) >= 0.0)
     }
 
+    @Test
+    fun testAnalysisSavesACompletedPracticeSessionForTheRecording() = runTest(testDispatcher) {
+        val sessions = SavingSessionRepository()
+        fakeSessionRepo = sessions
+
+        val recordingId = recordAndAnalyze()
+
+        assertNotNull(recordingId)
+        val session = sessions.saved.single()
+        assertEquals(com.assistant.domain.practice.PracticeSessions.sessionIdFor(recordingId!!), session.id)
+        assertEquals(com.assistant.domain.session.SessionType.PRACTICE, session.type)
+        assertEquals(com.assistant.domain.session.SessionStatus.COMPLETED, session.status)
+        assertEquals(session.id, fakeRecRepo.sessionIds[recordingId])
+    }
+
     private fun whisper(status: ModelStatus) = InstalledModel(
         id = "sherpa-onnx-whisper-base-en-int8", role = ModelRole.ASR, runtime = "sherpa-onnx",
         displayName = "Whisper Base English", fileName = "whisper-base.en", path = "/models/whisper-base.en",
@@ -339,6 +396,40 @@ class PracticeViewModelTest {
 
         assertEquals(listOf(installed), fakeAsr.loadedModels)
         assertNotNull(recordingId)
+    }
+
+    @Test
+    fun testAnalysisUsesTheSpeechTimingModelAfterUnloadingWhisper() = runTest(testDispatcher) {
+        // P2.2 Task 4, decision 47: aligned times replace the estimates, and the two models
+        // are never loaded together.
+        fakeModelRepo.asrModels = listOf(whisper(ModelStatus.INSTALLED))
+        fakeModelRepo.alignerModels = listOf(
+            whisper(ModelStatus.INSTALLED).copy(id = "fa", role = ModelRole.ASR_ALIGNER, path = "/models/fa")
+        )
+        fakeAligner = FakeAligner()
+        fakeAsr.onUnload = { engineEvents += "asr.unload" }
+
+        val recordingId = recordAndAnalyze()
+
+        assertEquals(listOf("asr.unload", "aligner.load", "aligner.unload"), engineEvents)
+        val report = fakeRecRepo.getSpeechReport(recordingId!!)!!
+        assertEquals(1.0, report.alignedWordShare!!, 1e-9)
+        assertFalse(report.wordTimingEstimated)
+        val words = fakeRecRepo.getTranscriptWords(recordingId)
+        assertEquals(fakeAsrWords.map { it.startMs + 100 }, words.map { it.startMs })
+        assertEquals("Hello", words.first().word) // the recogniser's text is kept
+    }
+
+    @Test
+    fun testWithoutTheSpeechTimingModelTimingStaysEstimated() = runTest(testDispatcher) {
+        fakeModelRepo.asrModels = listOf(whisper(ModelStatus.INSTALLED))
+        fakeAligner = FakeAligner()
+
+        val recordingId = recordAndAnalyze()
+
+        val report = fakeRecRepo.getSpeechReport(recordingId!!)!!
+        assertEquals(null, report.alignedWordShare)
+        assertTrue(engineEvents.isEmpty())
     }
 
     @Test
@@ -502,16 +593,24 @@ class PracticeViewModelTest {
 
         override suspend fun unload() {
             isLoadedState = false
+            onUnload()
         }
+
+        var onUnload: () -> Unit = {}
     }
 
     private class FakeModelRepository : ModelRepository {
         var asrModels: List<InstalledModel> = emptyList()
+        var alignerModels: List<InstalledModel> = emptyList()
 
         override fun getInstalledModels(): Flow<List<InstalledModel>> = flow { emit(emptyList()) }
         override suspend fun getInstalledModel(id: String): InstalledModel? = null
         override suspend fun getInstalledModelsByRole(role: ModelRole): List<InstalledModel> =
-            if (role == ModelRole.ASR) asrModels else emptyList()
+            when (role) {
+                ModelRole.ASR -> asrModels
+                ModelRole.ASR_ALIGNER -> alignerModels
+                else -> emptyList()
+            }
         override fun getCatalog(): Flow<List<CatalogModel>> = flow { emit(emptyList()) }
         override suspend fun deleteModel(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
         override suspend fun smokeTestModel(model: InstalledModel): DomainResult<Unit> = DomainResult.Success(Unit)
@@ -525,9 +624,12 @@ class PracticeViewModelTest {
     private class FakeRecordingRepository : RecordingRepository {
         val items = mutableMapOf<String, RecordingItem>()
         val reports = mutableMapOf<String, SpeechReport>()
+        val sessionIds = mutableMapOf<String, String?>()
 
         override suspend fun saveRecording(recording: RecordingItem, words: List<AsrWord>, report: SpeechReport, asrModelId: String, sessionId: String?): String {
             items[recording.id] = recording
+            wordsById[recording.id] = words
+            sessionIds[recording.id] = sessionId
             reports[recording.id] = report
             return "rep_${recording.id}"
         }
@@ -535,7 +637,8 @@ class PracticeViewModelTest {
         override suspend fun getRecording(id: String): RecordingItem? = items[id]
         override fun observeAllRecordings(): Flow<List<RecordingItem>> = flow { emit(items.values.toList()) }
         override suspend fun getAllRecordings(): List<RecordingItem> = items.values.toList()
-        override suspend fun getTranscriptWords(recordingId: String): List<AsrWord> = emptyList()
+        val wordsById = mutableMapOf<String, List<AsrWord>>()
+        override suspend fun getTranscriptWords(recordingId: String): List<AsrWord> = wordsById[recordingId] ?: emptyList()
         override suspend fun getSpeechReport(recordingId: String): SpeechReport? = reports[recordingId]
         override fun observeSpeechReport(recordingId: String): Flow<SpeechReport?> = flow { emit(reports[recordingId]) }
         override suspend fun deleteRecording(id: String) { items.remove(id) }

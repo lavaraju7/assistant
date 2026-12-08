@@ -63,6 +63,7 @@ class InterviewEngineTest {
         override fun getAllSessions(): Flow<List<Session>> = flowOf(sessions.values.toList())
         override fun getTurnsForSession(sessionId: String): Flow<List<Turn>> = flowOf(turns[sessionId] ?: emptyList())
         override suspend fun getSession(id: String): Session? = sessions[id]
+        override suspend fun getTurn(id: String): Turn? = turns.values.flatten().firstOrNull { it.id == id }
         override suspend fun saveSession(session: Session) { sessions[session.id] = session }
         override suspend fun saveTurn(turn: Turn) {
             // Mirrors the real schema's foreign key (Turn.session_id -> Session.id): the real
@@ -153,6 +154,28 @@ class InterviewEngineTest {
         // Persisted
         val persisted = fakeSessionRepository.getSession(snapshot.session.id)
         assertEquals(snapshot.state.phase, engine.resume(snapshot.session.id).let { (it as DomainResult.Success).data.state.phase })
+    }
+
+    @Test
+    fun testIsAwaitingAnswerUntilTheInterviewEnds() = runTest {
+        fakeLlmEngine.outputsQueue.add("What is a database index?")
+        val started = (engine.start(InterviewMode.TECHNICAL, "Databases", testPack) as DomainResult.Success).data
+        val saved = fakeSessionRepository.getSession(started.session.id)!!
+        assertTrue(engine.isAwaitingAnswer(saved))
+
+        engine.endEarly(started.session.id)
+
+        assertFalse(engine.isAwaitingAnswer(fakeSessionRepository.getSession(started.session.id)!!))
+    }
+
+    @Test
+    fun testIsAwaitingAnswerIsFalseForOtherSessionsAndCorruptState() {
+        val chat = com.assistant.domain.session.Session("c1", com.assistant.domain.session.SessionType.CHAT, "free_chat")
+        val corrupt = com.assistant.domain.session.Session(
+            "i1", com.assistant.domain.session.SessionType.INTERVIEW, "technical", stateJson = "{not json"
+        )
+        assertFalse(engine.isAwaitingAnswer(chat))
+        assertFalse(engine.isAwaitingAnswer(corrupt))
     }
 
     @Test

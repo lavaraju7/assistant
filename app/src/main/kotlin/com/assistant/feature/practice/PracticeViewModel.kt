@@ -8,8 +8,14 @@ import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.practice.PracticeExercise
+import com.assistant.domain.practice.PracticeSessions
+import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.speech.AsrChunk
+import com.assistant.domain.speech.AsrChunkPlanner
+import com.assistant.domain.speech.ForcedAlignmentEngine
+import com.assistant.domain.speech.TranscriptAligner
 import com.assistant.domain.speech.AsrEngine
 import com.assistant.domain.speech.AsrResult
 import com.assistant.domain.speech.AudioFrame
@@ -84,7 +90,10 @@ class PracticeViewModel @Inject constructor(
     private val modelRepository: ModelRepository,
     private val recordingRepository: RecordingRepository,
     private val speechSettingsRepository: SpeechSettingsRepository,
-    private val learningRepository: LearningRepository? = null
+    private val learningRepository: LearningRepository? = null,
+    private val sessionRepository: SessionRepository? = null,
+    /** Optional speech-timing model (P2.2, decision 47); null in tests that do not need it. */
+    private val alignmentEngine: ForcedAlignmentEngine? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
@@ -370,11 +379,48 @@ class PracticeViewModel @Inject constructor(
                         ?.let { asrEngine.load(it) }
                 }
 
-                val asrResult = if (asrEngine.isLoaded) {
-                    asrEngine.transcribe(pcm)
-                } else {
-                    AsrResult(text = "", words = emptyList())
+                // One call per chunk of speech, at most 28 s each, at its real offset (decision 38):
+                // Whisper covers 30 s per call, so one call for the whole recording lost words.
+                val samplesPerMs = 16
+                fun chunkPcm(chunk: AsrChunk): ShortArray {
+                    val from = (chunk.startMs * samplesPerMs).toInt().coerceIn(0, pcm.size)
+                    val to = (chunk.endMs * samplesPerMs).toInt().coerceIn(from, pcm.size)
+                    return pcm.copyOfRange(from, to)
                 }
+                val chunkResults = if (asrEngine.isLoaded) {
+                    AsrChunkPlanner.plan(segments, totalMs = pcm.size.toLong() / samplesPerMs)
+                        .map { chunk -> chunk to asrEngine.transcribe(chunkPcm(chunk), offsetMs = chunk.startMs) }
+                } else {
+                    emptyList()
+                }
+                val recognisedText = chunkResults.joinToString(" ") { it.second.text.trim() }.trim()
+
+                // 3b. Word timing from the optional speech-timing model (P2.2 Task 4, decision 47).
+                // Whisper is unloaded first: the two are never resident together.
+                val alignerModel = alignmentEngine?.let {
+                    modelRepository.getInstalledModelsByRole(ModelRole.ASR_ALIGNER)
+                        .firstOrNull { it.status == ModelStatus.INSTALLED }
+                }
+                var alignedShare: Double? = null
+                var timedWords = chunkResults.flatMap { it.second.words }
+                if (alignmentEngine != null && alignerModel != null && timedWords.isNotEmpty()) {
+                    _uiState.update { it.copy(analysisProgress = "Timing words...") }
+                    asrEngine.unload()
+                    if (alignmentEngine.load(alignerModel) is com.assistant.domain.llm.LoadResult.Success) {
+                        try {
+                            val aligned = chunkResults.map { (chunk, part) ->
+                                val alignment = alignmentEngine.align(chunkPcm(chunk), chunk.startMs, part.text)
+                                TranscriptAligner.apply(part.words, alignment.words)
+                            }
+                            timedWords = aligned.flatMap { it.words }
+                            alignedShare = aligned.sumOf { it.modelTimedCount }.toDouble() / timedWords.size
+                        } finally {
+                            alignmentEngine.unload()
+                        }
+                    }
+                }
+                val asrResult = AsrResult(text = recognisedText, words = timedWords)
+                val timingMeasured = (alignedShare ?: 0.0) >= TranscriptAligner.MEASURED_SHARE
 
                 _uiState.update { it.copy(analysisProgress = "Calculating speech metrics...") }
 
@@ -387,8 +433,9 @@ class PracticeViewModel @Inject constructor(
                     segments = segments,
                     words = asrResult.words,
                     fillerLexicon = fillerLexicon,
-                    capabilities = asrEngine.capabilities
-                )
+                    // Aligned times count as real timestamps for pace windows and pauses (AS6).
+                    capabilities = asrEngine.capabilities.let { if (timingMeasured) it.copy(wordTimestamps = true) else it }
+                ).copy(alignedWordShare = alignedShare)
 
                 _uiState.update { it.copy(analysisProgress = "Saving report...") }
 
@@ -418,18 +465,31 @@ class PracticeViewModel @Inject constructor(
                     retentionDeadline = retentionDeadline
                 )
 
+                // A completed PRACTICE session so this recording's assessments can feed skills (M10 Task 3a).
+                val sessionId = sessionRepository?.let { sessions ->
+                    val session = PracticeSessions.create(
+                        recordingId = recordingId,
+                        exerciseId = _uiState.value.selectedExercise.id,
+                        startedAt = recordingItem.createdAt - totalDurationMs,
+                        endedAt = recordingItem.createdAt
+                    )
+                    sessions.saveSession(session)
+                    session.id
+                }
+
                 recordingRepository.saveRecording(
                     recording = recordingItem,
                     words = asrResult.words,
                     report = report,
-                    asrModelId = asrEngine.loadedModel?.id ?: "whisper-base.en"
+                    asrModelId = asrEngine.loadedModel?.id ?: "whisper-base.en",
+                    sessionId = sessionId
                 )
 
                 learningRepository?.recordExerciseAttempt(
                     ExerciseAttempt(
                         id = UUID.randomUUID().toString(),
                         exerciseId = _uiState.value.selectedExercise.id,
-                        sessionId = null,
+                        sessionId = sessionId,
                         completedAt = System.currentTimeMillis(),
                         score = null,
                         notes = "Practice recording $recordingId"

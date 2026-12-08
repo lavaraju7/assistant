@@ -119,7 +119,9 @@ class DeviceModelRepositoryTest {
 
         for (model in catalog) {
             assertTrue("Model displayName must not be blank", model.displayName.isNotBlank())
-            assertEquals("Model sha256 must be 64 characters", 64, model.sha256.length)
+            // Multi-file and archive models carry a hash per file instead of one for the model.
+            val hashes = if (model.isMultiFile) model.files.map { it.sha256 } else listOf(model.sha256)
+            hashes.forEach { assertEquals("${model.id} sha256 must be 64 characters", 64, it.length) }
             assertTrue("Model size must be positive", model.sizeBytes > 0)
         }
     }

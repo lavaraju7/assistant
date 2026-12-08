@@ -1,5 +1,6 @@
 package com.assistant.feature.recommendations
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,233 +13,167 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.assistant.domain.learning.ExerciseRecommendation
-import com.assistant.domain.practice.PracticeExercise
+import com.assistant.R
+import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.learning.RecommendationReason
+import com.assistant.domain.practice.ActivityType
+import com.assistant.domain.practice.PracticeActivity
+import com.assistant.feature.goals.titleRes
+import com.assistant.feature.home.reasonText
+import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.PillChip
 import com.assistant.ui.components.readableContentWidth
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val PinkAccent = Color(0xFFE0569B)
+
+/**
+ * Recommended drills (M11 Task 6, SPEC.md S5): filters, then every eligible activity in the same
+ * order Home uses. Each row shows track, minutes, a reason tag and its full reason; activities that
+ * need a missing model are shown but cannot start.
+ */
 @Composable
 fun RecommendationsScreen(
     viewModel: RecommendationsViewModel,
     onNavigateBack: () -> Unit,
-    onStartExercise: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onStartActivity: (PracticeActivity) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsState()
 
     Scaffold(
-        topBar = {
-            com.assistant.ui.components.GradientTopBar(
-                title = "Exercise Recommendations",
-                onBack = onNavigateBack,
-            )
-        },
-        modifier = modifier.fillMaxSize()
+        topBar = { GradientTopBar(title = stringResource(R.string.resource_drills), onBack = onNavigateBack) }
     ) { innerPadding ->
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .readableContentWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
         }
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .readableContentWidth()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.FitnessCenter,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Personalized Practice Queue",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Exercises are ranked deterministically by due Leitner review cards first, then weakest non-provisional skills, and least recently practised drills.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(DrillFilter.entries) { filter ->
+                        FilterChip(
+                            selected = state.filter == filter,
+                            onClick = { viewModel.selectFilter(filter) },
+                            label = { Text(stringResource(filter.labelRes())) }
                         )
                     }
                 }
             }
-
-            if (uiState.recommendations.isEmpty()) {
+            if (state.rows.isEmpty()) {
                 item {
-                    Text(
-                        text = "No exercise recommendations available at this time.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            } else {
-                items(uiState.recommendations, key = { it.exerciseId }) { rec ->
-                    val exercise = PracticeExercise.BUILT_IN_EXERCISES.find { it.id == rec.exerciseId }
-                    val attempts = uiState.attemptsCountByExercise[rec.exerciseId] ?: 0
-
-                    RecommendationCard(
-                        recommendation = rec,
-                        exercise = exercise,
-                        completedAttempts = attempts,
-                        onStart = { onStartExercise(rec.exerciseId) }
-                    )
+                    Text(stringResource(R.string.drills_empty), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
+            items(state.rows, key = { it.recommendation.activity.id }) { row ->
+                DrillCard(
+                    row = row,
+                    isTopPick = row === state.allRows.firstOrNull(),
+                    onStart = { onStartActivity(row.recommendation.activity) }
+                )
             }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }
 
 @Composable
-fun RecommendationCard(
-    recommendation: ExerciseRecommendation,
-    exercise: PracticeExercise?,
-    completedAttempts: Int,
-    onStart: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                PriorityBadge(priority = recommendation.priority)
-                if (completedAttempts > 0) {
-                    Text(
-                        text = "Completed $completedAttempts time${if (completedAttempts > 1) "s" else ""}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = recommendation.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = recommendation.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = recommendation.prompt,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (exercise != null && exercise.targetSkills.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
+private fun DrillCard(row: DrillRow, isTopPick: Boolean, onStart: () -> Unit) {
+    val rec = row.recommendation
+    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(rec.activity.icon(), contentDescription = null, tint = PinkAccent, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(rec.activity.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.drills_row_meta, stringResource(rec.track.titleRes()), rec.estimatedMinutes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (skillKey in exercise.targetSkills) {
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text(skillKey.replace('_', ' '), style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
+                    if (isTopPick) PillChip(stringResource(R.string.drills_top_pick), containerColor = PinkAccent.copy(alpha = 0.2f), contentColor = PinkAccent)
+                    PillChip(stringResource(rec.reason.tagRes()))
+                }
+                Text(reasonText(rec.reason), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!row.canStart) {
+                    Text(stringResource(R.string.drills_needs_model), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error)
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+            IconButton(
+                onClick = onStart,
+                enabled = row.canStart,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (row.canStart) PinkAccent else MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Button(onClick = onStart) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Start Drill")
-                }
+                Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.drills_start), tint = Color.White)
             }
         }
     }
 }
 
-@Composable
-private fun PriorityBadge(priority: Int) {
-    val (label, icon, color) = when (priority) {
-        1 -> Triple("Due Review Drill", Icons.Default.Schedule, MaterialTheme.colorScheme.error)
-        2 -> Triple("Weakness Focus", Icons.Default.Star, MaterialTheme.colorScheme.primary)
-        else -> Triple("Routine Practice", Icons.Default.FitnessCenter, MaterialTheme.colorScheme.secondary)
-    }
+private fun DrillFilter.labelRes(): Int = when (this) {
+    DrillFilter.ALL -> R.string.drills_filter_all
+    DrillFilter.COMMUNICATION -> R.string.drills_filter_communication
+    DrillFilter.INTERVIEW -> R.string.drills_filter_interview
+    DrillFilter.REVISION -> R.string.drills_filter_revision
+}
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = color
-        )
+private fun RecommendationReason.tagRes(): Int = when (this) {
+    is RecommendationReason.ReviewDue -> R.string.drills_tag_review
+    is RecommendationReason.WeakSkill -> R.string.drills_tag_weak
+    is RecommendationReason.FocusObjective -> R.string.drills_tag_focus
+    is RecommendationReason.TrackPriority -> R.string.drills_tag_priority
+    is RecommendationReason.NotPractisedRecently -> R.string.drills_tag_recent
+    RecommendationReason.NewActivity -> R.string.drills_tag_new
+    is RecommendationReason.StartingPoint -> R.string.drills_tag_start
+}
+
+private fun PracticeActivity.icon(): ImageVector = when (type) {
+    ActivityType.DRILL -> Icons.Default.Mic
+    ActivityType.CONVERSATION -> Icons.Default.Chat
+    ActivityType.INTERVIEW -> when (interviewMode) {
+        InterviewMode.BEHAVIOURAL -> Icons.Default.Groups
+        InterviewMode.SCENARIO -> Icons.Default.Route
+        else -> Icons.Default.Psychology
     }
 }

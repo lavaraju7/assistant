@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -80,6 +81,7 @@ fun SpeechAnalyticsScreen(
     viewModel: SpeechAnalyticsViewModel,
     onNavigateBack: () -> Unit,
     onNavigateToEvaluation: (String) -> Unit = {},
+    onOpenReplay: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -89,6 +91,7 @@ fun SpeechAnalyticsScreen(
         onDismissConfidence = viewModel::dismissConfidenceDetails,
         onNavigateBack = onNavigateBack,
         onNavigateToEvaluation = onNavigateToEvaluation,
+        onOpenReplay = onOpenReplay,
         modifier = modifier
     )
 }
@@ -101,6 +104,7 @@ fun SpeechAnalyticsContent(
     onDismissConfidence: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToEvaluation: (String) -> Unit = {},
+    onOpenReplay: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -176,6 +180,18 @@ fun SpeechAnalyticsContent(
                     }
                 }
 
+                // Delivery replay (P2.1, decision 41): the recording with transcript in sync.
+                recording?.let { rec ->
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { onOpenReplay(rec.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.replay_open))
+                    }
+                }
+
                 // 1. Speaking Pace Card (F6.1)
                 PaceCard(
                     pace = report.pace,
@@ -188,18 +204,32 @@ fun SpeechAnalyticsContent(
                     onTapConfidence = { onMetricConfidenceTapped(report.pauses) }
                 )
 
+                // Where word times came from (P2.2, AS1).
+                WordTimingNote(report)
+
                 // 3. Fluency & Transcript Card (F6.4, F6.5)
                 FluencyCard(
                     fluency = report.fluency,
                     words = uiState.words,
                     onTapConfidence = { onMetricConfidenceTapped(report.fluency) }
                 )
+                SoundFillersNote(report)
+
+                // P2.2 (report version 2): breath groups (AS4). Absent in older reports (AS7).
+                report.breathGroups?.let { bg ->
+                    BreathGroupsCard(bg, onTapConfidence = { onMetricConfidenceTapped(bg) })
+                }
 
                 // 4. Acoustic Measurements Card (F6.6)
                 AcousticsCard(
                     acoustics = report.acoustics,
                     onTapConfidence = { onMetricConfidenceTapped(report.acoustics) }
                 )
+
+                // P2.2: per-sentence pitch range and flat-pitch stretches (AS5).
+                report.pitchDetail?.let { pd ->
+                    PitchDetailCard(pd, onTapConfidence = { onMetricConfidenceTapped(pd) })
+                }
 
                 // 5. Observations & Feedback Card (F6.7, F6.9)
                 ObservationsCard(

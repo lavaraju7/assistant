@@ -308,4 +308,150 @@ class ProgressViewModelTest {
         assertEquals(2, state.thisPeriodExercisesCount)
         assertEquals(1, state.previousPeriodExercisesCount)
     }
+
+    @Test
+    fun testDashboardShowsTheSamePracticeStatsAsHome() = runTest(testDispatcher) {
+        val zone = java.time.ZoneId.of("Asia/Kolkata")
+        fun at(day: Int, hour: Int, minute: Int = 0) =
+            java.time.LocalDateTime.of(2026, 12, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
+        // Drills yesterday and today (60 s each), and a 20-minute interview yesterday.
+        learningRepository.attemptsState.value = listOf(
+            ExerciseAttempt("a1", "explain_60s", completedAt = at(9, 9)),
+            ExerciseAttempt("a2", "explain_60s", completedAt = at(10, 9))
+        )
+        val interview = com.assistant.domain.session.Session(
+            "i1", com.assistant.domain.session.SessionType.INTERVIEW, "technical",
+            startedAt = at(9, 10), endedAt = at(9, 10, 20)
+        )
+        val sessions = object : com.assistant.domain.session.SessionRepository {
+            override fun getAllSessions() = kotlinx.coroutines.flow.flowOf(listOf(interview))
+            override fun getTurnsForSession(sessionId: String) =
+                kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.session.Turn>())
+            override suspend fun getSession(id: String) = interview.takeIf { it.id == id }
+            override suspend fun getTurn(id: String): com.assistant.domain.session.Turn? = null
+            override suspend fun saveSession(session: com.assistant.domain.session.Session) = Unit
+            override suspend fun saveTurn(turn: com.assistant.domain.session.Turn) = Unit
+            override suspend fun deleteTurn(id: String) = Unit
+            override suspend fun deleteSession(id: String) = Unit
+            override suspend fun clearAll() = Unit
+        }
+
+        viewModel = ProgressViewModel(recordingRepository, learningRepository, sessions).apply {
+            clock = { at(10, 18) }
+            this.zone = zone
+        }
+        advanceUntilIdle()
+
+        val stats = viewModel.uiState.value.practiceStats
+        assertEquals(
+            com.assistant.domain.learning.PracticeStatsCalculator.stats(
+                listOf(interview), learningRepository.attemptsState.value, at(10, 18), zone
+            ),
+            stats
+        )
+        assertEquals(2, stats.dayStreak)
+        assertEquals(20 + 2, stats.estimatedPracticeMinutes)
+        assertEquals(3, stats.sessionsThisWeek)
+    }
+
+    // --- M11 Task 4: tabs, overview, changes ---
+
+    @Test
+    fun testEmptyStateShowsOverviewWithNothingMeasured() = runTest(testDispatcher) {
+        viewModel = ProgressViewModel(recordingRepository, learningRepository)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(ProgressTab.OVERVIEW, state.selectedTab)
+        assertEquals(com.assistant.domain.learning.CombinedProgress.Hidden, state.overview!!.combined)
+        assertNull(state.overview!!.communication.level)
+        assertNull(state.changes!!.combined)
+        assertTrue(state.recentImprovements.isEmpty())
+    }
+
+    @Test
+    fun testProvisionalSkillsGiveNoLevelAndNoChange() = runTest(testDispatcher) {
+        learningRepository.skillsState.value = listOf(
+            Skill("clarity", SkillCategory.COMMUNICATION, "Clarity", level = null, isProvisional = true,
+                observationCount = 1, sessionCount = 1)
+        )
+        viewModel = ProgressViewModel(recordingRepository, learningRepository)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNull(state.overview!!.communication.level)
+        assertEquals(1, state.overview!!.communication.provisionalSkills)
+        assertEquals(com.assistant.domain.learning.CombinedProgress.Hidden, state.overview!!.combined)
+    }
+
+    @Test
+    fun testFullStateSplitsWeaknessesByTrackAndListsImprovingSkills() = runTest(testDispatcher) {
+        learningRepository.skillsState.value = listOf(
+            Skill("clarity", SkillCategory.COMMUNICATION, "Clarity", level = 3.0, isProvisional = false,
+                observationCount = 6, sessionCount = 3, trend = SkillTrend.IMPROVING),
+            Skill("depth", SkillCategory.INTERVIEW_CONTENT, "Depth", level = 2.0, isProvisional = false,
+                observationCount = 4, sessionCount = 2)
+        )
+        learningRepository.memoryItemsState.value = listOf(
+            MemoryItem("m1", MemoryItemType.RECURRING_MISTAKE, MemoryItemStatus.CONFIRMED, "Watch clarity", "clarity", 1, 1),
+            MemoryItem("m2", MemoryItemType.RECURRING_MISTAKE, MemoryItemStatus.CONFIRMED, "Watch depth", "depth", 1, 1)
+        )
+        viewModel = ProgressViewModel(recordingRepository, learningRepository)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        val combined = state.overview!!.combined as com.assistant.domain.learning.CombinedProgress.Shown
+        assertEquals(2.5, combined.level, 0.001) // 50/50 default split of 3.0 and 2.0
+        assertEquals(listOf("m1"), state.communicationMistakes.map { it.id })
+        assertEquals(listOf("m2"), state.interviewMistakes.map { it.id })
+        assertEquals(listOf("clarity"), state.recentImprovements.map { it.id })
+    }
+
+    @Test
+    fun testSelectingATabKeepsItAcrossRecomputes() = runTest(testDispatcher) {
+        viewModel = ProgressViewModel(recordingRepository, learningRepository)
+        advanceUntilIdle()
+        viewModel.selectTab(ProgressTab.INTERVIEW)
+        learningRepository.attemptsState.value = listOf(ExerciseAttempt("a", "explain_60s", completedAt = 1))
+        advanceUntilIdle()
+        assertEquals(ProgressTab.INTERVIEW, viewModel.uiState.value.selectedTab)
+    }
+
+    // --- M11 Task 5: track screen ---
+
+    @Test
+    fun testTrackTabIsIndependentOfTheDashboardTabAndSurvivesRecomputes() = runTest(testDispatcher) {
+        viewModel = ProgressViewModel(recordingRepository, learningRepository)
+        advanceUntilIdle()
+        viewModel.selectTab(ProgressTab.COMMUNICATION)
+        viewModel.selectTrackTab(TrackTab.SKILLS)
+        learningRepository.attemptsState.value = listOf(ExerciseAttempt("a", "explain_60s", completedAt = 1))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(TrackTab.SKILLS, state.selectedTrackTab)
+        assertEquals(ProgressTab.COMMUNICATION, state.selectedTab)
+    }
+
+    @Test
+    fun testSkillChangesComeThroughForTheSkillsTab() = runTest(testDispatcher) {
+        val day = 24 * 60 * 60 * 1000L
+        val now = 100 * day
+        fun o(session: String, score: Double, daysAgo: Int, n: Int = 0) =
+            SkillObservation("$session-$daysAgo-$n", "clarity", session, score, now - daysAgo * day + n, "q")
+        val observations = listOf(
+            o("s1", 2.0, 10), o("s2", 2.0, 10, 1), o("s2", 2.0, 9),
+            o("s3", 4.0, 3), o("s4", 4.0, 2), o("s4", 4.0, 1)
+        )
+        learningRepository.observations.addAll(observations)
+        learningRepository.skillsState.value = listOf(
+            com.assistant.domain.learning.LearningEngine.computeSkillStatus("clarity", SkillCategory.COMMUNICATION, "Clarity", observations)
+        )
+        viewModel = ProgressViewModel(recordingRepository, learningRepository).apply { clock = { now } }
+        advanceUntilIdle()
+
+        val change = viewModel.uiState.value.changes!!.bySkill["clarity"]
+        assertNotNull(change)
+        assertTrue(change!! >= com.assistant.domain.learning.ProgressChange.MIN_CHANGE)
+    }
 }

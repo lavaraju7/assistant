@@ -75,6 +75,7 @@ class InterviewViewModelTest {
         override fun getAllSessions(): Flow<List<Session>> = flowOf(sessions.values.toList())
         override fun getTurnsForSession(sessionId: String): Flow<List<Turn>> = flowOf(turns[sessionId] ?: emptyList())
         override suspend fun getSession(id: String): Session? = sessions[id]
+        override suspend fun getTurn(id: String): Turn? = turns.values.flatten().firstOrNull { it.id == id }
         override suspend fun saveSession(session: Session) { sessions[session.id] = session }
         override suspend fun saveTurn(turn: Turn) {
             check(sessions.containsKey(turn.sessionId)) {
@@ -201,6 +202,54 @@ class InterviewViewModelTest {
         viewModel.speakCurrentQuestion() // must not throw or change state when TTS has no offline voice
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isSpeaking)
+    }
+
+    private fun resumingViewModel(sessionId: String) = InterviewViewModel(
+        savedStateHandle = SavedStateHandle(mapOf("mode" to InterviewMode.TECHNICAL.name, "sessionId" to sessionId)),
+        interviewEngine = InterviewEngine(fakeSessionRepository, fakeLlmEngine, fakeModelRepository),
+        evaluateInterviewContentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository),
+        evaluateCommunicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository),
+        coachingPackRepository = fakeCoachingPackRepository,
+        modelRepository = fakeModelRepository,
+        knowledgeRepository = FakeKnowledgeRepository(),
+        ttsEngine = FakeTtsEngine()
+    )
+
+    @Test
+    fun testOpeningWithASessionIdResumesAtTheWaitingQuestion() = runTest(testDispatcher) {
+        advanceUntilIdle()
+        fakeLlmEngine.outputsQueue.add("What is an index?")
+        viewModel.updateTopic("Databases")
+        viewModel.startInterview()
+        advanceUntilIdle()
+        val sessionId = viewModel.uiState.value.sessionId!!
+
+        // The app is closed and the interview is reopened from History or Home.
+        val resumed = resumingViewModel(sessionId)
+        advanceUntilIdle()
+
+        val state = resumed.uiState.value
+        assertEquals(InterviewScreenPhase.ASKING, state.screenPhase)
+        assertEquals(sessionId, state.sessionId)
+        assertEquals("What is an index?", state.currentQuestionText)
+        assertEquals("Databases", state.topic)
+        assertEquals("pack-technical-interview", state.selectedPackId)
+
+        // Answering works: the pack was restored, so submit is not a no-op.
+        fakeLlmEngine.outputsQueue.add("""{"action":"next","reason":"ok"}""")
+        fakeLlmEngine.outputsQueue.add("What is a B-tree?")
+        resumed.updateAnswerInput("An index speeds up lookups at the cost of writes.")
+        resumed.submitAnswer()
+        advanceUntilIdle()
+        assertTrue(fakeSessionRepository.turns.getValue(sessionId).any { it.text.startsWith("An index speeds up") })
+    }
+
+    @Test
+    fun testOpeningWithAnUnknownSessionIdShowsAnError() = runTest(testDispatcher) {
+        val resumed = resumingViewModel("missing")
+        advanceUntilIdle()
+        assertEquals(InterviewScreenPhase.CONFIGURING, resumed.uiState.value.screenPhase)
+        assertTrue(resumed.uiState.value.errorMessage != null)
     }
 
     @Test

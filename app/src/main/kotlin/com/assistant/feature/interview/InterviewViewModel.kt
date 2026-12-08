@@ -87,6 +87,9 @@ class InterviewViewModel @Inject constructor(
         ?.let { runCatching { InterviewMode.valueOf(it) }.getOrNull() }
         ?: InterviewMode.TECHNICAL
 
+    /** Set when opened to continue an unfinished interview (M10 Task 6, SPEC.md H7). */
+    private val resumeSessionId: String? = savedStateHandle.get<String>("sessionId")?.takeIf { it.isNotBlank() }
+
     private val _uiState = MutableStateFlow(InterviewUiState(mode = initialMode))
     val uiState: StateFlow<InterviewUiState> = _uiState.asStateFlow()
 
@@ -101,6 +104,49 @@ class InterviewViewModel @Inject constructor(
                 it.copy(hasChatModel = chatModels.isNotEmpty(), ttsAvailable = ttsEngine.available, hasLibraryDocuments = hasReadyDocuments)
             }
             loadPacksForMode(initialMode)
+            resumeSessionId?.let { resume(it) }
+        }
+    }
+
+    /**
+     * Continues a saved interview at its waiting question. A finished one opens as completed, so the
+     * screen offers its report; a missing pack or corrupt state shows an error instead.
+     */
+    private suspend fun resume(sessionId: String) {
+        val result = interviewEngine.resume(sessionId)
+        if (result is DomainResult.Failure) {
+            _uiState.update { it.copy(errorMessage = result.message) }
+            return
+        }
+        val snapshot = (result as DomainResult.Success).data
+        val saved = snapshot.state
+        if (saved.phase == InterviewPhase.COMPLETED) {
+            _uiState.update { it.copy(sessionId = sessionId, mode = saved.mode, screenPhase = InterviewScreenPhase.COMPLETED) }
+            return
+        }
+        val pack = coachingPackRepository.getPack(saved.packId)
+        if (pack == null) {
+            _uiState.update { it.copy(errorMessage = "The coaching pack this interview used is no longer installed") }
+            return
+        }
+        activePack = pack
+        if (saved.mode != initialMode) loadPacksForMode(saved.mode)
+        _uiState.update {
+            it.copy(
+                screenPhase = InterviewScreenPhase.ASKING,
+                sessionId = sessionId,
+                mode = saved.mode,
+                topic = saved.topic,
+                selectedPackId = saved.packId,
+                difficulty = saved.difficulty,
+                challengeModeEnabled = saved.challengeModeEnabled,
+                useLibrary = saved.useLibrary,
+                framework = saved.framework ?: it.framework,
+                targetQuestionCount = saved.targetQuestionCount,
+                currentQuestionText = saved.currentQuestion?.questionText.orEmpty(),
+                currentQuestionNumber = saved.questions.size,
+                ttsAvailable = ttsEngine.available
+            )
         }
     }
 

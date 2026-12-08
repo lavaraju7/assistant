@@ -90,6 +90,52 @@ class ModelManagerViewModelTest {
         assertEquals(listOf("chat"), repo.deleted)
     }
 
+    // --- M11 Task 10: banner (SPEC.md S7) ---
+
+    @Test
+    fun bannerIsMissingWithoutAChatModel() = scope.runTest {
+        val embedding = InstalledModel(
+            "embed", ModelRole.EMBEDDING, "llama.cpp", "embed", "embed.gguf", "/m/embed", 200, "00",
+            ModelStatus.INSTALLED, "test"
+        )
+        val repo = FakeRepo(listOf(chat, embed), installed = listOf(embedding))
+        val vm = ModelManagerViewModel(repo, ModelInstaller(IdleDownloadClient(), repo, backgroundScope))
+        runCurrent()
+
+        assertEquals(com.assistant.domain.model.ModelReadiness.MISSING, vm.uiState.value.availability.readiness)
+        assertEquals(setOf(ModelRole.CHAT), vm.uiState.value.availability.missingRoles)
+    }
+
+    @Test
+    fun bannerIsReadyWithAnInstalledChatModelAndNoneLoaded() = scope.runTest {
+        val installed = InstalledModel(
+            "chat", ModelRole.CHAT, "litertlm", "chat", "chat.litertlm", "/m/chat", 1000, "00",
+            ModelStatus.INSTALLED, "test"
+        )
+        val repo = FakeRepo(listOf(chat), installed = listOf(installed))
+        val vm = ModelManagerViewModel(repo, ModelInstaller(IdleDownloadClient(), repo, backgroundScope))
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertEquals(com.assistant.domain.model.ModelReadiness.INSTALLED_NOT_LOADED, state.availability.readiness)
+        assertEquals(1, state.usableModelCount)
+        assertTrue("no residency manager: nothing is marked active", state.loadedModelIds.isEmpty())
+    }
+
+    @Test
+    fun aModelThatFailedItsCheckIsNotCountedAsUsable() = scope.runTest {
+        val broken = InstalledModel(
+            "chat", ModelRole.CHAT, "litertlm", "chat", "chat.litertlm", "/m/chat", 1000, "00",
+            ModelStatus.INCOMPATIBLE, "test"
+        )
+        val repo = FakeRepo(listOf(chat), installed = listOf(broken))
+        val vm = ModelManagerViewModel(repo, ModelInstaller(IdleDownloadClient(), repo, backgroundScope))
+        runCurrent()
+
+        assertEquals(0, vm.uiState.value.usableModelCount)
+        assertEquals(com.assistant.domain.model.ModelReadiness.MISSING, vm.uiState.value.availability.readiness)
+    }
+
     private fun catalogModel(id: String, size: Long) = CatalogModel(
         id = id, role = ModelRole.CHAT, runtime = "litertlm", displayName = id, license = "test",
         licenseUrl = "", fileName = "$id.bin", sizeBytes = size, sha256 = "00",

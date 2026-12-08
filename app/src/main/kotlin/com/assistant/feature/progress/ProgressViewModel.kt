@@ -5,13 +5,24 @@ import androidx.lifecycle.viewModelScope
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningEngine
 import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.learning.LearningPreferences
+import com.assistant.domain.learning.LearningPreferencesRepository
+import com.assistant.domain.learning.LearningTrack
 import com.assistant.domain.learning.MemoryItem
+import com.assistant.domain.learning.ProgressAggregator
+import com.assistant.domain.learning.ProgressChange
+import com.assistant.domain.learning.ProgressChanges
+import com.assistant.domain.learning.ProgressOverview
+import com.assistant.domain.learning.PracticeStats
+import com.assistant.domain.learning.PracticeStatsCalculator
 import com.assistant.domain.learning.MemoryItemStatus
 import com.assistant.domain.learning.MemoryItemType
 import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.SkillCategory
 import com.assistant.domain.learning.SkillObservation
+import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.practice.PracticeExercise
+import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.speech.RecordingRepository
 import com.assistant.domain.speech.metrics.MetricBaseline
 import com.assistant.domain.speech.metrics.SpeechReport
@@ -20,7 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 import javax.inject.Inject
 
 data class MetricPoint(
@@ -50,7 +63,24 @@ data class AiSkillHistory(
     val points: List<MetricPoint>
 )
 
+/** Dashboard tabs (SPEC.md S1). */
+enum class ProgressTab { OVERVIEW, COMMUNICATION, INTERVIEW }
+
+/** Per-track screen tabs (SPEC.md S2). */
+enum class TrackTab { OVERVIEW, SKILLS, TRENDS }
+
 data class ProgressUiState(
+    val selectedTab: ProgressTab = ProgressTab.OVERVIEW,
+    val selectedTrackTab: TrackTab = TrackTab.OVERVIEW,
+    /** Track and combined 1–5 levels (decision 23). Null until loaded. */
+    val overview: ProgressOverview? = null,
+    /** 7-day changes that pass S8; null fields mean "show no change". */
+    val changes: ProgressChanges? = null,
+    /** Established skills whose trend rule says improving. */
+    val recentImprovements: List<Skill> = emptyList(),
+    /** Recurring weaknesses split by the track of their skill; unknown skills count as Communication. */
+    val communicationMistakes: List<MemoryItem> = emptyList(),
+    val interviewMistakes: List<MemoryItem> = emptyList(),
     val measuredPaceTrend: MeasuredTrend? = null,
     val measuredPauseTrend: MeasuredTrend? = null,
     val measuredFillerTrend: MeasuredTrend? = null,
@@ -61,20 +91,36 @@ data class ProgressUiState(
     val exerciseAttemptsByTitle: Map<String, Int> = emptyMap(),
     val thisPeriodExercisesCount: Int = 0,
     val previousPeriodExercisesCount: Int = 0,
+    /** Day streak, estimated practice time, sessions this week (decision 29); same figures as Home. */
+    val practiceStats: PracticeStats = PracticeStats(0, 0, 0, 0),
     val isLoading: Boolean = true
 )
 
 @HiltViewModel
 class ProgressViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
-    private val learningRepository: LearningRepository
+    private val learningRepository: LearningRepository,
+    private val sessionRepository: SessionRepository? = null,
+    private val learningPreferencesRepository: LearningPreferencesRepository? = null
 ) : ViewModel() {
+
+    /** Replaced in tests. */
+    internal var clock: () -> Long = System::currentTimeMillis
+    internal var zone: ZoneId = ZoneId.systemDefault()
 
     private val _uiState = MutableStateFlow(ProgressUiState())
     val uiState: StateFlow<ProgressUiState> = _uiState.asStateFlow()
 
     init {
         loadProgress()
+    }
+
+    fun selectTab(tab: ProgressTab) {
+        _uiState.value = _uiState.value.copy(selectedTab = tab)
+    }
+
+    fun selectTrackTab(tab: TrackTab) {
+        _uiState.value = _uiState.value.copy(selectedTrackTab = tab)
     }
 
     fun refresh() {
@@ -86,8 +132,9 @@ class ProgressViewModel @Inject constructor(
             combine(
                 learningRepository.getSkillsFlow(),
                 learningRepository.getMemoryItemsFlow(),
-                learningRepository.getExerciseAttemptsFlow()
-            ) { skills, memoryItems, attempts ->
+                learningRepository.getExerciseAttemptsFlow(),
+                sessionRepository?.getAllSessions() ?: flowOf(emptyList())
+            ) { skills, memoryItems, attempts, sessions ->
                 val allObservations = learningRepository.getAllObservations()
                 val speechReports = recordingRepository.getAllSpeechReports()
 
@@ -97,7 +144,26 @@ class ProgressViewModel @Inject constructor(
                     memoryItems = memoryItems,
                     attempts = attempts,
                     reports = speechReports
-                )
+                ).let { base ->
+                    val now = clock()
+                    val preferences = learningPreferencesRepository?.get() ?: LearningPreferences.DEFAULT
+                    val interviewCategories = ProgressAggregator.categoriesFor(LearningTrack.INTERVIEW)
+                    val categoryById = skills.associate { it.id to it.category }
+                    val (interviewMistakes, communicationMistakes) = base.recurringMistakes
+                        .partition { categoryById[it.skillId] in interviewCategories }
+                    base.copy(
+                        selectedTab = _uiState.value.selectedTab,
+                        selectedTrackTab = _uiState.value.selectedTrackTab,
+                        practiceStats = PracticeStatsCalculator.stats(sessions, attempts, now, zone),
+                        overview = ProgressAggregator.overview(
+                            preferences, skills, allObservations, sessions, attempts, PracticeActivityCatalog.ALL
+                        ),
+                        changes = ProgressChange.changes(preferences, skills, allObservations, now),
+                        recentImprovements = ProgressChange.recentImprovements(skills),
+                        communicationMistakes = communicationMistakes,
+                        interviewMistakes = interviewMistakes
+                    )
+                }
             }.collect { state ->
                 _uiState.value = state
             }

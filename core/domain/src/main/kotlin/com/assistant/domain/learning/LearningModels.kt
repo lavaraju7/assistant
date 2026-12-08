@@ -149,19 +149,6 @@ data class ExerciseAttempt(
 )
 
 /**
- * Exercise recommendation output from deterministic ranking (F11.2).
- */
-data class ExerciseRecommendation(
-    val exerciseId: String,
-    val title: String,
-    val prompt: String,
-    val reason: String,
-    val priority: Int, // 1 = highest (due review card), 2 = weakest skill, 3 = unpractised / routine
-    val targetSkillId: String? = null,
-    val reviewCardId: String? = null
-)
-
-/**
  * Candidate problem occurrence for recurring pattern detection.
  */
 data class ProblemOccurrence(

@@ -14,10 +14,23 @@ data class CatalogFile(
 )
 
 /**
+ * A compressed archive a model is published as (P2.2 Task 3, decision 48). Only `tar.bz2` is
+ * supported. The model's [CatalogModel.files] then list what must come out of it.
+ */
+data class CatalogArchive(
+    val fileName: String,
+    val downloadUrl: String,
+    val sha256: String,
+    val sizeBytes: Long
+)
+
+/**
  * A downloadable model. Most are one file, described by [fileName], [downloadUrl] and
  * [sha256]. A model made of several files (e.g. a Whisper encoder, decoder and token list)
  * lists them in [files]; it is installed as a folder named [fileName], [sizeBytes] is the
- * total, and the top-level [sha256]/[downloadUrl] are unused.
+ * total, and the top-level [sha256]/[downloadUrl] are unused. A model published only as an
+ * [archive] downloads that one file; its [files] are the files extracted from it (their
+ * `downloadUrl` is empty), each checked against its own SHA-256 before install.
  */
 data class CatalogModel(
     val id: String,
@@ -33,13 +46,16 @@ data class CatalogModel(
     val minRamMb: Int = 4000,
     val recommendedContext: Int = 4096,
     val capabilities: Map<String, Boolean> = emptyMap(),
-    val files: List<CatalogFile> = emptyList()
+    val files: List<CatalogFile> = emptyList(),
+    val archive: CatalogArchive? = null
 ) {
+    /** Installed as a folder of [files] (downloaded one by one, or extracted from [archive]). */
     val isMultiFile: Boolean get() = files.isNotEmpty()
 
     /** The files to download, in order. Empty when the model has no download address. */
     val downloadFiles: List<CatalogFile>
-        get() = files.ifEmpty {
+        get() = archive?.let { listOf(CatalogFile(it.fileName, it.downloadUrl, it.sha256, it.sizeBytes)) }
+            ?: files.ifEmpty {
             downloadUrl?.takeIf { it.isNotBlank() }
                 ?.let { listOf(CatalogFile(fileName, it, sha256, sizeBytes)) }
                 ?: emptyList()

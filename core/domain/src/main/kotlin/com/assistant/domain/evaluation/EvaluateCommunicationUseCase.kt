@@ -1,5 +1,6 @@
 package com.assistant.domain.evaluation
 
+import com.assistant.domain.learning.SkillIntake
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.interview.BehaviouralFramework
 import com.assistant.domain.llm.GenerationRequest
@@ -37,7 +38,8 @@ sealed interface EvaluationProgress {
     data object Validating : EvaluationProgress
     data class Retrying(val reason: String) : EvaluationProgress
     data class Completed(val record: AssessmentRecord) : EvaluationProgress
-    data class Failed(val error: String) : EvaluationProgress
+    /** [invalidOutput]: the model's output failed validation twice; nothing about the user is wrong. */
+    data class Failed(val error: String, val invalidOutput: Boolean = false) : EvaluationProgress
 }
 
 /**
@@ -57,7 +59,8 @@ class EvaluateCommunicationUseCase(
     private val coachingPackRepository: CoachingPackRepository,
     private val evaluationRepository: EvaluationRepository,
     private val modelRepository: ModelRepository,
-    private val residencyManager: ModelResidencyManager? = null
+    private val residencyManager: ModelResidencyManager? = null,
+    private val skillIntake: SkillIntake? = null
 ) {
 
     private val samplingParams = Sampling(
@@ -216,7 +219,7 @@ class EvaluateCommunicationUseCase(
                     is EvaluationValidationResult.Valid -> retryValidation.report
                     is EvaluationValidationResult.Invalid -> {
                         val finalErrors = retryValidation.errors.joinToString("; ") { "${it.field}: ${it.message}" }
-                        emit(EvaluationProgress.Failed("Evaluation failed validation after retry: $finalErrors"))
+                        emit(EvaluationProgress.Failed("Evaluation failed validation after retry: $finalErrors", invalidOutput = true))
                         return@flow
                     }
                 }
@@ -261,6 +264,19 @@ class EvaluateCommunicationUseCase(
         if (saveResult is DomainResult.Failure) {
             emit(EvaluationProgress.Failed("Failed to store assessment: ${saveResult.message}"))
             return@flow
+        }
+
+        // Feed skills, review cards and recurring patterns (M10 Task 3a). A failure here never
+        // loses the assessment, which is already stored.
+        val sessionId = request.sessionId
+        if (skillIntake != null && !sessionId.isNullOrBlank()) {
+            try {
+                skillIntake.record(assessmentRecord, sessionId, rubric.dimensions.associate { it.key to it.name })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Skills catch up from later assessments; the user still gets this feedback.
+            }
         }
 
         emit(EvaluationProgress.Completed(assessmentRecord))

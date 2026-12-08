@@ -1,5 +1,7 @@
 package com.assistant.feature.progress
 
+import com.assistant.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,16 +65,16 @@ import com.assistant.ui.components.readableContentWidth
 @Composable
 fun ProgressDashboardScreen(
     viewModel: ProgressViewModel,
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenTrack: (com.assistant.domain.learning.LearningTrack) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
-                title = "Progress Dashboard",
-                onBack = onNavigateBack,
+                // A bottom-bar tab: no back arrow (found on device, M11 Task 11).
+                title = androidx.compose.ui.res.stringResource(com.assistant.R.string.progress_title),
             )
         },
         modifier = modifier.fillMaxSize()
@@ -98,127 +100,40 @@ fun ProgressDashboardScreen(
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            item {
+                com.assistant.ui.components.SegmentedTabs(
+                    options = listOf(
+                        stringResource(R.string.progress_tab_overview),
+                        stringResource(R.string.progress_tab_communication),
+                        stringResource(R.string.progress_tab_interview)
+                    ),
+                    selectedIndex = uiState.selectedTab.ordinal,
+                    onSelect = { viewModel.selectTab(ProgressTab.entries[it]) }
+                )
+            }
+
+            when (uiState.selectedTab) {
+                ProgressTab.OVERVIEW -> {
             // =========================================================================
-            // PART 1: MEASURED SPEECH METRICS (Hard Rule 5: Plain, Objective)
+            // OVERVIEW (SPEC.md S1): overall rating and its 7-day change, activity, tracks, improvement
+            // =========================================================================
+            item { OverviewHeader(uiState) }
+            item { TrackBars(uiState) }
+            item { RecentImprovement(uiState) }
+
+            // =========================================================================
+            // PART 0: PRACTICE ACTIVITY (decision 29): what was done, not a skill measure
             // =========================================================================
             item {
                 SectionHeader(
-                    title = "Measured Speech Metrics",
-                    tag = "OBJECTIVE METRICS",
-                    tagColor = MaterialTheme.colorScheme.primary,
-                    description = "Acoustically computed directly from your recordings. No AI opinion is involved."
-                )
-            }
-
-            // Pace Trend Card
-            item {
-                if (uiState.measuredPaceTrend != null) {
-                    MeasuredMetricCard(trend = uiState.measuredPaceTrend!!)
-                } else {
-                    EmptyMetricCard(title = "Speech Pace", description = "Record speaking practice to measure pace trend.")
-                }
-            }
-
-            // Pause Trend Card
-            item {
-                if (uiState.measuredPauseTrend != null) {
-                    MeasuredMetricCard(trend = uiState.measuredPauseTrend!!)
-                } else {
-                    EmptyMetricCard(title = "Pause Frequency", description = "Record speaking practice to track pause frequency.")
-                }
-            }
-
-            // Filler Trend Card
-            item {
-                if (uiState.measuredFillerTrend != null) {
-                    MeasuredMetricCard(trend = uiState.measuredFillerTrend!!)
-                } else {
-                    EmptyMetricCard(title = "Filler Word Rate", description = "Record speaking practice to track filler word reduction.")
-                }
-            }
-
-            // =========================================================================
-            // PART 2: AI-EVALUATED SKILLS (Hard Rule 5: Subjective Model Opinion)
-            // Visually distinct with tinted container, warning/info badge, dashed charts
-            // =========================================================================
-            item {
-                SectionHeader(
-                    title = "Communication & Interview Rubrics",
-                    tag = "AI MODEL OPINIONS",
-                    tagColor = MaterialTheme.colorScheme.tertiary,
-                    description = "Evaluated by local LLM against rubric bands (1.0 to 5.0). Subject to model variability."
-                )
-            }
-
-            item {
-                AiSkillsSection(
-                    title = "Communication Skills (Rubric Bands)",
-                    skills = uiState.communicationSkills
-                )
-            }
-
-            item {
-                AiSkillsSection(
-                    title = "Interview Content Skills (Rubric Bands)",
-                    skills = uiState.interviewSkills
-                )
-            }
-
-            // =========================================================================
-            // PART 3: RECURRING WEAKNESSES
-            // =========================================================================
-            item {
-                SectionHeader(
-                    title = "Recurring Weaknesses",
-                    tag = "PATTERN RECOGNITION",
+                    title = stringResource(com.assistant.R.string.progress_activity_title),
+                    tag = stringResource(com.assistant.R.string.progress_activity_tag),
                     tagColor = MaterialTheme.colorScheme.secondary,
-                    description = "Mistakes confirmed across multiple sessions. Suppressed if rejected by user."
+                    description = stringResource(com.assistant.R.string.progress_activity_desc)
                 )
             }
-
-            if (uiState.recurringMistakes.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = "No recurring weaknesses detected or active.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            } else {
-                items(uiState.recurringMistakes, key = { it.id }) { mistake ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = mistake.content,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                mistake.skillId?.let {
-                                    Text(
-                                        text = "Target skill: ${it.replace('_', ' ')}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            item {
+                com.assistant.ui.components.PracticeStatsRow(uiState.practiceStats)
             }
 
             // =========================================================================
@@ -290,6 +205,95 @@ fun ProgressDashboardScreen(
                 }
             }
 
+                }
+                ProgressTab.COMMUNICATION -> {
+            item {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { onOpenTrack(com.assistant.domain.learning.LearningTrack.COMMUNICATION) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.track_open_communication)) }
+            }
+            // =========================================================================
+            // PART 1: MEASURED SPEECH METRICS (Hard Rule 5: Plain, Objective)
+            // =========================================================================
+            item {
+                SectionHeader(
+                    title = "Measured Speech Metrics",
+                    tag = "OBJECTIVE METRICS",
+                    tagColor = MaterialTheme.colorScheme.primary,
+                    description = "Acoustically computed directly from your recordings. No AI opinion is involved."
+                )
+            }
+
+            // Pace Trend Card
+            item {
+                if (uiState.measuredPaceTrend != null) {
+                    MeasuredMetricCard(trend = uiState.measuredPaceTrend!!)
+                } else {
+                    EmptyMetricCard(title = "Speech Pace", description = "Record speaking practice to measure pace trend.")
+                }
+            }
+
+            // Pause Trend Card
+            item {
+                if (uiState.measuredPauseTrend != null) {
+                    MeasuredMetricCard(trend = uiState.measuredPauseTrend!!)
+                } else {
+                    EmptyMetricCard(title = "Pause Frequency", description = "Record speaking practice to track pause frequency.")
+                }
+            }
+
+            // Filler Trend Card
+            item {
+                if (uiState.measuredFillerTrend != null) {
+                    MeasuredMetricCard(trend = uiState.measuredFillerTrend!!)
+                } else {
+                    EmptyMetricCard(title = "Filler Word Rate", description = "Record speaking practice to track filler word reduction.")
+                }
+            }
+
+            item {
+                SectionHeader(
+                    title = "AI-rated skills",
+                    tag = "AI MODEL OPINIONS",
+                    tagColor = MaterialTheme.colorScheme.tertiary,
+                    description = "Evaluated by local LLM against rubric bands (1.0 to 5.0). Subject to model variability."
+                )
+            }
+            item {
+                AiSkillsSection(
+                    title = "Communication Skills (Rubric Bands)",
+                    skills = uiState.communicationSkills
+                )
+            }
+            recurringMistakeItems(uiState.communicationMistakes)
+                }
+                ProgressTab.INTERVIEW -> {
+            item {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { onOpenTrack(com.assistant.domain.learning.LearningTrack.INTERVIEW) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.track_open_interview)) }
+            }
+            item { InterviewModes(uiState) }
+            item {
+                SectionHeader(
+                    title = "AI-rated skills",
+                    tag = "AI MODEL OPINIONS",
+                    tagColor = MaterialTheme.colorScheme.tertiary,
+                    description = "Evaluated by local LLM against rubric bands (1.0 to 5.0). Subject to model variability."
+                )
+            }
+            item {
+                AiSkillsSection(
+                    title = "Interview Content Skills (Rubric Bands)",
+                    skills = uiState.interviewSkills
+                )
+            }
+            recurringMistakeItems(uiState.interviewMistakes)
+                }
+            }
+
             item {
                 Spacer(modifier = Modifier.height(24.dp))
             }
@@ -298,7 +302,7 @@ fun ProgressDashboardScreen(
 }
 
 @Composable
-private fun SectionHeader(
+internal fun SectionHeader(
     title: String,
     tag: String,
     tagColor: Color,
@@ -309,10 +313,12 @@ private fun SectionHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // The title wraps; the tag keeps its one line (it broke mid-word on a phone, 2026-12-06).
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Surface(
                 color = tagColor.copy(alpha = 0.15f),
@@ -323,6 +329,8 @@ private fun SectionHeader(
                     color = tagColor,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
@@ -337,7 +345,7 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun MeasuredMetricCard(trend: MeasuredTrend) {
+internal fun MeasuredMetricCard(trend: MeasuredTrend) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -428,7 +436,7 @@ private fun MeasuredMetricCard(trend: MeasuredTrend) {
 }
 
 @Composable
-private fun EmptyMetricCard(title: String, description: String) {
+internal fun EmptyMetricCard(title: String, description: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
@@ -442,7 +450,7 @@ private fun EmptyMetricCard(title: String, description: String) {
 }
 
 @Composable
-private fun AiSkillsSection(
+internal fun AiSkillsSection(
     title: String,
     skills: List<AiSkillHistory>
 ) {
@@ -458,7 +466,7 @@ private fun AiSkillsSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
                         Icons.Default.Psychology,
                         contentDescription = null,
@@ -482,6 +490,8 @@ private fun AiSkillsSection(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -653,6 +663,168 @@ fun LineChart(
                 drawCircle(Color.White, radius = 5f, center = off)
                 drawCircle(lineColor, radius = 4f, center = off)
             }
+        }
+    }
+}
+
+internal fun androidx.compose.foundation.lazy.LazyListScope.recurringMistakeItems(
+    mistakes: List<com.assistant.domain.learning.MemoryItem>
+) {
+    // =========================================================================
+    // PART 3: RECURRING WEAKNESSES
+    // =========================================================================
+    item {
+        SectionHeader(
+            title = "Recurring Weaknesses",
+            tag = "PATTERN RECOGNITION",
+            tagColor = MaterialTheme.colorScheme.secondary,
+            description = "Mistakes confirmed across multiple sessions. Suppressed if rejected by user."
+        )
+    }
+
+    if (mistakes.isEmpty()) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            ) {
+                Text(
+                    text = "No recurring weaknesses detected or active.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        }
+    } else {
+        items(mistakes, key = { it.id }) { mistake ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = mistake.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        mistake.skillId?.let {
+                            Text(
+                                text = "Target skill: ${it.replace('_', ' ')}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+@Composable
+private fun OverviewHeader(state: ProgressUiState) {
+    val combined = state.overview?.combined as? com.assistant.domain.learning.CombinedProgress.Shown
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.progress_overall_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.assistant.ui.components.BandRing(
+                label = stringResource(R.string.home_progress_overall),
+                level = combined?.level,
+                modifier = Modifier.width(150.dp),
+                size = 96.dp
+            )
+            Spacer(Modifier.width(16.dp))
+            Column {
+                val change = state.changes?.combined
+                Text(
+                    text = change?.let { stringResource(R.string.progress_change_week, com.assistant.ui.components.formatBandChange(it)) }
+                        ?: stringResource(R.string.progress_no_change),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (combined?.isProvisional == true) {
+                    Text(stringResource(R.string.home_progress_provisional), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(stringResource(R.string.progress_ai_rule), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackBars(state: ProgressUiState) {
+    val overview = state.overview ?: return
+    Column {
+        Text(stringResource(R.string.progress_by_track), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        for ((track, change) in listOf(overview.communication to state.changes?.communication, overview.interview to state.changes?.interview)) {
+            com.assistant.ui.components.BandBar(
+                label = stringResource(
+                    if (track.track == com.assistant.domain.learning.LearningTrack.COMMUNICATION) R.string.priorities_track_communication
+                    else R.string.priorities_track_interview
+                ),
+                level = track.level,
+                sessionCount = track.sessionsAssessed.takeIf { track.hasData },
+                change = change
+            )
+            if (!track.enabled) {
+                Text(stringResource(R.string.progress_track_off), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentImprovement(state: ProgressUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.progress_recent_improvement), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (state.recentImprovements.isEmpty()) {
+            Text(stringResource(R.string.progress_recent_none), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        for (skill in state.recentImprovements) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = state.changes?.bySkill?.get(skill.id)?.let { com.assistant.ui.components.formatBandChange(it) }
+                        ?: stringResource(R.string.progress_improving),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = androidx.compose.ui.graphics.Color(0xFF4CAF50),
+                    modifier = Modifier.width(110.dp)
+                )
+                Text(skill.name, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InterviewModes(state: ProgressUiState) {
+    val modes = state.overview?.interviewByMode ?: return
+    Column {
+        Text(stringResource(R.string.progress_by_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        for (mode in modes) {
+            com.assistant.ui.components.BandBar(
+                label = stringResource(
+                    when (mode.mode) {
+                        com.assistant.domain.interview.InterviewMode.TECHNICAL -> R.string.mode_technical
+                        com.assistant.domain.interview.InterviewMode.BEHAVIOURAL -> R.string.mode_behavioural
+                        com.assistant.domain.interview.InterviewMode.SCENARIO -> R.string.mode_scenario
+                    }
+                ),
+                level = mode.level,
+                sessionCount = mode.sessionsAssessed.takeIf { mode.level != null }
+            )
         }
     }
 }

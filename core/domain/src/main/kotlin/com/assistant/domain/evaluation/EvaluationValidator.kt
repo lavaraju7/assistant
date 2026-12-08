@@ -83,7 +83,53 @@ object EvaluationValidator {
             )
         }
 
-        return validate(report, userAnswer, allowedDimensionKeys, allowedExerciseIds)
+        // Decision 37: a quote that is not in the answer costs only what rests on it, not the
+        // whole report. If the pruned report still fails, or nothing scored is left, the original's
+        // full error list is returned so the corrective retry prompt names every bad quote.
+        val pruned = dropUnverifiedQuotes(report, userAnswer)
+        val prunedResult = validate(pruned, userAnswer, allowedDimensionKeys, allowedExerciseIds)
+        val lostAllScores = pruned.dimensions.isEmpty() && report.dimensions.isNotEmpty()
+        return if (prunedResult is EvaluationValidationResult.Valid && !lostAllScores) {
+            prunedResult
+        } else {
+            validate(report, userAnswer, allowedDimensionKeys, allowedExerciseIds)
+        }
+    }
+
+    /**
+     * Removes every quote not found verbatim in [userAnswer] (decision 37), and what depends on it:
+     * - a dimension keeps its verbatim quotes; one left with none (having cited some) moves to
+     *   `not_assessable`, so its band is never stored without evidence;
+     * - a strength or problem whose quote fails is removed;
+     * - an improved example whose original fails is removed.
+     * Every quote that survives is verbatim, so Hard Rule 4 holds. Nothing else is changed.
+     */
+    fun dropUnverifiedQuotes(report: EvaluationReport, userAnswer: String): EvaluationReport {
+        val normalizedAnswer = normalizeForEvidenceMatching(userAnswer)
+        fun verbatim(quote: String): Boolean {
+            val errors = mutableListOf<EvaluationValidationError>()
+            validateEvidenceQuote("", quote, normalizedAnswer, errors)
+            return errors.isEmpty()
+        }
+
+        val keptDimensions = mutableListOf<DimensionScore>()
+        val newlyNotAssessable = mutableListOf<String>()
+        report.dimensions.forEach { dim ->
+            val kept = dim.evidence.filter(::verbatim)
+            if (dim.evidence.isNotEmpty() && kept.isEmpty()) {
+                newlyNotAssessable.add(dim.key)
+            } else {
+                keptDimensions.add(dim.copy(evidence = kept))
+            }
+        }
+
+        return report.copy(
+            dimensions = keptDimensions,
+            notAssessable = report.notAssessable + newlyNotAssessable,
+            strengths = report.strengths.filter { verbatim(it.evidence) },
+            problems = report.problems.filter { verbatim(it.evidence) },
+            improvedExample = report.improvedExample?.takeIf { verbatim(it.original) }
+        )
     }
 
     fun validate(

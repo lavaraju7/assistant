@@ -1,5 +1,6 @@
 package com.assistant.domain.evaluation
 
+import com.assistant.domain.learning.SkillIntake
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.llm.GenerationRequest
 import com.assistant.domain.llm.LlmEngine
@@ -39,7 +40,8 @@ class EvaluateInterviewContentUseCase(
     private val llmEngine: LlmEngine,
     private val evaluationRepository: EvaluationRepository,
     private val modelRepository: ModelRepository,
-    private val residencyManager: ModelResidencyManager? = null
+    private val residencyManager: ModelResidencyManager? = null,
+    private val skillIntake: SkillIntake? = null
 ) {
 
     private val samplingParams = Sampling(
@@ -185,7 +187,7 @@ class EvaluateInterviewContentUseCase(
                     is EvaluationValidationResult.Valid -> retryValidation.report
                     is EvaluationValidationResult.Invalid -> {
                         val finalErrors = retryValidation.errors.joinToString("; ") { "${it.field}: ${it.message}" }
-                        emit(EvaluationProgress.Failed("Content evaluation failed validation after retry: $finalErrors"))
+                        emit(EvaluationProgress.Failed("Content evaluation failed validation after retry: $finalErrors", invalidOutput = true))
                         return@flow
                     }
                 }
@@ -228,6 +230,19 @@ class EvaluateInterviewContentUseCase(
         if (saveResult is DomainResult.Failure) {
             emit(EvaluationProgress.Failed("Failed to store content assessment: ${saveResult.message}"))
             return@flow
+        }
+
+        // Feed skills, review cards and recurring patterns (M10 Task 3a). A failure here never
+        // loses the assessment, which is already stored.
+        val sessionId = request.sessionId
+        if (skillIntake != null && !sessionId.isNullOrBlank()) {
+            try {
+                skillIntake.record(assessmentRecord, sessionId, rubric.dimensions.associate { it.key to it.name })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Skills catch up from later assessments; the user still gets this feedback.
+            }
         }
 
         emit(EvaluationProgress.Completed(assessmentRecord))

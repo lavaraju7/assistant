@@ -101,9 +101,11 @@ class EvaluationViewModelTest {
 
     private class FakeEvaluationRepository : EvaluationRepository {
         val saved = mutableListOf<AssessmentRecord>()
+        val sessionIds = mutableListOf<String?>()
 
         override suspend fun saveAssessment(record: AssessmentRecord, recordingId: String?, sessionId: String?): DomainResult<Unit> {
             saved.add(record)
+            sessionIds.add(sessionId)
             return DomainResult.Success(Unit)
         }
 
@@ -254,6 +256,71 @@ class EvaluationViewModelTest {
         assertEquals("ex-concise-pitch", state.recommendedExercise?.id)
     }
 
+    private class FakeSessionRepository(
+        private val sessions: List<com.assistant.domain.session.Session> = emptyList(),
+        private val turns: List<com.assistant.domain.session.Turn> = emptyList()
+    ) : com.assistant.domain.session.SessionRepository {
+        override fun getAllSessions() = flowOf(sessions)
+        override fun getTurnsForSession(sessionId: String) = flowOf(turns.filter { it.sessionId == sessionId })
+        override suspend fun getSession(id: String) = sessions.find { it.id == id }
+        override suspend fun getTurn(id: String) = turns.find { it.id == id }
+        override suspend fun saveSession(session: com.assistant.domain.session.Session) = Unit
+        override suspend fun saveTurn(turn: com.assistant.domain.session.Turn) = Unit
+        override suspend fun deleteTurn(id: String) = Unit
+        override suspend fun deleteSession(id: String) = Unit
+        override suspend fun clearAll() = Unit
+    }
+
+    private fun evaluate(handle: SavedStateHandle, sessions: FakeSessionRepository) = EvaluationViewModel(
+        savedStateHandle = handle,
+        evaluateCommunicationUseCase = useCase,
+        evaluationRepository = fakeEvaluationRepo,
+        coachingPackRepository = fakeCoachingPackRepo,
+        recordingRepository = fakeRecordingRepo,
+        sessionRepository = sessions
+    )
+
+    @Test
+    fun testChatTurnEvaluationIsFiledUnderTheTurnsSession() = runTest(testDispatcher) {
+        fakeLlmEngine.output = sampleJson
+        val turn = com.assistant.domain.session.Turn(
+            id = "turn_9", sessionId = "chat_session_1", turnIndex = 0,
+            role = com.assistant.domain.session.TurnRole.USER, text = sampleAnswer
+        )
+
+        evaluate(
+            SavedStateHandle(mapOf("turnId" to "turn_9", "answerText" to sampleAnswer)),
+            FakeSessionRepository(turns = listOf(turn))
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>("chat_session_1"), fakeEvaluationRepo.sessionIds)
+    }
+
+    @Test
+    fun testPracticeRecordingEvaluationIsFiledUnderItsPracticeSession() = runTest(testDispatcher) {
+        fakeLlmEngine.output = sampleJson
+        val session = com.assistant.domain.practice.PracticeSessions.create("rec_7", "explain_60s", 0, 60_000)
+
+        evaluate(
+            SavedStateHandle(mapOf("recordingId" to "rec_7", "answerText" to sampleAnswer)),
+            FakeSessionRepository(sessions = listOf(session))
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>(session.id), fakeEvaluationRepo.sessionIds)
+    }
+
+    @Test
+    fun testRecordingWithoutAPracticeSessionHasNoSession() = runTest(testDispatcher) {
+        fakeLlmEngine.output = sampleJson
+
+        evaluate(SavedStateHandle(mapOf("recordingId" to "old_rec", "answerText" to sampleAnswer)), FakeSessionRepository())
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>(null), fakeEvaluationRepo.sessionIds)
+    }
+
     @Test
     fun testAutoStartEvaluationWhenAnswerProvided() = runTest(testDispatcher) {
         fakeLlmEngine.output = sampleJson
@@ -297,6 +364,9 @@ class EvaluationViewModelTest {
         assertFalse(state.isLoading)
         assertNull(state.assessment)
         assertNotNull(state.errorMessage)
+        // Output that fails validation twice is a typed failure, so the screen shows plain text.
+        org.junit.Assert.assertTrue(state.errorIsInvalidOutput)
+        assertNull(state.status)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.assistant.di
 
+import com.assistant.domain.learning.SkillIntake
 import android.app.ActivityManager
 import android.content.Context
 import com.assistant.domain.evaluation.CoachingPackRepository
@@ -144,16 +145,23 @@ object AppModule {
         coachingPackRepository: CoachingPackRepository,
         evaluationRepository: EvaluationRepository,
         modelRepository: ModelRepository,
-        residencyManager: ModelResidencyManager
+        residencyManager: ModelResidencyManager,
+        skillIntake: SkillIntake
     ): EvaluateCommunicationUseCase {
         return EvaluateCommunicationUseCase(
             llmEngine = llmEngine,
             coachingPackRepository = coachingPackRepository,
             evaluationRepository = evaluationRepository,
             modelRepository = modelRepository,
-            residencyManager = residencyManager
+            residencyManager = residencyManager,
+            skillIntake = skillIntake
         )
     }
+
+    @Provides
+    @Singleton
+    fun provideSkillIntake(learningRepository: LearningRepository): SkillIntake =
+        SkillIntake(learningRepository)
 
     @Provides
     @Singleton
@@ -181,13 +189,15 @@ object AppModule {
         llmEngine: LlmEngine,
         evaluationRepository: EvaluationRepository,
         modelRepository: ModelRepository,
-        residencyManager: ModelResidencyManager
+        residencyManager: ModelResidencyManager,
+        skillIntake: SkillIntake
     ): EvaluateInterviewContentUseCase {
         return EvaluateInterviewContentUseCase(
             llmEngine = llmEngine,
             evaluationRepository = evaluationRepository,
             modelRepository = modelRepository,
-            residencyManager = residencyManager
+            residencyManager = residencyManager,
+            skillIntake = skillIntake
         )
     }
 }

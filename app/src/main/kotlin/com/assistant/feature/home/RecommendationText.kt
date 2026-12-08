@@ -1,0 +1,37 @@
+package com.assistant.feature.home
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.assistant.R
+import com.assistant.domain.learning.ActivityRecommendation
+import com.assistant.domain.learning.RecommendationReason
+import com.assistant.feature.goals.labelRes
+import com.assistant.feature.goals.titleRes
+import com.assistant.ui.components.formatBand
+
+/*
+ * Wording for recommendation reasons, shared by Home and Recommended drills (M11 Task 6) so both
+ * always explain a pick the same way. Weak-skill reasons are labelled as AI ratings.
+ */
+
+fun focusName(rec: ActivityRecommendation): String? = when (val reason = rec.reason) {
+    is RecommendationReason.ReviewDue -> reason.skillName
+    is RecommendationReason.WeakSkill -> reason.skillName
+    else -> rec.targetSkillId?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+fun reasonText(reason: RecommendationReason): String = when (reason) {
+    is RecommendationReason.ReviewDue ->
+        if (reason.daysOverdue > 0) stringResource(R.string.reason_review_overdue, reason.skillName, reason.daysOverdue)
+        else stringResource(R.string.reason_review_due, reason.skillName)
+    is RecommendationReason.WeakSkill ->
+        stringResource(R.string.reason_weak_skill, reason.skillName, formatBand(reason.level), reason.sessionCount)
+    is RecommendationReason.FocusObjective -> stringResource(R.string.reason_focus_objective, stringResource(reason.objective.labelRes()))
+    is RecommendationReason.TrackPriority ->
+        stringResource(R.string.reason_track_priority, stringResource(reason.track.titleRes()), reason.weightPercent)
+    is RecommendationReason.NotPractisedRecently ->
+        if (reason.days > 0) stringResource(R.string.reason_not_practised, reason.days) else stringResource(R.string.reason_not_practised_today)
+    RecommendationReason.NewActivity -> stringResource(R.string.reason_new_activity)
+    is RecommendationReason.StartingPoint -> stringResource(R.string.reason_starting_point, stringResource(reason.track.titleRes()))
+}

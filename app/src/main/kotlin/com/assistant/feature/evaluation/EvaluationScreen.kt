@@ -43,6 +43,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -109,7 +110,14 @@ fun EvaluationContent(
             if (uiState.isLoading) {
                 item {
                     EvaluationProgressCard(
-                        statusMessage = uiState.statusMessage ?: stringResource(R.string.evaluation_evaluating_status),
+                        statusMessage = when (uiState.status) {
+                            EvaluationStatus.STARTING -> stringResource(R.string.evaluation_status_starting)
+                            EvaluationStatus.LOADING_MODEL -> stringResource(R.string.evaluation_status_loading)
+                            EvaluationStatus.GENERATING -> stringResource(R.string.evaluation_status_generating, uiState.tokensGenerated)
+                            EvaluationStatus.CHECKING -> stringResource(R.string.evaluation_status_checking)
+                            EvaluationStatus.RETRYING -> stringResource(R.string.evaluation_retrying_plain)
+                            null -> stringResource(R.string.evaluation_evaluating_status)
+                        },
                         tokensGenerated = uiState.tokensGenerated,
                         onCancel = onCancelEvaluation
                     )
@@ -120,7 +128,7 @@ fun EvaluationContent(
             if (!uiState.errorMessage.isNullOrBlank()) {
                 item {
                     EvaluationErrorCard(
-                        errorMessage = uiState.errorMessage,
+                        errorMessage = if (uiState.errorIsInvalidOutput) stringResource(R.string.evaluation_invalid_output) else uiState.errorMessage,
                         onRetry = onRetryEvaluation
                     )
                 }
@@ -128,12 +136,12 @@ fun EvaluationContent(
 
             // 3. Evaluation Content
             uiState.assessment?.let { assessment ->
-                item {
-                    ProvenanceCard(assessment = assessment)
+                com.assistant.domain.evaluation.FeedbackSummaries.of(assessment.report)?.let { summary ->
+                    item { FeedbackHeadline(summary) }
                 }
 
                 item {
-                    DimensionBandsCard(dimensions = assessment.report.dimensions)
+                    FeedbackDimensionsCard(dimensions = assessment.report.dimensions, notAssessable = assessment.report.notAssessable)
                 }
 
                 if (assessment.report.notAssessable.isNotEmpty()) {
@@ -172,6 +180,10 @@ fun EvaluationContent(
                         quality = uiState.feedbackQuality,
                         onFeedback = onFeedback
                     )
+                }
+
+                item {
+                    ProvenanceCard(assessment = assessment)
                 }
             }
 
@@ -274,7 +286,7 @@ private fun EvaluationErrorCard(
                     tint = MaterialTheme.colorScheme.error
                 )
                 Text(
-                    text = "Evaluation Unavailable",
+                    text = stringResource(R.string.evaluation_unavailable_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -357,89 +369,6 @@ private fun ProvenanceCard(assessment: AssessmentRecord) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DimensionBandsCard(dimensions: List<DimensionScore>) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.evaluation_dimensions_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            dimensions.forEach { dim ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = dim.key.replace("_", " ").replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
-                                colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                                )
-                            )
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text(stringResource(R.string.evaluation_band_score, dim.band), fontWeight = FontWeight.Bold) }
-                            )
-                        }
-                    }
-
-                    if (dim.rationale.isNotBlank()) {
-                        Text(
-                            text = dim.rationale,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-
-                    if (dim.evidence.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            dim.evidence.forEach { quote ->
-                                OutlinedCard {
-                                    Text(
-                                        text = "\"$quote\"",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontStyle = FontStyle.Italic,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -828,6 +757,115 @@ fun AssessmentFeedbackCard(
                         contentDescription = "Inaccurate",
                         tint = if (quality == EvidenceQuality.NEGATIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+    }
+}
+
+private fun dimensionName(key: String): String = key.replace("_", " ").replaceFirstChar { it.uppercase() }
+
+/** Session feedback headline (M11 Task 7, SPEC.md S4, S9): mean AI rating ring and a fixed verdict. */
+@Composable
+private fun FeedbackHeadline(summary: com.assistant.domain.evaluation.FeedbackSummary) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.assistant.ui.components.BandRing(
+                label = stringResource(R.string.feedback_ai_rating),
+                level = summary.meanBand,
+                modifier = Modifier.width(170.dp),
+                size = 112.dp
+            )
+            Text(
+                text = stringResource(
+                    when (summary.verdict) {
+                        com.assistant.domain.evaluation.FeedbackVerdict.STRONG -> R.string.feedback_verdict_strong
+                        com.assistant.domain.evaluation.FeedbackVerdict.SOLID -> R.string.feedback_verdict_solid
+                        com.assistant.domain.evaluation.FeedbackVerdict.DEVELOPING -> R.string.feedback_verdict_developing
+                        com.assistant.domain.evaluation.FeedbackVerdict.EARLY -> R.string.feedback_verdict_early
+                    },
+                    dimensionName(summary.topDimensionKey)
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Text(
+                text = stringResource(R.string.feedback_based_on, summary.scoredDimensions),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * One band bar per scored dimension, labelled as AI opinion. Tapping a row shows the model's
+ * rationale and the quoted evidence it was checked against.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FeedbackDimensionsCard(dimensions: List<DimensionScore>, notAssessable: List<String>) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
+    val scored = dimensions.filter { it.key !in notAssessable }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.feedback_details_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                SuggestionChip(
+                    onClick = {},
+                    label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
+                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                )
+            }
+            Text(
+                text = stringResource(R.string.feedback_tap_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            scored.forEach { dim ->
+                val isOpen = dim.key in expanded
+                com.assistant.ui.components.BandBar(
+                    label = dimensionName(dim.key),
+                    level = dim.band.toDouble(),
+                    onClick = { expanded = if (isOpen) expanded - dim.key else expanded + dim.key }
+                )
+                if (isOpen) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (dim.rationale.isNotBlank()) {
+                            Text(text = dim.rationale, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (dim.evidence.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                dim.evidence.forEach { quote ->
+                                    OutlinedCard {
+                                        Text(
+                                            text = "\"$quote\"",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontStyle = FontStyle.Italic,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

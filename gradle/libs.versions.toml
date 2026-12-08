@@ -16,6 +16,9 @@ hilt-navigation-compose = "1.2.0"
 sqlcipher = "4.6.1"
 sqlite = "2.4.0"
 pdfbox-android = "2.0.27.0"
+# bzip2 + tar for archive-published models (P2.2, decision 48). Compile deps commons-io,
+# commons-codec, commons-lang3: no network code used; optional zstd/brotli/xz/asm not pulled in.
+commons-compress = "1.28.0"
 junit = "4.13.2"
 ext-junit = "1.2.1"
 espresso = "3.6.1"
@@ -64,6 +67,7 @@ room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite-ktx", version.ref = "sqlite" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox-android" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }

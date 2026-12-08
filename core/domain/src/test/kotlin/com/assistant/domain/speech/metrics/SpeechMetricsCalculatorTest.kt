@@ -423,4 +423,104 @@ class SpeechMetricsCalculatorTest {
             report.improvementAreas.any { it.contains("higher than your personal baseline") }
         )
     }
+
+    @Test
+    fun reportRecordsWhetherWordTimesWereEstimated() {
+        // P2.1 decision 40: replay labels timing as approximate when the recogniser gave none.
+        val segments = listOf(SpeechSegment(0L, 30000L, isSpeech = true))
+        val words = listOf(AsrWord("Hello", 0L, 500L), AsrWord("world", 600L, 1200L))
+        val pcm = generateSyntheticPcm(durationSec = 30.0)
+        fun reportWith(timestamps: Boolean) = SpeechMetricsCalculator.compute(
+            pcm = pcm,
+            sampleRate = 16000,
+            totalDurationMs = 30000L,
+            segments = segments,
+            words = words,
+            capabilities = defaultCapabilities.copy(wordTimestamps = timestamps)
+        )
+
+        assertTrue(reportWith(timestamps = false).wordTimingEstimated)
+        assertFalse(reportWith(timestamps = true).wordTimingEstimated)
+    }
+
+    @Test
+    fun reportListsAHeldVoicedSoundAsAPossibleFillerWithoutCountingIt() {
+        // P2.2 Task 5, SPEC AS3: 1 s silence, 0.6 s held 140 Hz tone, 1.4 s silence.
+        val sr = 16000
+        val tone = generateSyntheticPcm(durationSec = 0.6, freqHz = 140.0)
+        val pcm = ShortArray(sr * 3).also { tone.copyInto(it, destinationOffset = sr) }
+        val words = listOf(AsrWord("Well", 0L, 900L))
+
+        val report = SpeechMetricsCalculator.compute(
+            pcm = pcm,
+            sampleRate = sr,
+            totalDurationMs = 3000L,
+            segments = listOf(SpeechSegment(0L, 3000L, isSpeech = true)),
+            words = words,
+            capabilities = defaultCapabilities.copy(wordTimestamps = false, keepsFillers = false)
+        )
+
+        assertEquals(1, report.possibleFillers.size)
+        assertTrue(report.possibleFillers.single().startMs in 950L..1100L)
+        assertEquals(0, report.fluency.value.fillersCount)
+    }
+
+    // --- P2.2 Task 8: pause classification v2 (SPEC AS6) ---
+
+    /** 30 s, speech everywhere except a 1 s mid-sentence pause at 3–4 s. */
+    private fun pauseReport(heldToneBeforePause: Boolean, timestamps: Boolean): SpeechReport {
+        val sr = 16000
+        val pcm = ShortArray(sr * 30)
+        if (heldToneBeforePause) {
+            generateSyntheticPcm(durationSec = 0.6, freqHz = 140.0).copyInto(pcm, destinationOffset = sr * 23 / 10)
+        }
+        return SpeechMetricsCalculator.compute(
+            pcm = pcm,
+            sampleRate = sr,
+            totalDurationMs = 30_000L,
+            segments = listOf(SpeechSegment(0L, 3_000L, true), SpeechSegment(4_000L, 30_000L, true)),
+            words = listOf(AsrWord("We", 0L, 1_000L), AsrWord("and", 1_000L, 2_200L), AsrWord("then.", 4_000L, 5_000L)),
+            capabilities = defaultCapabilities.copy(wordTimestamps = timestamps, keepsFillers = false)
+        )
+    }
+
+    @Test
+    fun aFillerHeardInTheSoundMakesTheNextPauseAHesitation() {
+        val without = pauseReport(heldToneBeforePause = false, timestamps = false).pauses.value.pauses.single()
+        val with = pauseReport(heldToneBeforePause = true, timestamps = false).pauses.value.pauses.single()
+
+        assertEquals(PauseClassification.POSSIBLY_UNNECESSARY, without.classification)
+        assertEquals(PauseClassification.HESITATION, with.classification)
+    }
+
+    @Test
+    fun pauseConfidenceIsHighOnlyWithMeasuredWordTimes() {
+        assertEquals(MetricConfidence.HIGH, pauseReport(false, timestamps = true).pauses.confidence)
+
+        val estimated = pauseReport(false, timestamps = false).pauses
+        assertEquals(MetricConfidence.MEDIUM, estimated.confidence)
+        assertTrue(estimated.limitations.any { it.contains("estimated") })
+    }
+
+    @Test
+    fun reportCarriesBreathGroupsAndPitchDetail() {
+        val report = pauseReport(false, timestamps = true)
+
+        assertEquals(2, report.breathGroups!!.value.groups.size)
+        assertEquals(1, report.pitchDetail!!.value.sentences.size)
+    }
+
+    @Test
+    fun newReportsAreVersionTwoAndOldOnesDecodeAsVersionOne() {
+        assertEquals(2, pauseReport(false, timestamps = true).metricsVersion)
+
+        // A Phase 1 report stored without the new fields still opens (AS7).
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val old = json.encodeToString(SpeechReport.serializer(), pauseReport(false, true).copy(
+            metricsVersion = 1, breathGroups = null, pitchDetail = null, possibleFillers = emptyList()
+        ))
+        val decoded = json.decodeFromString(SpeechReport.serializer(), old)
+        assertEquals(1, decoded.metricsVersion)
+        assertEquals(null, decoded.breathGroups)
+    }
 }

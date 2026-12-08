@@ -1,5 +1,7 @@
 package com.assistant.feature.practice
 
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -64,7 +66,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -293,82 +294,49 @@ fun PracticeContent(
                 }
             }
 
-            // Exercise Selection Card
+            // Exercise chip and question card (M11 Task 8, SPEC.md S3). One prompt per drill (decision 33).
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                com.assistant.ui.components.PillChip(
+                    text = uiState.selectedExercise.title,
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                if (uiState.recordingState == RecordingState.IDLE || uiState.recordingState == RecordingState.STOPPED) {
+                    TextButton(onClick = { showExercisePicker = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.practice_change_exercise))
+                    }
+                }
+            }
+
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Exercise Prompt",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (uiState.recordingState == RecordingState.IDLE || uiState.recordingState == RecordingState.STOPPED) {
-                            TextButton(
-                                onClick = { showExercisePicker = true }
-                            ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.practice_change_exercise))
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = uiState.selectedExercise.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        text = uiState.selectedExercise.prompt,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = uiState.selectedExercise.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
-
-                    if (uiState.selectedExercise.targetDurationSec != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SuggestionChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(
-                                        R.string.practice_target_duration,
-                                        uiState.selectedExercise.targetDurationSec ?: 60
-                                    )
-                                )
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "\"${uiState.selectedExercise.prompt}\"",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
                 }
             }
 
@@ -705,6 +673,11 @@ fun LiveAudioMeter(
     }
 }
 
+/**
+ * Restart, record and done as round buttons (M11 Task 8, SPEC.md S3). Each keeps a short label
+ * underneath for clarity and accessibility. The mockup's notes button has no existing feature, so
+ * the right slot is Done (stop); no new feature is added.
+ */
 @Composable
 fun RecordingControls(
     state: RecordingState,
@@ -714,130 +687,77 @@ fun RecordingControls(
     onStop: () -> Unit,
     onReset: () -> Unit
 ) {
-    when (state) {
-        RecordingState.IDLE -> {
-            Button(
-                onClick = onRecord,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(24.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.practice_btn_record),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+    val canRestart = state == RecordingState.STOPPED || state == RecordingState.ERROR
+    val canStop = state == RecordingState.RECORDING || state == RecordingState.PAUSED
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RoundControl(
+            icon = Icons.Default.Refresh,
+            label = stringResource(R.string.practice_btn_reset),
+            enabled = canRestart,
+            onClick = onReset,
+            size = 56.dp
+        )
+        when (state) {
+            RecordingState.RECORDING -> RoundControl(Icons.Default.Pause, stringResource(R.string.practice_btn_pause), true, onPause, 84.dp, primary = true)
+            RecordingState.PAUSED -> RoundControl(Icons.Default.PlayArrow, stringResource(R.string.practice_btn_resume), true, onResume, 84.dp, primary = true)
+            RecordingState.IDLE -> RoundControl(Icons.Default.Mic, stringResource(R.string.practice_btn_record), true, onRecord, 84.dp, primary = true)
+            // After a recording, start again from the restart button so the take is not lost by accident.
+            RecordingState.STOPPED, RecordingState.ERROR ->
+                RoundControl(Icons.Default.Mic, stringResource(R.string.practice_btn_record), false, onRecord, 84.dp, primary = true)
         }
-        RecordingState.RECORDING -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onPause,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp)
-                ) {
-                    Icon(Icons.Default.Pause, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.practice_btn_pause),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-                Button(
-                    onClick = onStop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.practice_btn_stop),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+        RoundControl(
+            icon = Icons.Default.Stop,
+            label = stringResource(R.string.practice_btn_stop),
+            enabled = canStop,
+            onClick = onStop,
+            size = 56.dp
+        )
+    }
+}
+
+@Composable
+private fun RoundControl(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    size: androidx.compose.ui.unit.Dp,
+    primary: Boolean = false
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val container = when {
+            !enabled -> MaterialTheme.colorScheme.surfaceVariant
+            primary -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.secondaryContainer
         }
-        RecordingState.PAUSED -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = onResume,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.practice_btn_resume),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Button(
-                    onClick = onStop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary
-                    )
-                ) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.practice_btn_stop),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            }
+        val content = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            primary -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onSecondaryContainer
         }
-        RecordingState.STOPPED, RecordingState.ERROR -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onReset,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.practice_btn_reset),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+        FilledIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.size(size),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = container,
+                contentColor = content,
+                disabledContainerColor = container,
+                disabledContentColor = content
+            )
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.45f))
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

@@ -105,7 +105,7 @@ class ModelInstaller @Inject constructor(
             }
             matching.forEach { downloads.forget(it.downloadId) }
             repository.findUnregisteredModelFile(model)?.let { found ->
-                val files = if (model.isMultiFile) model.downloadFiles.map { File(found, it.fileName) } else listOf(found)
+                val files = if (model.isMultiFile) model.files.map { File(found, it.fileName) } else listOf(found)
                 setState(model.id, ModelInstallState.Verifying)
                 launchFor(model.id) { install(model, files) }
             }

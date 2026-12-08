@@ -475,4 +475,142 @@ class EvaluationValidatorTest {
         assertTrue(grammar.contains("ex-concise-summary"))
         assertTrue(grammar.contains("[1-5]"))
     }
+
+    // Decision 37: unverified quotes are dropped, not the whole report.
+
+    private fun validate(json: String) = EvaluationValidator.parseAndValidate(
+        jsonString = json,
+        userAnswer = sampleUserAnswer,
+        allowedDimensionKeys = allowedDimensions,
+        allowedExerciseIds = allowedExercises
+    )
+
+    private val restNotAssessable =
+        """["storytelling", "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality", "articulation", "conciseness"]"""
+
+    @Test
+    fun nearMissQuoteIsDroppedAndTheRestOfTheReportIsKept() {
+        // Seen on device 2026-12-06: the model quoted "implement" where the answer said "implemented".
+        val json = """
+            {
+              "dimensions": [
+                {
+                  "key": "logical_structure",
+                  "band": 4,
+                  "evidence": ["To resolve this, we implement an explicit residency manager", "As a result, background unloads completed"],
+                  "rationale": "Problem then solution then result."
+                },
+                {
+                  "key": "clarity",
+                  "band": 4,
+                  "evidence": ["the native model allocated two gigabytes of contiguous heap"],
+                  "rationale": "Precise."
+                }
+              ],
+              "strengths": [],
+              "problems": [],
+              "exercise_id": "ex-concise-summary",
+              "not_assessable": $restNotAssessable
+            }
+        """.trimIndent()
+
+        val result = validate(json)
+
+        assertTrue("Expected Valid but got $result", result is EvaluationValidationResult.Valid)
+        val report = (result as EvaluationValidationResult.Valid).report
+        val structure = report.dimensions.single { it.key == "logical_structure" }
+        assertEquals(4, structure.band)
+        assertEquals(listOf("As a result, background unloads completed"), structure.evidence)
+    }
+
+    @Test
+    fun dimensionLeftWithoutVerbatimEvidenceBecomesNotAssessable() {
+        val json = """
+            {
+              "dimensions": [
+                {
+                  "key": "logical_structure",
+                  "band": 2,
+                  "evidence": ["We completely rewrote the JVM garbage collector"],
+                  "rationale": "Made up."
+                },
+                {
+                  "key": "clarity",
+                  "band": 4,
+                  "evidence": ["the native model allocated two gigabytes of contiguous heap"],
+                  "rationale": "Precise."
+                }
+              ],
+              "strengths": [],
+              "problems": [],
+              "exercise_id": "ex-concise-summary",
+              "not_assessable": $restNotAssessable
+            }
+        """.trimIndent()
+
+        val report = (validate(json) as EvaluationValidationResult.Valid).report
+
+        assertEquals(listOf("clarity"), report.dimensions.map { it.key })
+        assertTrue(report.notAssessable.contains("logical_structure"))
+        assertTrue(EvaluationValidator.extractAllEvidence(report).none { it.contains("JVM") })
+    }
+
+    @Test
+    fun strengthProblemAndExampleWithUnverifiedQuotesAreRemoved() {
+        val json = """
+            {
+              "dimensions": [
+                {
+                  "key": "clarity",
+                  "band": 4,
+                  "evidence": ["the native model allocated two gigabytes of contiguous heap"],
+                  "rationale": "Precise."
+                }
+              ],
+              "strengths": [
+                { "point": "Kept.", "evidence": "causing the operating system to send low memory warnings" },
+                { "point": "Dropped.", "evidence": "Flawless grammatical control across complex sentences." }
+              ],
+              "problems": [
+                { "point": "Dropped.", "evidence": "we rewrote everything", "impact": "x", "suggestion": "y" }
+              ],
+              "improved_example": { "original": "we fixed the heap quickly", "improved": "we fixed it" },
+              "exercise_id": "ex-concise-summary",
+              "not_assessable": ["logical_structure", "storytelling", "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality", "articulation", "conciseness"]
+            }
+        """.trimIndent()
+
+        val report = (validate(json) as EvaluationValidationResult.Valid).report
+
+        assertEquals(listOf("Kept."), report.strengths.map { it.point })
+        assertTrue(report.problems.isEmpty())
+        assertEquals(null, report.improvedExample)
+    }
+
+    @Test
+    fun otherErrorsStillRejectAndNameTheUnverifiedQuotesForTheRetry() {
+        // Pruning never hides a psychological term (Hard Rule 7); the errors returned are the
+        // original report's, so the retry prompt also hears about the bad quote.
+        val json = """
+            {
+              "dimensions": [
+                {
+                  "key": "clarity",
+                  "band": 4,
+                  "evidence": ["the native model allocated two gigabytes of contiguous heap", "not in the answer at all"],
+                  "rationale": "The speaker sounds confident."
+                }
+              ],
+              "strengths": [],
+              "problems": [],
+              "exercise_id": "ex-concise-summary",
+              "not_assessable": ["logical_structure", "storytelling", "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality", "articulation", "conciseness"]
+            }
+        """.trimIndent()
+
+        val errors = (validate(json) as EvaluationValidationResult.Invalid).errors
+
+        assertTrue(errors.any { it.message.contains("forbidden psychological") })
+        assertTrue(errors.any { it.message.contains("Fabricated quote") })
+    }
 }

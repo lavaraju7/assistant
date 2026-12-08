@@ -2,25 +2,33 @@ package com.assistant.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.assistant.domain.evaluation.CoachingPack
-import com.assistant.domain.evaluation.CoachingPackRepository
-import com.assistant.domain.knowledge.KnowledgeDocument
-import com.assistant.domain.knowledge.KnowledgeRepository
+import com.assistant.domain.interview.InterviewEngine
+import com.assistant.domain.learning.ActivityRanker
 import com.assistant.domain.learning.ExerciseAttempt
-import com.assistant.domain.learning.ExerciseRecommendation
-import com.assistant.domain.learning.LearningEngine
+import com.assistant.domain.learning.LearningPreferences
+import com.assistant.domain.learning.LearningPreferencesRepository
 import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.learning.PracticeStats
+import com.assistant.domain.learning.PracticeStatsCalculator
+import com.assistant.domain.learning.ProgressAggregator
+import com.assistant.domain.learning.ProgressOverview
+import com.assistant.domain.learning.RankingInput
+import com.assistant.domain.learning.RecommendationResult
 import com.assistant.domain.learning.ReviewCard
 import com.assistant.domain.learning.Skill
 import com.assistant.domain.model.InstalledModel
+import com.assistant.domain.model.ModelAvailability
+import com.assistant.domain.model.ModelAvailabilityRule
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.residency.ModelResidencyManager
+import com.assistant.domain.session.ResumableSessions
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionRepository
-import com.assistant.domain.practice.PracticeExercise
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,32 +36,43 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 
+enum class Greeting { MORNING, AFTERNOON, EVENING }
+
+/** Home's single state (M10 Task 9, SPEC.md H2–H9). Built only from stored data. */
 data class HomeUiState(
+    val isLoading: Boolean = true,
     val userName: String = "",
-    val hasChatModel: Boolean = false,
+    val greeting: Greeting = Greeting.MORNING,
+    /** No learning priorities saved yet: show track setup and a starting point, no charts (H9). */
+    val isFirstTime: Boolean = false,
+    val modelAvailability: ModelAvailability =
+        ModelAvailabilityRule.availability(emptySet(), emptySet(), emptySet()),
     val chatModelName: String? = null,
-    val installedModelsCount: Int = 0,
-    val sessionsCount: Int = 0,
-    val knowledgeDocumentsCount: Int = 0,
-    val coachingPacksCount: Int = 0,
-    val activePackName: String? = null,
-    val todayPracticeRecommendation: ExerciseRecommendation? = null,
-    val isLoading: Boolean = true
+    val recommendation: RecommendationResult? = null,
+    val progress: ProgressOverview? = null,
+    val stats: PracticeStats = PracticeStats(0, 0, 0, 0),
+    val continueSession: Session? = null
+) {
+    /** Progress is shown once there is something to show: practice done or a level measured. */
+    val showProgress: Boolean
+        get() = !isFirstTime && stats.totalSessions > 0
+}
+
+private data class LearningData(
+    val skills: List<Skill>,
+    val cards: List<ReviewCard>,
+    val attempts: List<ExerciseAttempt>
 )
 
-private data class BaseHomeData(
+private data class BaseData(
     val profile: UserProfile?,
     val models: List<InstalledModel>,
     val sessions: List<Session>,
-    val documents: List<KnowledgeDocument>
-)
-
-private data class LearningHomeData(
-    val skills: List<Skill>,
-    val reviewCards: List<ReviewCard>,
-    val attempts: List<ExerciseAttempt>
+    val preferences: LearningPreferences?
 )
 
 @HiltViewModel
@@ -61,10 +80,15 @@ class HomeViewModel @Inject constructor(
     private val profileRepository: UserProfileRepository,
     private val modelRepository: ModelRepository,
     private val sessionRepository: SessionRepository,
-    private val knowledgeRepository: KnowledgeRepository,
-    private val coachingPackRepository: CoachingPackRepository,
-    private val learningRepository: LearningRepository? = null
+    private val learningRepository: LearningRepository? = null,
+    private val learningPreferencesRepository: LearningPreferencesRepository? = null,
+    private val residencyManager: ModelResidencyManager? = null,
+    private val interviewEngine: InterviewEngine? = null
 ) : ViewModel() {
+
+    /** Replaced in tests. */
+    internal var clock: () -> Long = System::currentTimeMillis
+    internal var zone: ZoneId = ZoneId.systemDefault()
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -75,58 +99,75 @@ class HomeViewModel @Inject constructor(
                 profileRepository.getProfileFlow(),
                 modelRepository.getInstalledModels(),
                 sessionRepository.getAllSessions(),
-                knowledgeRepository.observeDocuments()
-            ) { profile, models, sessions, documents ->
-                BaseHomeData(profile, models, sessions, documents)
-            }
+                learningPreferencesRepository?.observe() ?: flowOf(null)
+            ) { profile, models, sessions, preferences -> BaseData(profile, models, sessions, preferences) }
 
-            val learningFlow = if (learningRepository != null) {
-                combine(
-                    learningRepository.getSkillsFlow(),
-                    learningRepository.getReviewCardsFlow(),
-                    learningRepository.getExerciseAttemptsFlow()
-                ) { skills, cards, attempts ->
-                    LearningHomeData(skills, cards, attempts)
+            val learningFlow = learningRepository?.let { repo ->
+                combine(repo.getSkillsFlow(), repo.getReviewCardsFlow(), repo.getExerciseAttemptsFlow()) { skills, cards, attempts ->
+                    LearningData(skills, cards, attempts)
                 }
-            } else {
-                flowOf(LearningHomeData(emptyList(), emptyList(), emptyList()))
-            }
+            } ?: flowOf(LearningData(emptyList(), emptyList(), emptyList()))
 
-            combine(
-                baseFlow,
-                coachingPackRepository.getInstalledPacks(),
-                coachingPackRepository.getActivePack(),
-                learningFlow
-            ) { base, packs, activePack, learning ->
-                val chatModel = base.models.firstOrNull {
-                    (it.role == ModelRole.CHAT || it.role == ModelRole.CHAT_FALLBACK) &&
-                            it.status == ModelStatus.INSTALLED
-                }
-                val now = System.currentTimeMillis()
-                val recommendations = LearningEngine.rankExerciseRecommendations(
-                    availableExercises = PracticeExercise.BUILT_IN_EXERCISES,
-                    skills = learning.skills,
-                    reviewCards = learning.reviewCards,
-                    attempts = learning.attempts,
-                    nowMs = now,
-                    limit = 1
-                )
-
-                HomeUiState(
-                    userName = base.profile?.name.orEmpty(),
-                    hasChatModel = chatModel != null,
-                    chatModelName = chatModel?.displayName,
-                    installedModelsCount = base.models.count { it.status == ModelStatus.INSTALLED },
-                    sessionsCount = base.sessions.size,
-                    knowledgeDocumentsCount = base.documents.size,
-                    coachingPacksCount = packs.map { it.id }.distinct().size,
-                    activePackName = activePack?.name,
-                    todayPracticeRecommendation = recommendations.firstOrNull(),
-                    isLoading = false
-                )
-            }.collect { state ->
-                _uiState.value = state
-            }
+            combine(baseFlow, learningFlow) { base, learning ->
+                // Observations have no stream; they change together with skills, which do.
+                val observations = learningRepository?.getAllObservations().orEmpty()
+                build(base, learning, observations)
+            }.collect { _uiState.value = it }
         }
+    }
+
+    private fun build(
+        base: BaseData,
+        learning: LearningData,
+        observations: List<com.assistant.domain.learning.SkillObservation>
+    ): HomeUiState {
+        val now = clock()
+        val preferences = base.preferences ?: LearningPreferences.DEFAULT
+        val installed = base.models.filter { it.status == ModelStatus.INSTALLED }
+        val installedRoles = installed.map { it.role }.toSet()
+        // Snapshot: the residency manager has no stream, so this is read on each recompute.
+        val loadedRoles = ModelRole.entries.filter { residencyManager?.isLoaded(it) == true }.toSet()
+
+        val recommendation = ActivityRanker.recommend(
+            RankingInput(
+                preferences = preferences,
+                activities = PracticeActivityCatalog.ALL,
+                skills = learning.skills,
+                reviewCards = learning.cards,
+                exerciseAttempts = learning.attempts,
+                sessions = base.sessions,
+                installedRoles = installedRoles,
+                nowMs = now
+            )
+        )
+        val requiredRoles = (recommendation as? RecommendationResult.Recommended)
+            ?.recommendation?.requiredModelRoles.orEmpty()
+
+        val chatModel = installed.firstOrNull { it.role == ModelRole.CHAT || it.role == ModelRole.CHAT_FALLBACK }
+        return HomeUiState(
+            isLoading = false,
+            userName = base.profile?.name.orEmpty(),
+            greeting = greetingAt(now),
+            isFirstTime = base.preferences == null,
+            modelAvailability = ModelAvailabilityRule.availability(requiredRoles, installedRoles, loadedRoles),
+            chatModelName = chatModel?.displayName,
+            recommendation = recommendation,
+            progress = ProgressAggregator.overview(
+                preferences = preferences,
+                skills = learning.skills,
+                observations = observations,
+                sessions = base.sessions,
+                exerciseAttempts = learning.attempts,
+                activities = PracticeActivityCatalog.ALL
+            ),
+            stats = PracticeStatsCalculator.stats(base.sessions, learning.attempts, now, zone),
+            continueSession = ResumableSessions.mostRecent(base.sessions) { interviewEngine?.isAwaitingAnswer(it) == true }
+        )
+    }
+
+    private fun greetingAt(nowMs: Long): Greeting = when (Instant.ofEpochMilli(nowMs).atZone(zone).hour) {
+        in 5..11 -> Greeting.MORNING
+        in 12..16 -> Greeting.AFTERNOON
+        else -> Greeting.EVENING
     }
 }

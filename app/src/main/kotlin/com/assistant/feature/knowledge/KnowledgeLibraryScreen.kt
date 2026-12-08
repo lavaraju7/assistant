@@ -1,5 +1,7 @@
 package com.assistant.feature.knowledge
 
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Folder
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -77,7 +79,6 @@ private fun queryFileName(context: Context, uri: Uri): String {
 @Composable
 fun KnowledgeLibraryScreen(
     viewModel: KnowledgeLibraryViewModel,
-    onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -144,8 +145,8 @@ fun KnowledgeLibraryScreen(
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
-                title = "Knowledge Library",
-                onBack = onNavigateBack,
+                // A bottom-bar tab: no back arrow (found on device, M11 Task 11).
+                title = androidx.compose.ui.res.stringResource(com.assistant.R.string.library_title),
             )
         },
         floatingActionButton = {
@@ -165,17 +166,47 @@ fun KnowledgeLibraryScreen(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (uiState.visibleDocuments.isEmpty()) {
+            // Folders (M11 Task 9, SPEC.md S6): the existing categories, with counts. Search covers everything.
+            androidx.activity.compose.BackHandler(enabled = uiState.openedFolder != null && uiState.searchQuery.isBlank()) {
+                viewModel.closeFolder()
+            }
+            if (uiState.showFolders) {
+                if (uiState.documents.isEmpty()) {
+                    Text(
+                        text = "No documents imported yet. Tap + to add one.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(uiState.folders, key = { it.category }) { folder ->
+                        FolderRow(folder = folder, onOpen = { viewModel.openFolder(folder.category) })
+                    }
+                }
+            } else if (uiState.openedFolder != null && uiState.searchQuery.isBlank()) {
+                TextButton(onClick = viewModel::closeFolder) {
+                    Text("‹ All folders")
+                }
                 Text(
-                    text = if (uiState.documents.isEmpty()) {
-                        "No documents imported yet. Tap + to add one."
-                    } else {
+                    text = folderTitle(uiState.openedFolder!!),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (!uiState.showFolders && uiState.visibleDocuments.isEmpty()) {
+                Text(
+                    text = if (uiState.searchQuery.isNotBlank()) {
                         "No documents match \"${uiState.searchQuery}\"."
+                    } else {
+                        "No documents in this folder yet. Tap + to import one."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else {
+            } else if (!uiState.showFolders) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(uiState.visibleDocuments, key = { it.id }) { document ->
                         DocumentCard(
@@ -329,4 +360,37 @@ private fun PassageViewerDialog(chunks: List<com.assistant.domain.knowledge.Docu
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+}
+
+private fun folderTitle(category: String): String =
+    if (category == OTHER_FOLDER) "Other" else category.replaceFirstChar { it.uppercase() }
+
+@Composable
+private fun FolderRow(folder: LibraryFolder, onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Folder,
+                contentDescription = null,
+                tint = androidx.compose.ui.graphics.Color(0xFFF08A6B)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(folderTitle(folder.category), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (folder.documentCount == 1) "1 document" else "${folder.documentCount} documents",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

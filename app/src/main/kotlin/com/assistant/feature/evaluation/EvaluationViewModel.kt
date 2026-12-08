@@ -12,7 +12,9 @@ import com.assistant.domain.evaluation.EvaluationRequest
 import com.assistant.domain.evaluation.PackExercise
 import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.practice.PracticeSessions
 import com.assistant.domain.prompt.SpeechFactsContext
+import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.speech.RecordingRepository
 import com.assistant.domain.speech.metrics.MetricConfidence
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,9 +30,12 @@ import javax.inject.Inject
 data class EvaluationUiState(
     val assessment: AssessmentRecord? = null,
     val isLoading: Boolean = false,
-    val statusMessage: String? = null,
+    /** What the evaluation is doing now; the screen turns it into resource text. */
+    val status: EvaluationStatus? = null,
     val tokensGenerated: Int = 0,
     val errorMessage: String? = null,
+    /** The AI's output failed checks twice: the screen shows a plain message, not [errorMessage]. */
+    val errorIsInvalidOutput: Boolean = false,
     val userAnswer: String = "",
     val recordingId: String? = null,
     val turnId: String? = null,
@@ -46,7 +51,8 @@ class EvaluationViewModel @Inject constructor(
     private val evaluationRepository: EvaluationRepository,
     private val coachingPackRepository: CoachingPackRepository,
     private val recordingRepository: RecordingRepository,
-    private val learningRepository: LearningRepository? = null
+    private val learningRepository: LearningRepository? = null,
+    private val sessionRepository: SessionRepository? = null
 ) : ViewModel() {
 
     val recordingId: String? = savedStateHandle["recordingId"]
@@ -123,7 +129,8 @@ class EvaluationViewModel @Inject constructor(
                 it.copy(
                     isLoading = true,
                     errorMessage = null,
-                    statusMessage = "Starting evaluation...",
+                    errorIsInvalidOutput = false,
+                    status = EvaluationStatus.STARTING,
                     tokensGenerated = 0
                 )
             }
@@ -148,6 +155,7 @@ class EvaluationViewModel @Inject constructor(
                 userAnswer = answer,
                 turnId = _uiState.value.turnId,
                 recordingId = currentRecId,
+                sessionId = resolveSessionId(_uiState.value.turnId, currentRecId),
                 speechFacts = speechFacts,
                 asrConfidenceLow = asrLowConfidence
             )
@@ -155,26 +163,26 @@ class EvaluationViewModel @Inject constructor(
             evaluateCommunicationUseCase.execute(request).collect { progress ->
                 when (progress) {
                     is EvaluationProgress.Starting -> {
-                        _uiState.update { it.copy(statusMessage = "Starting evaluation pipeline...") }
+                        _uiState.update { it.copy(status = EvaluationStatus.STARTING) }
                     }
                     is EvaluationProgress.LoadingModel -> {
-                        _uiState.update { it.copy(statusMessage = "Loading model ${progress.modelId}...") }
+                        _uiState.update { it.copy(status = EvaluationStatus.LOADING_MODEL) }
                     }
                     is EvaluationProgress.Evaluating -> {
                         _uiState.update {
                             it.copy(
                                 tokensGenerated = progress.tokensGenerated,
-                                statusMessage = "Evaluating communication (${progress.tokensGenerated} tokens generated)..."
+                                status = if (it.status == EvaluationStatus.RETRYING) EvaluationStatus.RETRYING else EvaluationStatus.GENERATING
                             )
                         }
                     }
                     is EvaluationProgress.Validating -> {
-                        _uiState.update { it.copy(statusMessage = "Verifying rubric adherence and verbatim quotes...") }
+                        _uiState.update { it.copy(status = EvaluationStatus.CHECKING) }
                     }
                     is EvaluationProgress.Retrying -> {
                         _uiState.update {
                             it.copy(
-                                statusMessage = "Output failed validation; retrying with corrective prompt: ${progress.reason}"
+                                status = EvaluationStatus.RETRYING
                             )
                         }
                     }
@@ -186,7 +194,7 @@ class EvaluationViewModel @Inject constructor(
                                 assessment = progress.record,
                                 recommendedExercise = exercise,
                                 isLoading = false,
-                                statusMessage = null
+                                status = null
                             )
                         }
                     }
@@ -195,7 +203,8 @@ class EvaluationViewModel @Inject constructor(
                             it.copy(
                                 isLoading = false,
                                 errorMessage = progress.error,
-                                statusMessage = null
+                                errorIsInvalidOutput = progress.invalidOutput,
+                                status = null
                             )
                         }
                     }
@@ -209,7 +218,7 @@ class EvaluationViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isLoading = false,
-                statusMessage = null
+                status = null
             )
         }
     }
@@ -226,4 +235,27 @@ class EvaluationViewModel @Inject constructor(
             _uiState.update { it.copy(feedbackQuality = quality) }
         }
     }
+
+    /**
+     * The session the answer belongs to: the chat turn's session, or the practice session saved
+     * with the recording. Null when neither exists (for example a recording made before M10),
+     * in which case the assessment is stored but does not feed skills.
+     */
+    private suspend fun resolveSessionId(turnId: String?, recordingId: String?): String? {
+        val sessions = sessionRepository ?: return null
+        if (!turnId.isNullOrBlank()) {
+            sessions.getTurn(turnId)?.let { return it.sessionId }
+        }
+        if (!recordingId.isNullOrBlank()) {
+            val practiceSessionId = PracticeSessions.sessionIdFor(recordingId)
+            if (sessions.getSession(practiceSessionId) != null) return practiceSessionId
+        }
+        return null
+    }
 }
+
+/**
+ * Evaluation stages shown to the user. RETRYING stays set while the second attempt generates,
+ * so the user keeps seeing why it takes longer.
+ */
+enum class EvaluationStatus { STARTING, LOADING_MODEL, GENERATING, CHECKING, RETRYING }

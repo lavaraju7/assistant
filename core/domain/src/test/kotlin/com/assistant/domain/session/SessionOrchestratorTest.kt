@@ -63,6 +63,7 @@ class SessionOrchestratorTest {
         }
 
         override suspend fun getSession(id: String): Session? = sessions[id]
+        override suspend fun getTurn(id: String): Turn? = turns.values.flatten().firstOrNull { it.id == id }
 
         override suspend fun saveSession(session: Session) {
             sessions[session.id] = session

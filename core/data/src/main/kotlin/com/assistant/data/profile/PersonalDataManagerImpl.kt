@@ -51,6 +51,7 @@ class PersonalDataManagerImpl @Inject constructor(
                 val memoryEvidenceArr = exportTable(db, "memory_evidence")
                 val reviewCardsArr = exportTable(db, "review_card")
                 val exerciseAttemptsArr = exportTable(db, "exercise_attempt")
+                val trackPreferencesArr = exportTable(db, "learning_track_preference")
 
                 val summary = ExportSummary(
                     sessionCount = sessionsArr.length(),
@@ -68,7 +69,7 @@ class PersonalDataManagerImpl @Inject constructor(
                     val manifest = JSONObject().apply {
                         put("formatVersion", 1)
                         put("exportedAtMs", System.currentTimeMillis())
-                        put("schemaVersion", 5)
+                        put("schemaVersion", 6)
                         put("sessions", summary.sessionCount)
                         put("turns", summary.turnCount)
                         put("assessments", summary.assessmentCount)
@@ -117,6 +118,7 @@ class PersonalDataManagerImpl @Inject constructor(
                             put("memory_evidence", memoryEvidenceArr)
                             put("review_cards", reviewCardsArr)
                             put("exercise_attempts", exerciseAttemptsArr)
+                            put("learning_track_preferences", trackPreferencesArr)
                         }.toString(2)
                     )
                     writeJsonEntry(
@@ -162,7 +164,8 @@ class PersonalDataManagerImpl @Inject constructor(
                     "memory_evidence",
                     "memory_item",
                     "review_card",
-                    "exercise_attempt"
+                    "exercise_attempt",
+                    "learning_track_preference"
                 )
                 for (table in personalTables) {
                     db.execSQL("DELETE FROM `$table`")

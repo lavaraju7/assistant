@@ -232,6 +232,9 @@ class ModelRepositoryImpl @Inject constructor(
         if (!catalogModel.isMultiFile) {
             return@withContext registerDownloadedModel(catalogModel, downloadedFiles.single())
         }
+        if (catalogModel.archive != null) {
+            return@withContext registerArchiveModel(catalogModel, downloadedFiles)
+        }
         val specs = catalogModel.downloadFiles
         if (downloadedFiles.size != specs.size || downloadedFiles.any { !it.isFile }) {
             downloadedFiles.forEach { it.delete() }
@@ -255,12 +258,59 @@ class ModelRepositoryImpl @Inject constructor(
         recordAndSmokeTest(catalogModel, folder, specs.sumOf { File(folder, it.fileName).length() })
     }
 
+    /**
+     * Installs a model published as an archive (decision 48): checks the archive's SHA-256,
+     * extracts only the listed files into a staging folder, checks each, then swaps the folder
+     * into place. Recovering an already-extracted folder only re-checks its files.
+     */
+    private suspend fun registerArchiveModel(
+        catalogModel: CatalogModel,
+        downloadedFiles: List<File>
+    ): DomainResult<InstalledModel> {
+        val archive = catalogModel.archive ?: return DomainResult.Failure("No archive for ${catalogModel.displayName}")
+        val folder = File(modelsDir, catalogModel.fileName)
+
+        val recoveringInPlace = downloadedFiles.size == catalogModel.files.size &&
+            downloadedFiles.all { it.parentFile?.canonicalPath == folder.canonicalPath }
+        if (recoveringInPlace) {
+            catalogModel.files.firstOrNull { spec ->
+                val f = File(folder, spec.fileName)
+                !f.isFile || !sha256Of(f).equals(spec.sha256.trim(), ignoreCase = true)
+            }?.let { spec ->
+                folder.deleteRecursively()
+                return DomainResult.Failure("SHA-256 checksum mismatch for ${spec.fileName}")
+            }
+            return recordAndSmokeTest(catalogModel, folder, catalogModel.files.sumOf { File(folder, it.fileName).length() })
+        }
+
+        val archiveFile = downloadedFiles.singleOrNull()?.takeIf { it.isFile }
+            ?: return DomainResult.Failure("The download of ${catalogModel.displayName} is missing")
+        if (!sha256Of(archiveFile).equals(archive.sha256.trim(), ignoreCase = true)) {
+            archiveFile.delete()
+            return DomainResult.Failure("SHA-256 checksum mismatch for ${archive.fileName}")
+        }
+
+        val staging = File(modelsDir, "${catalogModel.fileName}.extracting")
+        val extracted = com.assistant.data.models.install.ArchiveExtractor.extractTarBz2(archiveFile, staging, catalogModel.files)
+        archiveFile.delete()
+        if (extracted is com.assistant.data.models.install.ArchiveExtractor.Result.Failure) {
+            return DomainResult.Failure(extracted.message)
+        }
+        if (folder.exists()) folder.deleteRecursively()
+        if (!staging.renameTo(folder)) {
+            staging.copyRecursively(folder, overwrite = true)
+            staging.deleteRecursively()
+        }
+        return recordAndSmokeTest(catalogModel, folder, catalogModel.files.sumOf { File(folder, it.fileName).length() })
+    }
+
     override suspend fun findUnregisteredModelFile(catalogModel: CatalogModel): File? = withContext(Dispatchers.IO) {
         if (installedModelDao.getModel(catalogModel.id) != null) return@withContext null
         val target = File(modelsDir, catalogModel.fileName)
         if (catalogModel.isMultiFile) {
             target.takeIf { folder ->
-                folder.isDirectory && catalogModel.downloadFiles.all { File(folder, it.fileName).let { f -> f.isFile && f.length() > 0 } }
+                // The installed files: for an archive model these are what was extracted, not the archive.
+                folder.isDirectory && catalogModel.files.all { File(folder, it.fileName).let { f -> f.isFile && f.length() > 0 } }
             }
         } else {
             target.takeIf { it.isFile && it.length() > 0 }

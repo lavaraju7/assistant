@@ -9,6 +9,7 @@ import com.assistant.data.db.dao.ChunkDao
 import com.assistant.data.db.dao.DocumentDao
 import com.assistant.data.db.dao.ExerciseAttemptDao
 import com.assistant.data.db.dao.InstalledModelDao
+import com.assistant.data.db.dao.LearningPreferenceDao
 import com.assistant.data.db.dao.MemoryDao
 import com.assistant.data.db.dao.RecordingDao
 import com.assistant.data.db.dao.ReviewCardDao
@@ -25,6 +26,7 @@ import com.assistant.data.db.entity.ChunkFtsEntity
 import com.assistant.data.db.entity.DocumentEntity
 import com.assistant.data.db.entity.ExerciseAttemptEntity
 import com.assistant.data.db.entity.InstalledModelEntity
+import com.assistant.data.db.entity.LearningTrackPreferenceEntity
 import com.assistant.data.db.entity.MemoryEvidenceEntity
 import com.assistant.data.db.entity.MemoryItemEntity
 import com.assistant.data.db.entity.RecordingEntity
@@ -57,9 +59,10 @@ import com.assistant.data.db.entity.UserProfileEntity
         MemoryItemEntity::class,
         MemoryEvidenceEntity::class,
         ReviewCardEntity::class,
-        ExerciseAttemptEntity::class
+        ExerciseAttemptEntity::class,
+        LearningTrackPreferenceEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -78,6 +81,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun reviewCardDao(): ReviewCardDao
     abstract fun exerciseAttemptDao(): ExerciseAttemptDao
+    abstract fun learningPreferenceDao(): LearningPreferenceDao
 
     companion object {
         const val DATABASE_NAME = "assistant.db"
@@ -329,6 +333,23 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_attempt_exercise_id` ON `exercise_attempt` (`exercise_id`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_attempt_session_id` ON `exercise_attempt` (`session_id`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_attempt_completed_at` ON `exercise_attempt` (`completed_at`)")
+            }
+        }
+
+        /** M10 Task 2: learning track preferences. Adds a table only; no existing data changes. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `learning_track_preference` (
+                        `track` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `weight_percent` INTEGER NOT NULL,
+                        `objectives` TEXT NOT NULL,
+                        `preferred_minutes` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`track`)
+                    )
+                """.trimIndent())
             }
         }
     }

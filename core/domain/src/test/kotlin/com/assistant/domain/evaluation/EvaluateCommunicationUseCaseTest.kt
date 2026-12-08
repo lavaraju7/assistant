@@ -248,6 +248,49 @@ class EvaluateCommunicationUseCaseTest {
     }
 
     @Test
+    fun testSavedAssessmentFeedsSkillsWhenTheSessionIsKnown() = runTest {
+        val learning = com.assistant.domain.learning.FakeLearningRepository()
+        val withIntake = EvaluateCommunicationUseCase(
+            llmEngine = fakeLlmEngine,
+            coachingPackRepository = fakeCoachingPackRepository,
+            evaluationRepository = fakeEvaluationRepository,
+            modelRepository = fakeModelRepository,
+            skillIntake = com.assistant.domain.learning.SkillIntake(learning)
+        )
+        fakeLlmEngine.outputsQueue.add(validJson)
+
+        val completed = withIntake.execute(
+            EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_123", sessionId = "session_1")
+        ).toList().last()
+
+        assertTrue(completed is EvaluationProgress.Completed)
+        val scored = (completed as EvaluationProgress.Completed).record.report.dimensions.map { it.key }.toSet()
+        assertEquals(scored, learning.observations.map { it.skillId }.toSet())
+        assertTrue(learning.observations.all { it.sessionId == "session_1" })
+        // Names come from the rubric, not the raw key.
+        assertEquals("Clarity", learning.skills.value.getValue("clarity").name)
+    }
+
+    @Test
+    fun testSavedAssessmentDoesNotFeedSkillsWithoutASession() = runTest {
+        val learning = com.assistant.domain.learning.FakeLearningRepository()
+        val withIntake = EvaluateCommunicationUseCase(
+            llmEngine = fakeLlmEngine,
+            coachingPackRepository = fakeCoachingPackRepository,
+            evaluationRepository = fakeEvaluationRepository,
+            modelRepository = fakeModelRepository,
+            skillIntake = com.assistant.domain.learning.SkillIntake(learning)
+        )
+        fakeLlmEngine.outputsQueue.add(validJson)
+
+        val completed = withIntake.execute(EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_123")).toList().last()
+
+        assertTrue(completed is EvaluationProgress.Completed)
+        assertTrue(learning.observations.isEmpty())
+        assertEquals(1, fakeEvaluationRepository.savedAssessments.size)
+    }
+
+    @Test
     fun testEvaluateCommunicationRetriesOnValidationFailureAndSucceeds() = runTest {
         // Attempt 1: Output with fabricated quote that fails validation
         val invalidAttempt1 = """

@@ -37,5 +37,22 @@ data class SpeechReport(
     val observations: List<SpeechObservation>,
     val positives: List<String>,
     val improvementAreas: List<String>,
-    val metricsVersion: Int = 1
+    val metricsVersion: Int = 1,
+    /**
+     * True when word times were spread over each chunk by the app because the recogniser gave
+     * none (Whisper); replay then labels timing as approximate (DR4, decision 40). Defaults to
+     * true so reports stored before P2.1, all from Whisper, are treated cautiously.
+     */
+    val wordTimingEstimated: Boolean = true,
+    /**
+     * Share of words (0–1) whose times came from forced alignment (P2.2, AS1); null when the
+     * speech-timing model was not used. The rest were interpolated.
+     */
+    val alignedWordShare: Double? = null,
+    /** Held, flat voiced sounds that may be "um"/"uh" the transcript dropped; low confidence (AS3). */
+    val possibleFillers: List<PossibleFiller> = emptyList(),
+    /** Runs of speech between pauses (AS4); null in reports made before P2.2. */
+    val breathGroups: Measured<BreathGroupMetrics>? = null,
+    /** Per-sentence pitch range and flat-pitch stretches (AS5); null in reports made before P2.2. */
+    val pitchDetail: Measured<PitchDetailMetrics>? = null
 )

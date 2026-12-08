@@ -297,12 +297,12 @@ class DeviceSpeechAnalyticsTest {
 
         // 3. Scroll to Fluency Card and Acoustics Card
         composeTestRule.onNodeWithText("Fluency & Disfluency").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("2 fillers").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Transcript with Highlights").assertIsDisplayed()
+        composeTestRule.onNodeWithText("2 fillers").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Transcript with Highlights").performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Acoustic Measurements").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Median Pitch: 160 Hz").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Mean Loudness: -22.4 dBFS").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Median Pitch: 160 Hz").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Mean Loudness: -22.4 dBFS").performScrollTo().assertIsDisplayed()
 
         // Verify uncalibrated mic disclosure text (F6.6 requirement)
         composeTestRule.onNodeWithText(

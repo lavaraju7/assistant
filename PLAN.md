@@ -259,17 +259,261 @@ Acceptance
 
 ---
 
+## M10 — Personalized home (complete, 2026-12-06; device checks done in M11 Task 11)
+
+**Status:** written 2026-12-06 from the "Homepage Redesign — Product & Implementation Specification" and approved by the owner the same day, with the recommended answers to O1–O4 (see the end of this section). Task 1 (docs) is done; nothing in code is built. Starts after the Phase 1 sign-off checks pass and before P2.1.
+
+**Goal:** Home answers "what should I practise today, why, and am I improving?" One recommended activity driven by the user's own track priorities, separate communication and interview progress with an honest combined view, and a way back into unfinished sessions. Everything stays offline, deterministic and inside the existing five modules.
+
+**What already exists (reuse, do not rebuild):** `LearningEngine.rankExerciseRecommendations` (due review cards → weakest non-provisional skill → least recently practised), the provisional-skill rule, Leitner review cards, the Progress dashboard's split between measured and AI-judged results, the Today's Practice card, `InterviewEngine.resume`, `ModelResidencyManager.loadedModel`, and Home links to every feature.
+
+**How the brief's suggested services map here** (no new modules, no service per box, AGENTS.md "Keep it simple"):
+
+| Brief | Here |
+|-------|------|
+| RecommendationService | `domain.learning.ActivityRanker`, pure functions that replace `rankExerciseRecommendations` |
+| ProgressAggregationService | `domain.learning.ProgressAggregator`, pure functions |
+| LearningPreferenceService | `LearningPreferencesRepository` port in `:core:domain`, Room implementation in `:core:data` |
+| SessionHistoryService | one new query on the existing `SessionRepository` |
+| HomeDashboardService | `HomeViewModel` (already combines the flows into one `HomeUiState`) |
+| The nine UI components | private composables in `feature.home` |
+
+### Requirements (docs/SPEC.md section 9, summarized)
+
+H1 Learning tracks: Communication and Interview, each with on/off, a share of a percentage priority split (decision 26), chosen objectives, and preferred session length. At least one track must be on. Changing them affects future recommendations only and never deletes history.
+H2 Deterministic recommendation from: track preferences, due review cards, weak non-provisional skills, recent practice balance, unpractised activities, and the models installed. Every reason is built from stored data only (E6, decision 8).
+H3 Each recommendation carries: activity id and type, track, target skill, reason, estimated minutes, score, required model role, required pack id (if any), and the time it was computed.
+H4 Typed fallbacks: first-time user (starting assessment), returning user with no personal signal (general practice), missing model (names it and offers activities that can run), nothing eligible (empty state).
+H5 Progress per track from non-provisional AI-judged skills; measured speech metrics are shown beside it as trends, never mixed into it (Hard Rule 5). Interview progress is broken down by mode (technical, behavioural, scenario).
+H6 Combined progress = priority-weighted mean of the tracks that have enough data, with weights normalized over those tracks. It is marked provisional when any enabled track lacks data and hidden when none has data. A track without data is left out, never counted as zero. Practice completed is shown separately from measured skill.
+H7 Continue learning: the most recent resumable session (an interview with an unanswered question, or a chat), opened in its own screen.
+H8 Model status with three states: loaded and ready, installed but not loaded (normal; loads when needed), required model missing.
+H9 Home order: header and status → today's practice → progress → continue learning → practice modes (grouped by track) → secondary resources. First-time users see track setup and a starting activity instead of empty progress.
+
+### Tasks
+
+1. **Docs first.** *(Done 2026-12-06.)* H1–H9 added to docs/SPEC.md section 9. ARCHITECTURE.md section 11 gained the activity-ranking and progress-aggregation rules, which apply from Task 4 and Task 5. Decisions 22–25 added to section 17.
+2. **Track preferences (domain + storage).** *(Done 2026-12-06; device tests pending.)* `LearningTrack`, `LearningObjective` (the mockup's five objectives, each tied to one track), `TrackPreference` (enabled, weight percent, objectives, preferred minutes), `LearningPreferences` with its rules and split-preserving edits, and the `LearningPreferencesRepository` port. Room table `learning_track_preference`, migration 5 → 6, exported schema, migration test. Included in data export and delete-everything. Nothing saved reads as null (first-time user); the default is both tracks on at 50/50.
+3. **Activity catalog.** *(Done 2026-12-06.)* `PracticeActivity` and `PracticeActivityCatalog` in `domain.practice`: 9 drills (track and objectives assigned per drill; minutes = speaking time rounded up + 4 for feedback; no model required), AI Conversation (10 min) and the three interview modes (15 min each), which need a chat model, with the fallback chat model accepted. `missingRoles`/`isAvailableWith` keep that rule in one place. The `no_fillers` drill no longer targets `fluency`, which is not a skill id anywhere.
+3a. **Skill intake.** *(Approved and done 2026-12-06; device check pending.)* Built as `SkillIntake` in `domain.learning`, called by both evaluation use cases right after a successful save when the request has a session. Practice recordings now save a completed PRACTICE session (`PracticeSessions`). The evaluation screen finds the session from the chat turn or the practice recording. History opens each session type in its own screen (part of Task 6, pulled forward because practice sessions now appear there). Speech metrics were deliberately left out: they stay measured values in speech reports (Hard Rule 5). The original proposal follows. **Proposal:** Nothing in the app turns assessments into skill observations. `recordObservations`, `saveSkill` and `saveReviewCard` are called only by tests, and recurring-mistake detection is never run. In the real app, skills and review cards therefore stay empty. Tasks 4 and 5 rank and aggregate from skills, so without this they can only ever fall back. Proposed: one domain use case, called after every validated assessment is saved (communication and interview content) and after each speech report. It records one observation per scored dimension (evidence = the quoted evidence; nothing for "not assessable"), recomputes each touched skill with `LearningEngine.computeSkillStatus`, creates or updates review cards for weak non-provisional skills, and runs recurring-mistake detection. Unit tests for each step, plus a device check that a real practice session updates Progress.
+4. **ActivityRanker.** *(Done 2026-12-06; not yet used by any screen, which is Task 9.)* Built in `domain.learning` with `RankingInput`, `RecommendationResult` (`Recommended` with an optional `blocked` activity and its missing roles, or `NothingEligible`), and typed `RecommendationReason`s, including `StartingPoint`. The reason is picked by precedence (ARCHITECTURE.md section 11). The original spec follows. Filter out disabled tracks and activities whose required model role is not installed. Score each remaining activity as a weighted sum of: review card due (and how overdue), weakness (5 − level, non-provisional skills only), track priority weight, a focus-skill match, a balance term (track and activity time since last practised), and an exploration term (never tried). Factor weights are named constants in one place. Ties break by activity id so the result is reproducible. Pick the top one; the reason comes from the factor that contributed most. Return a sealed result: `Recommended` or one of the H4 fallbacks. JVM tests: due review beats a weak skill; a disabled track is never chosen; a missing model is excluded and named in the fallback; a high-priority track wins when signals are equal; one response does not change the ranking (provisional skills ignored); the same inputs always give the same output.
+5. **ProgressAggregator.** *(Done 2026-12-06; not yet used by any screen, which is Task 9.)* Built in `domain.learning`. It returns a `ProgressOverview` with a `TrackProgress` per track (level, established and provisional skill counts, sessions assessed, activities completed), `ModeProgress` per interview mode, and `CombinedProgress` (`Hidden`, or `Shown` with included tracks and a provisional flag). Interview-by-mode re-rates each skill from that mode's observations with the same provisional rule. Activities completed: drills from exercise attempts, conversations from chat sessions, interviews from non-cancelled interview sessions. The original spec follows. Track values (mean band of non-provisional skills in the track, 1–5), interview by mode (from assessments grouped by `Session.mode`), combined value per H6, provisional and hidden flags, plus activity counts kept separate. JVM tests: no data → hidden; one track with data → provisional and equal to that track; weights normalized; a disabled track is excluded; a track without data never contributes zero.
+6. **Resumable session query.** *(Done 2026-12-06; device check pending.)* Built as a pure rule, `ResumableSessions.mostRecent` in `domain.session`, rather than a repository query; Home will call it in Task 9. It uses `InterviewEngine.isAwaitingAnswer`, which reads the saved interview phase, because interview sessions keep the ACTIVE status even after they finish. The interview route takes an optional `sessionId`, and `InterviewViewModel` resumes at the waiting question with the pack and settings restored. History sends an unfinished interview there and a finished one to its report. The original spec follows. `SessionRepository.getMostRecentResumable()` (an `ACTIVE` interview with a pending question, else the latest chat). Route an interview to the interview screen with `sessionId`; check `InterviewViewModel` can resume from an id and add that if it cannot. Tests for the query and the route choice. (The History routing fix was done in Task 3a. History currently sends interviews to their report; switch an unfinished one to the interview screen here.)
+7. **Model status.** *(Done 2026-12-06; device check pending.)* `ModelAvailabilityRule` in `domain.model` returns `LOADED`, `INSTALLED_NOT_LOADED` or `MISSING`, with the checked and missing roles. An activity that needs no model checks the chat model. The chat-fallback rule (`ModelRole.isSatisfiedBy`) now lives there and is shared with `PracticeActivity`. The Home header shows the three states from string resources and never shows "ready" when the model is missing. Loaded state is a snapshot of `ModelResidencyManager.isLoaded`, which has no stream. Home checks the chat model until Task 9 passes the recommended activity's roles. The Home view-model test for each state moves to Task 9, which needs those fakes anyway; the rule itself is fully unit-tested. The original spec follows. Expose installed roles and the loaded model in `HomeUiState`; show the three H8 states, checked against the role the recommended activity needs, not only the chat model. ViewModel test for each state.
+8. **Preferences UI.** *(Done 2026-12-06; device check pending.)* There is one stateless `LearningPrioritiesEditor` (`feature.goals`), with track cards, a 10–90% split slider shown only when both tracks are on, objectives for the enabled tracks, and session-length chips. Onboarding uses it as step 3 of 4 and saves the priorities when onboarding finishes. The `LearningPrioritiesScreen` (route `learning_priorities`) opens from a Profile card and closes on save. The mockup's objective "Speak with clarity and confidence" is worded "Speak with clarity" (Hard Rule 7). The original spec follows. An onboarding step after the profile (pick tracks and priority; both on by default, priorities not forced equal), and a "Learning priorities" card on the Profile screen that opens the same editor. Strings in resources.
+9. **Home restructure.** *(Done 2026-12-06; device check pending.)* Split into four parts.
+   - **9a.** `PracticeStatsCalculator`: day streak, estimated minutes, sessions this week (decision 29).
+   - **9b.** `HomeViewModel` rebuilt on `ActivityRanker`, `ProgressAggregator`, `ResumableSessions`, `ModelAvailabilityRule` (checking the recommended activity's roles) and the stats. First-time means no priorities saved. Greeting by local time.
+   - **9c.** `HomeScreen` layout: header with greeting and model status, a setup card for first-time users, today's practice with typed reasons worded from resources (AI ratings labelled), and progress rings filled from 1–5 bands with streak, time and week tiles.
+   - **9d.** Continue learning; a bottom bar (Home, Practice, Progress, Library) with `navigateToTab`; a new `PracticeHubScreen` with the modes grouped by track and resources as compact rows. `Destinations.sessionRoute` and `activityRoute` are shared by History, Continue and Start.
+   The Recommended drills list still uses the old drill ranking. The original spec follows. Lay Home out in the H9 order. Today's Practice shows track, focus skill, reason, minutes and a Start button that opens the activity directly. Two progress cards (each opens the Progress dashboard at its section) and the combined line with its provisional label. Continue learning (hidden when there is nothing to resume). Practice modes grouped Communication / Interview. Resources as compact secondary links. First-time state per H9. Recomputing the recommendation on every state change must not create sessions or activities. `HomeViewModelTest` covers first-time, returning, missing-model and no-data states.
+10. **Validation.** `./gradlew build`, offline guard tests, and a device check in airplane mode.
+
+### Acceptance
+
+- [ ] Track preferences can be set in onboarding and changed later; history is untouched afterwards (migration test plus device check).
+- [ ] The recommendation follows priorities, weaknesses and due reviews (ranker unit tests) and only offers activities whose models are installed.
+- [ ] Start opens the recommended activity; Continue opens an unfinished interview at its pending question; History opens each session type in the right screen.
+- [ ] Combined progress follows the documented formula; it is provisional when data is missing and hidden when there is none (aggregator unit tests).
+- [ ] Device check, fresh install: a first-time user sees track setup and a starting activity, with no empty charts.
+- [ ] Device check: with the chat model deleted, Home names the missing model and still offers speaking practice.
+- [ ] Device check: every existing feature is reachable from Home.
+- [ ] Offline guard tests pass; the device check above is done in airplane mode.
+
+### Owner decisions (answered 2026-12-06)
+
+| # | Question | Answer |
+|---|----------|--------|
+| O1 | Placement | After the Phase 1 sign-off checks pass, before P2.1. It builds only on M8 data and makes P2.4 easier to show. |
+| O2 | Progress units | 1–5 bands with "based on N sessions", never percentages (A5, F12.3). Decision 23. |
+| O3 | Starting assessment | Existing activities only, one at a time, labelled "Starting point": the `explain_60s` drill for Communication, a technical interview for Interview. The higher-priority enabled track goes first (Communication on a tie); the other track's starting point follows once the first is done. No new evaluation flow. Decision 24. |
+| O4 | Ranking change | Replace the fixed three-tier order with weighted scoring that is still deterministic. Decision 22 (amends decision 8). |
+| O5 | Mockups (2026-12-06) | Priority is a percentage split (decision 26). Progress keeps the mockup layout but shows 1–5 bands. **Bottom navigation bar: add it in M10** (Home / Practice / Progress / Library; decision 28). **Day streak and practice hours: add them**; hours are labelled as an estimate (decision 29). "Delivery & Confidence" becomes "Delivery" (Hard Rule 7). The mockup's model list (Qwen 3.5, GLM, Kimi) is catalog data and out of scope: no new model integrations (brief section 12). |
+
+---
+
+## M11 — Screen redesign from the owner's mockups (complete, 2026-12-06)
+
+**Status:** drafted and approved 2026-12-06, with the recommended answers to R1–R6 (table at the end). **Started the same day at the owner's request, before M10's remaining device checks** (this overrides the order in R6 / decision 35). Task 1 (docs) is done. Tasks 2 and 3 are written; their build and tests are in progress.
+
+**Goal:** bring the seven screens M10 did not cover into line with the owner's ten-screen mockup set (2026-12-06): Progress dashboard, Communication progress, Speaking practice, Session feedback, Recommended drills, Knowledge library and Model management. Home, Practice, Learning priorities and the bottom bar were done in M10. This is a presentation milestone: it reuses the M10 domain pieces (`ProgressAggregator`, `ActivityRanker`, `PracticeStatsCalculator`, `ModelAvailabilityRule`) and adds no model, network or evaluation feature.
+
+**Rules that shape every screen here** (unchanged; they decide where the mockups are followed literally):
+- AI ratings are 1–5 bands with "based on N sessions", never percentages (A5, F12.3, decision 23). Rings and bars keep the mockup's look but are filled from the band.
+- Measured speech values (pace in words per minute, pauses, fillers) and AI ratings sit in visibly separate sections and are never averaged together (Hard Rule 5).
+- A change is shown only when a rule finds one: no "+9%" made from two single answers (Hard Rule 6).
+- Nothing about confidence or personality: "Confidence & Delivery" becomes "Delivery" (Hard Rule 7).
+- No new models: the mockup's model list is illustrative; Model management shows the catalog (brief section 12).
+
+### What each mockup asks for, and the gap
+
+| Screen | Mockup | Today | Gap |
+|--------|--------|-------|-----|
+| Progress dashboard | Overview / Communication / Interview tabs. Overall ring with change vs last 7 days; sessions, practice time and day-streak tiles; per-track bars; "Recent improvement" list | One long list: measured trends, AI skill sections, recurring weaknesses, exercise counts, plus the M10 stat tiles | Tabs; overview layout; weekly change rule; recent-improvement list |
+| Communication progress | Overview / Skills / Trends tabs; a bar per skill with its change | AI skill rows on the dashboard only | New screen: skills tab with measured and AI sections; trends tab with the existing charts |
+| Speaking practice | Mode chip and "1 / 5" counter; large question card; waveform; timer "00:00 / 05:00"; round mic button between restart and notes buttons | Exercise card, level meter, wide Record button | Layout; counter depends on R4 |
+| Session feedback | Overall ring; one-line verdict; tappable detailed rows with bars per dimension | Evaluation screen with dimension bands, strengths, problems, example, exercise | Layout; overall figure and verdict depend on R2, R3 |
+| Recommended drills | All / Communication / Interview / Revision filters; rows with track, minutes, reason tag, play button | Old drill-only list (`rankExerciseRecommendations`) | Switch to `ActivityRanker.rank`; filters; reason tags |
+| Knowledge library | Search; folders with document counts | Search and a flat document list | Folders depend on R5 |
+| Model management | "System ready, N models installed" banner; rows with size, Active badge, overflow menu | Catalog and installed list with actions | Banner from `ModelAvailabilityRule`; row layout |
+
+### Tasks
+
+1. **Docs.** *(Done 2026-12-06.)* Screen requirements S1–S7 are in docs/SPEC.md section 10, and decisions 30–35 in ARCHITECTURE.md section 17.
+2. **Shared components** *(written 2026-12-06 in `ui/components/RatingComponents.kt`; Home now uses the shared `BandRing`)* in `ui.components`: `BandRing` (moved from Home), `BandBar` (a labelled bar filled from a band, with "based on N sessions"), `MeasuredValueRow` (value with unit and its trend), and a segmented `TabRow` styled like the mockups. Compose previews for each.
+3. **Change rule (domain).** *(Written 2026-12-06 as `ProgressChange` in `domain.learning`.)* It also requires new observations from at least two sessions within the 7 days; without that, one answer on an established skill could pass 0.3 band. The original spec follows. `ProgressAggregator` gains "level as of a date": skills recomputed from observations up to then, using the same provisional rule. Track and combined changes over 7 days are reported only when both ends have established skills and the difference reaches the threshold chosen in R1. "Recent improvement" lists skills whose `SkillTrend` is `IMPROVING`. JVM tests: no change shown from provisional data; a single answer never creates a change; the threshold is respected.
+4. **Progress dashboard.** *(Written 2026-12-06; build and device check pending.)* `ProgressViewModel` adds the tab, `ProgressOverview`, `ProgressChanges`, recent improvements, and recurring weaknesses split by track. The dashboard now has three tabs.
+   - **Overview:** the overall ring with its 7-day change or "No change to show yet", practice activity tiles, track bars, recent improvement, and exercise completion.
+   - **Communication:** the measured speech metrics, then the AI-rated communication skills under their "AI model opinions" header, then communication weaknesses.
+   - **Interview:** interview by mode, then the AI-rated interview skills with the same header, then interview weaknesses.
+   Nothing was deleted. The original spec follows. Tabs: Overview (overall ring, change, stat tiles, track bars, recent improvement), Communication and Interview (opening the per-track screens). Existing measured trends and recurring weaknesses move under the track tabs, not deleted. ViewModel tests for empty, provisional and full states.
+5. **Communication progress screen** *(Written 2026-12-06; build and device check pending.)* `TrackProgressScreen(track)` at route `track_progress/{track}`, opened from a button at the top of each dashboard track tab. It reuses `ProgressViewModel` (new `TrackTab` state) and the dashboard's chart pieces, now `internal`.
+   - **Overview:** the track ring, its 7-day change, sessions assessed and practised, interview by mode (Interview only), and the track's recurring weaknesses.
+   - **Skills:** for Communication only, a measured section (latest value with unit and period averages); then AI-rated skills as band bars with session counts and passing changes, under the "AI model opinions" header.
+   - **Trends:** the existing charts.
+   The original spec follows. (and the same pattern for Interview, by mode): Overview (track level, sessions, recurring weaknesses), Skills (measured section with units, then AI-rated section with bands), Trends (existing charts).
+6. **Recommended drills.** *(Written 2026-12-06; build and device check pending.)* The list starts with exactly what Home recommends (`ActivityRanker.recommend`, including starting points), then the rest of `ActivityRanker.rank`. It has All, Communication, Interview and Revision filters (Revision = review due). Rows show an icon, title, track · minutes, a reason tag, the full reason (wording shared with Home via `feature/home/RecommendationText.kt`) and a play button. Activities needing a missing model stay listed but cannot start. `LearningEngine.rankExerciseRecommendations` and `ExerciseRecommendation` are removed. Its unit test is dropped as covered by `ActivityRankerTest`; the M8 device test now asks `ActivityRanker`. The original spec follows. Use `ActivityRanker.rank` so the list matches Home; filter chips; reason tags worded from `RecommendationReason`; a play button opens `Destinations.activityRoute`. Retire `LearningEngine.rankExerciseRecommendations` once nothing uses it, with its tests moved or removed and decision 22 noted.
+7. **Session feedback.** *(Written 2026-12-06; build and device check pending.)* `FeedbackSummaries.of(report)` in `domain.evaluation` gives the mean of the scored bands (not-assessable ones excluded; rounded to one decimal), the top dimension (ties go to the first listed) and a verdict level (≥4 strong, ≥3 solid, ≥2 developing, else early). It returns null when nothing was scored, so no headline is shown. The screen opens with an "AI rating" ring and a fixed verdict sentence naming the top dimension. "Detailed feedback" follows, with an AI-opinion badge and one tappable band bar per dimension that shows its rationale and quoted evidence. Strengths, problems, the improved example, the exercise and the thumbs feedback stay below; the provenance card moves to the end. The original spec follows. Restyle the evaluation screen: headline per R2/R3, tappable dimension rows with `BandBar` that open the existing detail (evidence, problem, suggestion). Strengths, improved example and exercise stay below. "AI rating" label kept.
+8. **Speaking practice.** *(Written 2026-12-06; build and device check pending.)* The exercise title is now a chip with "Change exercise" beside it. The prompt is a large centred question card with the description under it. The status pill, timer, target bar, waveform, level meter, playback and analyse flow are unchanged. Controls are three round buttons with short labels: Record again (reset), Record / Pause / Resume (large, centre) and Done (stop). The labels use the old string resources, so `DevicePracticeVisualTest` still finds them. The mockup's "notes" button has no existing feature, so that slot is Done. The "Target: N s" chip was removed because the timer already shows the target. Consent, permission and recording logic were not touched. The original spec follows. Restyle around the question card, waveform and round mic button; keep consent, permission, pause/resume and analysis flows unchanged. The counter per R4.
+9. **Knowledge library.** *(Written 2026-12-06; build and device check pending.)* The opening view is one folder row per F8.14 category in fixed order, with its document count. An "Other" folder appears only when an older document's category is outside the list, so nothing is hidden. Case-insensitive matching, so "Technical Knowledge" files with "technical knowledge". Tapping a folder lists its documents with "All folders" and the system back gesture to return. Search covers every document wherever you are. Import, open, re-index and delete are unchanged. Logic is in `KnowledgeLibraryUiState` (`KnowledgeLibraryUiStateTest`). The original spec follows. Folders per R5 with counts; tapping a folder shows its documents; search across all.
+10. **Model management.** *(Written 2026-12-06; build and device check pending.)* The screen opens with a status banner from `ModelAvailabilityRule`, which checks the chat model plus every installed role. It reads "System ready — N models installed…" (noting whether one is loaded now), or "No chat model installed" with what to do. Below are the installed models as compact rows: icon, name, size and runtime, role chip, a green "Active" badge when the residency manager has that model loaded (a snapshot), the incompatible warning, and Delete in an overflow menu. Storage, the download catalog and import follow. `ModelManagerViewModelTest` +3. The original spec follows. Banner from `ModelAvailabilityRule` over all installed roles; rows with size and an Active badge for the model the residency manager has loaded; existing actions in an overflow menu.
+11. **Validation.** `./gradlew build`, offline guard, ViewModel tests per screen; device walkthrough in airplane mode in portrait and landscape, light and dark.
+
+### Acceptance
+
+- [ ] Each of the seven screens matches its mockup's structure, with the deviations listed under "Rules" and the R answers, checked side by side on the device.
+- [ ] No percentage is shown for an AI rating anywhere in the app (grep for `%` in progress and feedback strings, plus a device check).
+- [ ] Measured and AI-rated values never share a bar, ring or average (code review plus `ProgressAggregatorTest`).
+- [ ] No change indicator comes from provisional data (unit tests).
+- [ ] Recommended drills and Home show the same top activity for the same data (ViewModel test).
+- [ ] All existing features still reachable; consent, permission and recording flows unchanged (device check).
+
+### Owner decisions (answered 2026-12-06)
+
+| # | Question | Answer |
+|---|----------|--------|
+| R1 | Change indicators | A 7-day change in band units ("+0.4 vs last 7 days"), shown only when both ends have established skills and the change is at least 0.3 band. Decision 30. |
+| R2 | Session feedback headline | One "AI rating x.x / 5" ring: the mean of that assessment's scored bands. Decision 31. |
+| R3 | Verdict line | Fixed sentences from string resources, chosen by the mean band and the top-rated dimension. No model-written text. Decision 32. |
+| R4 | Speaking practice counter | No "1 / 5" counter; one prompt per drill. Prompt sets are a later, separate decision. Decision 33. |
+| R5 | Library folders | Folders are the existing document categories (F8.14); no schema change. Decision 34. |
+| R6 | Placement | After M10's pending device checks, before P2.1. Decision 35. |
+| R7 | Practice tab (added 2026-12-06) | Practice only: five modes, then "Your practice" with Recommended drills and Session history. Decision 36. |
+
+---
+
 ## Phase 2 (after Phase 1 is complete; plan each in detail when started)
 
 | Milestone | Scope | Depends on |
 |-----------|-------|-----------|
-| P2.1 Delivery replay | Synchronized waveform, transcript, pause and filler markers (G2) | M4 data |
-| P2.2 Advanced speech | Better alignment, pause and hesitation classification, prosody, breath groups, pronunciation (G2) | P2.1, M1 findings |
+| P2.1 Delivery replay | Synchronized waveform, transcript, pause and filler markers (G2). **Planned in detail below; started 2026-12-06.** | M4 data |
+| P2.2 Advanced speech | Better alignment, pause and hesitation classification, prosody, breath groups, pronunciation (G2). **Planned in detail below; approved 2026-12-06.** | P2.1, M1 findings |
 | P2.3 Live coach | Real-time pace, pause and hesitation nudges from the VAD stream, rate-limited, configurable (G3) | M4 |
 | P2.4 Adaptive learning | Context-specific weaknesses, regression, exercise effectiveness, learning plan (G1) | M8 history |
 | P2.5 Interview simulation | Multi-stage loops, personas, follow-up trees, whiteboard and coding discussion, deep-dives (G4), coaching styles (G7) | M6 |
 | P2.6 Knowledge intelligence | Pack export, bundles, relations, conflict detection, quality assessment (G5) | M7 |
 | P2.7 Model personalization | Curation UI, export for external training, adapter load, evaluation, rollback (G6) | M5–M8 data; explicit owner go-ahead |
+
+## P2.1 — Delivery replay (started 2026-12-06)
+
+**Status:** planned 2026-12-06 when the owner asked to start Phase 2 straight after the M11 device fixes. **Tasks 1–6 done in code 2026-12-06; Task 7 device checks deferred by the owner.** The decisions below were confirmed by the owner on 2026-12-06. Device checks are deferred at the owner's request and listed under Acceptance.
+
+**Goal (G2, replay part only):** after a recording, the user can play it back and see, in sync, a waveform, the transcript with the current word highlighted, pause markers, and filler highlights, and can tap a word or a marker to jump there. The rest of G2 (better alignment, prosody, pronunciation) is P2.2.
+
+### What M4 gives us, and the gap (found 2026-12-06 reading code and the M11 device run)
+
+- `transcript_word` stores words with `startMs`/`endMs`, and the speech report stores pauses and fillers with times. Replay can be built on these.
+- **Gap 1, long recordings lose words.** `PracticeViewModel` sends the whole recording to Whisper in one `transcribe(pcm)` call. Whisper's encoder covers 30 s of audio, so a longer answer is likely cut: the owner's 36 s answer ended mid-sentence ("…but how"). To confirm on device with a 60 s answer.
+- **Gap 2, word times are estimates.** sherpa-onnx returns no timestamps for Whisper, so `SherpaAsrEngine` spreads words evenly over the audio it was given. Over one 36 s call this flattened pace (10 s windows all 120 wpm, CV 0.00). Transcribing per speech region bounds each estimate to that region.
+
+### Tasks
+
+1. **Docs.** SPEC section 11 (DR1–DR6 below), ARCHITECTURE section on replay data and timing honesty, decisions 38–41.
+2. **Transcribe per speech region.** A pure `AsrChunkPlanner` in `domain.speech` groups VAD speech segments into chunks of at most 28 s (splitting a longer segment), with JVM tests. `PracticeViewModel` transcribes each chunk with its `offsetMs` and joins the words. Fixes Gap 1 and bounds Gap 2.
+3. **Timing source.** `AsrWord` timing is labelled `MODEL` or `ESTIMATED` (from engine capabilities), stored with the recording; no schema change if the capability already says it, otherwise a migration with exported schema.
+4. **Waveform envelope.** A pure `WaveformEnvelope` (peak per bucket, about 100 buckets per minute, normalised 0–1) computed from the decrypted audio when replay opens; nothing new stored. JVM tests.
+5. **Delivery timeline.** A pure `DeliveryTimeline` builds words, pause bands and filler marks on one time axis and answers "which word is active at t" and "where does item i start", with JVM tests.
+6. **Replay screen.** `feature.replay`: waveform with pause bands and filler ticks, a playhead, the transcript with the active word highlighted and fillers marked, tap to seek, play/pause. Uses the existing encrypted playback. Opened from Speech Analytics ("Replay delivery"), which History's practice rows already open.
+7. **Validation.** JVM tests and `./gradlew build`; device checks listed below.
+
+### Requirements (docs/SPEC.md section 11)
+
+- **DR1** Replay plays the recording with a playhead on a waveform.
+- **DR2** The transcript highlights the word being spoken; tapping a word seeks there.
+- **DR3** Pauses show as bands on the waveform and fillers as marks, and tapping one seeks there.
+- **DR4** When word times are estimated, the screen says so ("Word timing is approximate"); it never presents estimates as measured (Hard Rule 3 spirit, Hard Rule 5).
+- **DR5** With the audio deleted by the retention policy, replay shows transcript and markers without playback, and says why.
+- **DR6** All of it works offline; nothing new leaves the device.
+
+### Acceptance
+
+- JVM tests for `AsrChunkPlanner`, `WaveformEnvelope` and `DeliveryTimeline`; `./gradlew build` passes; offline guard tests pass.
+- **Pending device verification (owner, later):** a 60 s answer is transcribed to the end; replay highlights words in step with the audio within about one second; tapping a pause or filler seeks there; the approximate-timing note shows with Whisper; replay of a recording whose audio was deleted.
+
+### Owner decisions (confirmed 2026-12-06)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| P1 | Chunk length for Whisper | At most 28 s per call, split on VAD speech regions. Decision 38. |
+| P2 | Store the waveform? | No: compute it from the audio when replay opens. Decision 39. |
+| P3 | Estimated word timing | Show replay anyway, labelled "approximate". Better alignment is P2.2. Decision 40. |
+| P4 | Where replay opens | From Speech Analytics, which History's practice rows open. Decision 41. |
+
+## P2.2 — Advanced speech (approved 2026-12-06)
+
+**Status:** drafted 2026-12-06 at the owner's request ("Start P2.2 planning"). The owner accepted the recommended Q1–Q5 the same day (decisions 42–46). Task 1 (docs) done; nothing in code is built.
+
+**Goal (rest of G2):** real word timing instead of estimates, filler and hesitation detection that works with Whisper, breath groups, and more detailed pitch and intonation. Everything is a measurement with its confidence, described rather than scored (F6.9, F6.10, Hard Rule 5).
+
+### Where we start (found 2026-12-06)
+
+- **Word timing is estimated.** With Whisper, sherpa-onnx returns no token timestamps in our build, so words are spread evenly over each chunk (P2.1, decision 40). It is not confirmed whether a newer sherpa-onnx can give Whisper timestamps; Task 2 checks.
+- **Fillers are missed.** M1 measured Whisper at 0 % filler recall (0/10 "um", 0/10 "uh"). Risk R1's fallback, an acoustic filled-pause detector, was never built; Phase 1 shipped the "may be underestimated" low-confidence label instead. The owner's 36 s device answer showed 0 fillers.
+- **The alternative recogniser exists.** M1 benchmarked the streaming Zipformer (71 MB, int8): exact token timestamps, all phrasal fillers ("you know" 5/5) and 5 of 20 "um"/"uh", but 25 % word error on interview speech against Whisper's 5.7 %. It is better at *when* and *what was hesitated*, worse at *which words*.
+- **Prosody today:** median pitch, spread in semitones, loudness, rhythm, and one intonation label per sentence (ARCHITECTURE.md 8.1).
+
+### Tasks
+
+1. **Docs.** SPEC section 12 (AS1–AS8 below), ARCHITECTURE section 8.3, decisions 42–46. **Done 2026-12-06.** (The MODELS.md entry moves to Task 3, where licence and hashes are verified.)
+2. **Timestamp check (desk, then device).** Read the sherpa-onnx source and changelog for the version in the catalog: can Whisper return token timestamps? If yes, Task 4 shrinks to using them. Record the answer in MODELS.md. **Desk check done 2026-12-06** (MODELS.md "Word timing"): Whisper token timestamps need a specially exported model we would have to host; the vendored library also has a **forced aligner** (word and phone times for a known transcript, MFA English model, CC BY 4.0). Owner chose the forced aligner (Q1b, decision 47); device timing still to run.
+3. **Aligner model in the catalog and MODELS.md.** The sherpa-onnx forced-alignment model `english-mfa-v3.1.0` (decision 47) as an optional download with a new role `ASR_ALIGNER` (model is data, Hard Rule 10); size, SHA-256 and licence verified from the release; CC BY 4.0 attribution shown in Model management, labelled "Speech timing (optional)". Residency: loaded after Whisper unloads, never both at once. **Done in code 2026-12-06** (archive install per decision 48; the model is not yet used by any engine, which is Task 4).
+4. **Forced alignment.** An engine adapter runs `ForcedAligner` on each P2.1 chunk with Whisper's text and returns the word and phone tiers. A pure `TranscriptAligner` in `domain.speech` maps the word tier back onto Whisper's words (punctuation and case differ; out-of-dictionary words come back as spoken noise): matched words take the aligner's times (`MODEL`), unmatched ones are interpolated between neighbours (`ESTIMATED`). Phone times are kept with the words for later use. JVM tests on scripted cases. Without the aligner installed, P2.1 behaviour stays. **Done in code 2026-12-06** with one change: phone times are returned by the engine but **not stored**, since phoneme analysis is out of P2.2 (decision 44) and storing them needs a schema change with no reader; per-word timing source is summarised as `SpeechReport.alignedWordShare` instead of a per-word column.
+5. **Acoustic filled-pause detector (R1 fallback).** A pure detector: voiced stretches of at least 250 ms, flat pitch and steady energy, not covered by a word. Reported as "possible filler (from the sound)" with low confidence, never merged into the word count. Works with Whisper alone. JVM tests on synthetic audio. **Done in code 2026-12-06:** `FilledPauseDetector` (runs of voiced 10 ms frames within ±1 semitone and ±4 dB, 250 ms–2 s, inside VAD speech; dropped when overlapping a text filler, or when measured word times put a word over most of it); stored as `SpeechReport.possibleFillers`; shown in the UI in Task 9.
+6. **Breath groups.** Speech runs between pauses: words, seconds and rate per group; very long runs noted as information. Pure, tested. **Done in code 2026-12-06:** `BreathGroups` (250 ms pause rule, words by midpoint or nearest group, text fillers excluded, groups of 10 s or more marked long; confidence medium with measured word times, low otherwise); `SpeechReport.breathGroups`.
+7. **Pitch and intonation detail.** Per sentence: pitch range in semitones and the final contour; stretches of at least 5 s with under 2 semitones of movement noted as "flat pitch" (described, not judged). Pure, tested on synthetic tones. **Done in code 2026-12-06:** `PitchDetail` (10th–90th percentile range per sentence with at least 200 ms voiced, final contour from the existing intonation label; flat stretches built from 1 s blocks, a single quiet block bridged); `SpeechReport.pitchDetail`.
+8. **Pause and hesitation classification v2.** Uses real timings, fillers from both sources and breath groups. Confidence may reach high only when word times are `MODEL` (F6.3 kept the cap at medium because times were estimates). **Done in code 2026-12-06:** possible fillers from the sound now count toward *hesitation*; confidence is high with measured word times and punctuation, otherwise medium with a note. Breath groups are **not** used: no rule tying them to pause labels could be justified without real data.
+9. **Report and UI.** `metricsVersion` 2 for new recordings (old ones keep their report). Speech Analytics gains breath-group and pitch-detail cards; replay shows detected fillers by source and real-versus-approximate timing per word. **Done in code 2026-12-06:** `METRICS_VERSION` 2; `feature.analytics.DeliveryDetailCards` (word-timing note, "likely filled pauses heard in the sound" line, Breath Groups and Pitch Detail cards with confidence badges, shown only for version 2 reports); replay draws sound fillers as a teal band with a legend and its timing note follows the aligned share (no note at 100 %, "measured for N %" otherwise, "approximate" without the model). Timing is summarised per recording, not per word (Task 4).
+10. **Validation.** JVM tests and `./gradlew build`; device checks listed below.
+
+### Requirements (docs/SPEC.md section 12)
+
+- **AS1** With the aligner installed, word times come from forced alignment of the transcript; words it cannot place are interpolated and labelled approximate.
+- **AS2** *Dropped by decision 47:* the forced aligner does not hear words missing from the transcript, so fillers Whisper drops come only from the acoustic detector (AS3).
+- **AS3** Without the aligner, likely filled pauses are found from the audio and shown as "possible" with low confidence; they never change the word count.
+- **AS4** Breath groups: words, length and rate of each run of speech between pauses.
+- **AS5** Per-sentence pitch range and intonation, and long flat-pitch stretches, are described in measured units; nothing about the speaker's state is inferred (F6.9, Hard Rule 7).
+- **AS6** Pause classification uses the better timings; its confidence follows the timing source.
+- **AS7** New metrics are stored under `metricsVersion` 2; older reports still open unchanged.
+- **AS8** All of it runs offline. The aligner is downloaded only when the user taps Download (Hard Rule 1).
+
+### Acceptance
+
+- JVM tests for `TranscriptAligner`, the filled-pause detector, breath groups and pitch detail; `./gradlew build` passes; offline guard tests pass.
+- **Device checks (owner, when ready):** on a 60 s answer with five deliberate "um"s, report filler recall with and without the aligner; word timing in replay within about 0.3 s with the aligner; analysis time with the aligner on the Motorola stays under 1.5× the time without it.
+
+### Owner decisions (accepted 2026-12-06)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| Q1 | How to get real word timing | Two passes: keep Whisper for the text, add the Zipformer (71 MB, optional download) for timing and fillers, and align them. Alternatives: keep estimates (no gain), or switch the main recogniser to Zipformer (4× the word errors on interview speech). |
+| Q2 | Fillers without the aligner | Build the acoustic filled-pause detector from risk R1, shown as "possible" with low confidence. |
+| Q3 | Pronunciation and phoneme analysis | **Not in P2.2.** It needs a phoneme model of about 360 MB, and its scores can penalise accents rather than clarity. Propose a separate spike (P2.2b) only with the owner's go-ahead, deciding size, licence, fairness and what is shown. |
+| Q4 | How the new measurements are used | Described and compared with the user's own baseline only, like Phase 1 metrics (F6.10); they feed observations, never skill bands. |
+| Q5 | Older recordings | Not re-analysed; they keep their version 1 report. A "re-analyse" action can come later if wanted. |
+| Q1b | **Accepted by the owner 2026-12-06 (decision 47, supersedes 42):** replace Q1's Zipformer pass with the sherpa-onnx forced aligner on Whisper's text | Forced alignment is made for a known transcript, returns word and phone times, needs no matching of two transcripts, and the library already contains it. Costs: about 48 MB optional download (to verify), CC BY 4.0 attribution shown in Model management. Tasks 3–4 change accordingly: role `ASR_ALIGNER` becomes the forced-alignment model, and `TranscriptAligner` maps the aligner's word tier onto Whisper's words. AS2 (fillers from the second recogniser) is dropped; fillers rely on the acoustic detector (Q2). |
+| Q6 | **Accepted 2026-12-06: (a), decision 48.** How the app gets the aligner files. The release has only a 47.6 MB `.tar.bz2`; the catalog installs per-file links only, and Android cannot decode bzip2 by itself. | **Recommended: (a)** teach `ModelDownloader` to install an archive: download it, check its SHA-256, extract only the listed files with path checks, check each file's SHA-256. Needs Apache Commons Compress for bzip2 (pure Java, Apache-2.0; its dependencies commons-io, commons-codec and commons-lang3 have no network code; to be checked at the exact version). **(b)** The owner hosts the seven files somewhere with direct links (e.g. their own Hugging Face repo, keeping the CC BY 4.0 credit); no code change, but an outside account to maintain. |
+
+Context-aware delivery assessment and speaking-style comparison (also G2) are left for after P2.2: they need the G7 coaching styles to say what style is wanted.
 
 ## Requirement coverage
 

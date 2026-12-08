@@ -1,5 +1,7 @@
 package com.assistant.feature.profile
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +75,8 @@ fun ProfileScreen(
     onSetShowAddDialog: (Boolean) -> Unit,
     onSetShowClearAllDialog: (Boolean) -> Unit,
     onClearAllMemory: () -> Unit,
-    onClearErrorMessage: () -> Unit
+    onClearErrorMessage: () -> Unit,
+    onOpenLearningPriorities: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -143,6 +146,29 @@ fun ProfileScreen(
                     userGoals = uiState.userGoals,
                     onSaveGoals = onUpdateGoals
                 )
+            }
+
+            // Learning priorities (M10 Task 8, SPEC.md H1)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenLearningPriorities)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(com.assistant.R.string.priorities_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(com.assistant.R.string.priorities_profile_card_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             // Skills Section

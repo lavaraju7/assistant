@@ -604,6 +604,49 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun testMigration5To6KeepsDataAndAddsLearningTrackPreference() {
+        val testDbName = "test_migration_5_6.db"
+        context.deleteDatabase(testDbName)
+
+        val dbV5 = migrationHelper.createDatabase(testDbName, 5)
+        dbV5.execSQL(
+            "INSERT INTO user_profile (id, name, goals, preferences_json, is_onboarded, created_at, updated_at) VALUES (1, 'M10User', 'Interviews', '{}', 1, 1000, 1000)"
+        )
+        dbV5.execSQL(
+            "INSERT INTO skill (id, category, name, level, is_provisional, observation_count, session_count, spread, trend, last_assessed_at) VALUES ('clarity', 'COMMUNICATION', 'Clarity', 3.5, 0, 4, 2, 0.5, 'STABLE', 1000)"
+        )
+        dbV5.close()
+
+        val dbV6 = migrationHelper.runMigrationsAndValidate(testDbName, 6, true, AppDatabase.MIGRATION_5_6)
+        dbV6.query("SELECT name FROM user_profile WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("M10User", c.getString(0))
+        }
+        dbV6.query("SELECT level FROM skill WHERE id = 'clarity'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(3.5, c.getDouble(0), 0.0)
+        }
+        dbV6.query("SELECT count(*) FROM learning_track_preference").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        dbV6.close()
+        context.deleteDatabase(testDbName)
+    }
+
+    @Test
+    fun testLearningPreferencesRepositoryRoundTripOnRealDatabase() = runBlocking {
+        val repo = com.assistant.data.learning.LearningPreferencesRepositoryImpl(database.learningPreferenceDao())
+        assertEquals(null, repo.get())
+
+        val prefs = com.assistant.domain.learning.LearningPreferences.DEFAULT
+            .withWeight(com.assistant.domain.learning.LearningTrack.COMMUNICATION, 60)
+            .withObjective(com.assistant.domain.learning.LearningObjective.STRUCTURE_ANSWERS, true)
+        assertTrue(repo.save(prefs) is com.assistant.domain.common.DomainResult.Success)
+        assertEquals(prefs, repo.get())
+    }
+
+    @Test
     fun testMigration3To4() {
         val testDbName = "test_migration_3_4.db"
         context.deleteDatabase(testDbName)

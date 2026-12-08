@@ -44,6 +44,35 @@ The record of which models and native libraries the app uses, why, under what li
 
 The deciding measurement is filler recall (ARCHITECTURE.md risk R1), then timestamps, then speed.
 
+### Word timing (P2.2 Task 2 desk check, 2026-12-06)
+
+What the vendored sherpa-onnx build (`engine/speech/src/main/java/com/k2fsa/sherpa/onnx`, `jniLibs/arm64-v8a/libsherpa-onnx-jni.so`) offers, checked by reading its Java bindings and scanning the native library for JNI symbols. Nothing here has been run on a device yet.
+
+| Option | What it gives | Requirement found | Status |
+|--------|---------------|-------------------|--------|
+| Whisper token timestamps (`OfflineWhisperModelConfig.enableTokenTimestamps`, off by default, never set by `SherpaAsrEngine`) | Per-token times from cross-attention (OpenAI `timing.py` method) | The decoder must be exported with cross-attention outputs and alignment-head metadata (`scripts/whisper/export-onnx-with-attention.py`). The standard `csukuangfj/sherpa-onnx-whisper-base.en` export we download is believed not to have them, which matches the empty timestamps seen on device. Using it means exporting and hosting our own model files. | Native support present (symbols `enable_token_timestamps`, `n_alignment_heads`) |
+| **`ForcedAligner`** (`ForcedAligner`, `ForcedAlignerConfig`, `ForcedAlignmentResult`) | Given audio and its transcript, start and end of every **word and phone** (Kaldi GMM, Montreal Forced Aligner models); words not in the dictionary are handled as spoken noise | A model directory plus lexicon, e.g. `english-mfa-v3.1.0` from the sherpa-onnx `fa-models` release (100 phones, 42k-word dictionary). Size reported by a third party as 47,559,669 bytes (**to verify**). Upstream MFA acoustic model and dictionary are **CC BY 4.0** (attribution required); the licence of the sherpa-onnx repackaging is **to verify**. | Native support present (`Java_com_k2fsa_sherpa_onnx_ForcedAligner_*`) |
+| Streaming Zipformer second pass (decision 42 as approved) | Token times (exact) and some fillers (M1: "you know" 5/5, "um"/"uh" 5/20) | 71 MB download; word-level alignment of two different transcripts needed | Benchmarked in M1 |
+
+**Verified 2026-12-06 (P2.2 Task 3, downloaded once to the developer machine with the owner's permission):** `https://github.com/k2-fsa/sherpa-onnx/releases/download/fa-models/english-mfa-v3.1.0.tar.bz2`, 47,559,669 bytes, SHA-256 `945eb4c4a7e620c10ec26d85976b8c9a4221c5d739e01260893acecc0fa81f1f` (matches GitHub's published digest). The package README states **CC BY 4.0**, following the upstream MontrealCorpusTools `english_mfa` v3.1.0 model, which it re-packages (keeping only the files needed for alignment). Contents, with SHA-256:
+
+| File | Bytes | SHA-256 |
+|------|-------|---------|
+| `final.alimdl` | 50,106,787 | `1780c629972e968a2fc4a7808c0076945df62865a0acb6ad09a02feed8d74edf` |
+| `lexicon.txt` | 1,104,823 | `eb38afd9a6fceceb8164463ac7c2d3713ef63eb24e19c9e340b440877ead072a` |
+| `tree` | 468,787 | `71d2741b42fe55707ca41d908d6157bc94c6171623b156f71274b13ecb6dade7` |
+| `lda.mat` | 14,575 | `096f0a38207a5b58d9f5f36fa64440d26f1de7da9598acfdd7685809f08a9ffc` |
+| `meta.json` | 4,294 | `84cba5f36f0c9dd2d84e4bce4df41f07d3fa3957bd980094f31a433786a28451` |
+| `phones.txt` | 650 | `e3b177d34ccb13730032fb008c48e056b27a2cefadb4af01a9562a74b2433da9` |
+| `README.md` | 2,545 | `6c9559727f3277c05333f21e7b021838d158a19b295e77d2e7a8e5b4450e88ff` |
+| `en.wav` (test audio, not needed) | 184,608 | `148b936b43ce7c546a866e64da059f0458aee2d65e617f16e9d94f06e8d99ed6` |
+
+Installed size without `en.wav`: 51,702,461 bytes. **Delivery problem:** the release offers only the `.tar.bz2` archive, no per-file links, and no per-file mirror was found on Hugging Face (2026-12-06). The catalog installs multi-file models from per-file links only, and Android has no built-in bzip2 decoder. Owner decision needed (PLAN.md P2.2, Q6).
+
+**Decision 47 (owner, 2026-12-06):** use the forced aligner on Whisper's text instead of the Zipformer pass. It is built for aligning a known transcript, gives phone times as well (useful for later phoneme analysis), and needs no transcript-to-transcript matching. Fillers Whisper drops are then left to the acoustic detector (decision 43). To be confirmed on device: speed on a 60 s answer, timing error against hand marks, and behaviour on technical words outside the dictionary.
+
+Sources: [sherpa-onnx Whisper export README](https://github.com/k2-fsa/sherpa-onnx/blob/master/scripts/whisper/README.md), [Whisper timestamp discussion #2942](https://github.com/k2-fsa/sherpa-onnx/discussions/2942), [MFA English acoustic model v3.1.0](https://mfa-models.readthedocs.io/en/latest/acoustic/English/English%20MFA%20acoustic%20model%20v3_1_0.html), [MFA English dictionary v3.1.0](https://mfa-models.readthedocs.io/en/latest/dictionary/English/English%20MFA%20dictionary%20v3_1_0.html), [sherpa-onnx on PyPI (fa-models list)](https://pypi.org/project/sherpa-onnx/).
+
 ### Embeddings
 
 | Candidate | Dimensions | Licence to verify |
@@ -124,3 +153,4 @@ Notes:
 | Embeddings | bge-small-en-v1.5 (Q8_0) | MIT | 2026-11-17 | 35 MB size, 1.51 chunks/s, 0.83 vs 0.42 cosine separation with no overlap. |
 | VAD | Silero VAD (via sherpa-onnx) | MIT | 2026-11-17 | 643 KB, 100% pause detection, 23.5 ms boundary accuracy. **In the download catalog since 2026-11-27**: `silero_vad.onnx` from the `k2-fsa/sherpa-onnx` GitHub release `asr-models`, 643,854 B, SHA-256 `9e2449e1...cbb1fd6` (matches GitHub's published digest and a download). |
 | TTS | Platform TextToSpeech | Platform pre-installed | 2026-11-17 | 28 offline English voices, 1.87s synthesis, 0 MB download. |
+| Speech timing (forced alignment, optional) | sherpa-onnx `english-mfa-v3.1.0` (MFA `english_mfa` v3.1.0, Kaldi GMM) | CC BY 4.0 | 2026-12-06 | Decision 47. **In the download catalog since 2026-12-06** as an archive model (decision 48): `english-mfa-v3.1.0.tar.bz2` from the `k2-fsa/sherpa-onnx` release `fa-models`, 47,559,669 B, SHA-256 `945eb4c4...0fa81f1f`; installed into `models/english-mfa-v3.1.0/` as seven files (51,702,461 B, hashes in the Word timing section; `en.wav` not installed). The package README is kept with the model for attribution. Not yet run on device. |

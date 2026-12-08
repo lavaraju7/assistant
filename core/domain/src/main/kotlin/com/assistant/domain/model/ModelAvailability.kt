@@ -1,0 +1,47 @@
+package com.assistant.domain.model
+
+/** The three model states Home shows (SPEC.md H8). */
+enum class ModelReadiness {
+    /** Every checked model is loaded in memory and ready to answer. */
+    LOADED,
+
+    /** Every checked model is installed; it loads when needed. This is the normal state. */
+    INSTALLED_NOT_LOADED,
+
+    /** At least one checked model is not installed. Never shown as "ready". */
+    MISSING
+}
+
+data class ModelAvailability(
+    val readiness: ModelReadiness,
+    val checkedRoles: Set<ModelRole>,
+    val missingRoles: Set<ModelRole>
+)
+
+/** A chat requirement is met by the fallback chat model too; every other role needs itself. */
+fun ModelRole.isSatisfiedBy(available: Set<ModelRole>): Boolean =
+    this in available || (this == ModelRole.CHAT && ModelRole.CHAT_FALLBACK in available)
+
+object ModelAvailabilityRule {
+
+    /**
+     * @param requiredRoles roles the activity about to be offered needs. When it needs none (a drill),
+     *   the chat model is checked instead, since it gives the AI feedback.
+     * @param installedRoles roles with an installed, usable model.
+     * @param loadedRoles roles whose model is in memory now.
+     */
+    fun availability(
+        requiredRoles: Set<ModelRole>,
+        installedRoles: Set<ModelRole>,
+        loadedRoles: Set<ModelRole>
+    ): ModelAvailability {
+        val checked = requiredRoles.ifEmpty { setOf(ModelRole.CHAT) }
+        val missing = checked.filterNot { it.isSatisfiedBy(installedRoles) }.toSet()
+        val readiness = when {
+            missing.isNotEmpty() -> ModelReadiness.MISSING
+            checked.all { it.isSatisfiedBy(loadedRoles) } -> ModelReadiness.LOADED
+            else -> ModelReadiness.INSTALLED_NOT_LOADED
+        }
+        return ModelAvailability(readiness, checked, missing)
+    }
+}

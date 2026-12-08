@@ -68,7 +68,7 @@ data class PracticeExercise(
                 description = "Focus on clean delivery, using comfortable pauses instead of 'um', 'uh', or 'like'.",
                 targetDurationSec = 60,
                 prompt = "Introduce yourself and your technical background without using any filler words.",
-                targetSkills = listOf("filler_rate", "fluency", "articulation")
+                targetSkills = listOf("filler_rate", "articulation")
             ),
             PracticeExercise(
                 id = "structured_explanation",

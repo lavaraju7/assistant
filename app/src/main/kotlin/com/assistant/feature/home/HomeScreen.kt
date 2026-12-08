@@ -3,6 +3,7 @@ package com.assistant.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,458 +16,354 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LibraryBooks
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.learning.ActivityRecommendation
+import com.assistant.domain.learning.CombinedProgress
+import com.assistant.domain.learning.PracticeStats
+import com.assistant.domain.learning.ProgressOverview
+import com.assistant.domain.learning.RecommendationReason
+import com.assistant.domain.learning.RecommendationResult
+import com.assistant.domain.learning.TrackProgress
+import com.assistant.domain.model.ModelReadiness
+import com.assistant.domain.practice.PracticeActivity
+import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionType
+import com.assistant.feature.goals.labelRes
+import com.assistant.feature.goals.titleRes
+import com.assistant.ui.components.BandRing
 import com.assistant.ui.components.GradientHeroHeader
-import com.assistant.ui.components.readableContentWidth
-import com.assistant.ui.components.IconBadge
+import com.assistant.ui.components.formatBand
 import com.assistant.ui.components.PillChip
+import com.assistant.ui.components.PracticeStatsRow
+import com.assistant.ui.components.readableContentWidth
 import com.assistant.ui.theme.AssistantGradients
+import java.text.DateFormat
+import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Home (M10 Task 9, SPEC.md H9): header and model status, today's practice, progress,
+ * continue learning. Practice modes and resources live on the Practice tab (decision 28).
+ */
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToModels: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToHistory: () -> Unit,
-    onNavigateToChat: () -> Unit = {},
-    onNavigateToPractice: (String?) -> Unit = {},
-    onNavigateToInterview: (com.assistant.domain.interview.InterviewMode) -> Unit = {},
-    onNavigateToKnowledgeLibrary: () -> Unit = {},
-    onNavigateToCoachingPacks: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {},
-    onNavigateToRecommendations: () -> Unit = {},
-    onNavigateToProgress: () -> Unit = {},
+    onNavigateToProfile: () -> Unit,
+    onNavigateToProgress: () -> Unit,
+    onOpenPriorities: () -> Unit,
+    onStartActivity: (PracticeActivity) -> Unit,
+    onContinueSession: (Session) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
+        HomeHeader(
+            state = uiState,
+            onNavigateToProfile = onNavigateToProfile,
+            onNavigateToSettings = onNavigateToSettings,
+            onNavigateToModels = onNavigateToModels
+        )
+        if (uiState.isLoading) return@Column
+
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                // The hero header pads itself below the status bar so its gradient can fill it.
-                .padding(bottom = innerPadding.calculateBottomPadding())
-                .verticalScroll(rememberScrollState()),
+                .readableContentWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            HomeHeroHeader(
-                userName = uiState.userName,
-                hasChatModel = uiState.hasChatModel,
-                chatModelName = uiState.chatModelName,
-                onNavigateToProfile = onNavigateToProfile,
-                onNavigateToSettings = onNavigateToSettings,
-                onNavigateToModels = onNavigateToModels,
-            )
+            if (uiState.isFirstTime) SetupCard(onOpenPriorities)
 
-            Column(
-                modifier = Modifier
-                    .readableContentWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Today's Recommended Practice (M8 Task 5)
-                uiState.todayPracticeRecommendation?.let { rec ->
-                    TodayPracticeCard(
-                        recommendation = rec,
-                        onStart = { onNavigateToPractice(rec.exerciseId) },
-                        onViewAll = onNavigateToRecommendations
-                    )
-                }
+            uiState.recommendation?.let { TodayCard(it, onStartActivity) }
 
-                Text(
-                    text = stringResource(R.string.quick_start_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-
-                // Activity 1: AI Chat
-                ActivityCard(
-                    title = stringResource(R.string.action_chat),
-                    description = stringResource(R.string.action_chat_desc),
-                    icon = Icons.Default.Chat,
-                    badgeColor = CoralAccent,
-                    isEnabled = uiState.hasChatModel,
-                    disabledBadge = if (!uiState.hasChatModel) stringResource(R.string.action_chat_disabled) else null,
-                    onClick = onNavigateToChat
-                )
-
-                // Activity 2: Speaking Practice (M4)
-                ActivityCard(
-                    title = stringResource(R.string.action_speaking),
-                    description = stringResource(R.string.action_speaking_desc),
-                    icon = Icons.Default.Mic,
-                    badgeColor = CoralAccent,
-                    isEnabled = true,
-                    disabledBadge = null,
-                    onClick = { onNavigateToPractice(null) }
-                )
-
-                // Activity 3a-3c: Mock Interviews (M6) - one screen, three modes, three entry points (ARCHITECTURE.md amendment A8)
-                ActivityCard(
-                    title = "Technical Interview",
-                    description = "Programming, data structures, systems, databases",
-                    icon = Icons.Default.Psychology,
-                    badgeColor = PinkAccent,
-                    isEnabled = uiState.hasChatModel,
-                    disabledBadge = if (!uiState.hasChatModel) stringResource(R.string.action_chat_disabled) else null,
-                    onClick = { onNavigateToInterview(com.assistant.domain.interview.InterviewMode.TECHNICAL) }
-                )
-                ActivityCard(
-                    title = "Behavioural Interview",
-                    description = "Leadership, ownership, conflict, STAR/CAR/SOAR",
-                    icon = Icons.Default.Psychology,
-                    badgeColor = PinkAccent,
-                    isEnabled = uiState.hasChatModel,
-                    disabledBadge = if (!uiState.hasChatModel) stringResource(R.string.action_chat_disabled) else null,
-                    onClick = { onNavigateToInterview(com.assistant.domain.interview.InterviewMode.BEHAVIOURAL) }
-                )
-                ActivityCard(
-                    title = "Scenario Interview",
-                    description = "Realistic situations and reasoning under constraints",
-                    icon = Icons.Default.Psychology,
-                    badgeColor = PinkAccent,
-                    isEnabled = uiState.hasChatModel,
-                    disabledBadge = if (!uiState.hasChatModel) stringResource(R.string.action_chat_disabled) else null,
-                    onClick = { onNavigateToInterview(com.assistant.domain.interview.InterviewMode.SCENARIO) }
-                )
-
-                // Activity 3d: Knowledge library (M7)
-                ActivityCard(
-                    title = "Knowledge Library",
-                    description = "Import documents to ground answers in (${uiState.knowledgeDocumentsCount} indexed)",
-                    icon = Icons.Default.LibraryBooks,
-                    badgeColor = CoralAccent,
-                    isEnabled = true,
-                    onClick = onNavigateToKnowledgeLibrary
-                )
-
-                // Activity 3e: Coaching Packs (M7 Task 8)
-                ActivityCard(
-                    title = stringResource(R.string.action_packs),
-                    description = "${uiState.coachingPacksCount} packs installed • active: ${uiState.activePackName ?: "None"}",
-                    icon = Icons.Default.AutoAwesome,
-                    badgeColor = CoralAccent,
-                    isEnabled = true,
-                    onClick = onNavigateToCoachingPacks
-                )
-
-                // Activity 3f: Personal Profile & Memory (M8 Task 4)
-                ActivityCard(
-                    title = "Profile & Memory",
-                    description = "Personal goals, learned skills, and coaching memory",
-                    icon = Icons.Default.Person,
-                    badgeColor = CoralAccent,
-                    isEnabled = true,
-                    onClick = onNavigateToProfile
-                )
-
-                // Activity 3g: Exercise Recommendations (M8 Task 5)
-                ActivityCard(
-                    title = "Recommended Drills",
-                    description = "Personalized queue based on review cards & weaknesses",
-                    icon = Icons.Default.FitnessCenter,
-                    badgeColor = CoralAccent,
-                    isEnabled = true,
-                    onClick = onNavigateToRecommendations
-                )
-
-                // Activity 3h: Progress Dashboard (M8 Task 6)
-                ActivityCard(
-                    title = "Progress Dashboard",
-                    description = "Speech metrics, AI rubric progression & practice trends",
-                    icon = Icons.Default.TrendingUp,
-                    badgeColor = CoralAccent,
-                    isEnabled = true,
-                    onClick = onNavigateToProgress
-                )
-
-                // Activity 4: Model Management
-                ActivityCard(
-                    title = stringResource(R.string.action_models),
-                    description = "${uiState.installedModelsCount} models installed • weights & storage",
-                    icon = Icons.Default.Storage,
-                    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    isEnabled = true,
-                    onClick = onNavigateToModels
-                )
-
-                // Activity 5: Session History
-                ActivityCard(
-                    title = stringResource(R.string.action_history),
-                    description = "${uiState.sessionsCount} past sessions recorded",
-                    icon = Icons.Default.History,
-                    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    isEnabled = true,
-                    onClick = onNavigateToHistory
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
+            if (uiState.showProgress) {
+                uiState.progress?.let { ProgressSection(it, uiState.stats, onNavigateToProgress) }
             }
+
+            uiState.continueSession?.let { ContinueCard(it, onContinueSession) }
         }
+    }
+    // Drawn over the scrolling content so the white status-bar icons always sit on the gradient.
+    com.assistant.ui.components.StatusBarScrim()
     }
 }
 
-private val CoralAccent = Color(0xFFF08A6B)
 private val PinkAccent = Color(0xFFE0569B)
 
 @Composable
-private fun HomeHeroHeader(
-    userName: String,
-    hasChatModel: Boolean,
-    chatModelName: String?,
+private fun HomeHeader(
+    state: HomeUiState,
     onNavigateToProfile: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToModels: () -> Unit,
+    onNavigateToModels: () -> Unit
 ) {
+    val readiness = state.modelAvailability.readiness
+    // SPEC.md H8: never a general "ready" sign while a required model is missing.
+    val modelReady = readiness != ModelReadiness.MISSING
     GradientHeroHeader(brush = AssistantGradients.brand, modifier = Modifier.fillMaxWidth()) {
-        // Lines up with the activity cards below, which are capped at a readable width.
         Column(modifier = Modifier.readableContentWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (userName.isNotBlank()) "Hello, $userName" else stringResource(R.string.home_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-                Row {
-                    IconButton(onClick = onNavigateToProfile) {
-                        Icon(Icons.Default.Person, contentDescription = "Personal Profile", tint = Color.White)
-                    }
-                    IconButton(onClick = onNavigateToSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PillChip(
-                    text = stringResource(R.string.offline_badge),
-                    containerColor = Color.White.copy(alpha = 0.18f),
-                    contentColor = Color.White,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.10f), MaterialTheme.shapes.large)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = if (hasChatModel) Icons.Default.CheckCircle else Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = Color.White,
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (hasChatModel) stringResource(R.string.home_status_ready) else stringResource(R.string.home_status_no_model),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                    )
-                    if (hasChatModel && chatModelName != null) {
-                        Text(
-                            text = "Active model: $chatModelName",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                        )
-                    }
-                }
-                if (!hasChatModel) {
-                    Button(onClick = onNavigateToModels) {
-                        Text(stringResource(R.string.action_models))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ActivityCard(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    isEnabled: Boolean,
-    badgeColor: Color = MaterialTheme.colorScheme.primary,
-    disabledBadge: String? = null,
-    onClick: () -> Unit
-) {
-    ElevatedCard(
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = isEnabled, onClick = onClick),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = if (isEnabled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconBadge(
-                icon = icon,
-                tint = if (isEnabled) badgeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                shape = MaterialTheme.shapes.medium,
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                    disabledBadge?.let {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        PillChip(text = it)
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
-        }
-    }
-}
-
-@Composable
-fun TodayPracticeCard(
-    recommendation: com.assistant.domain.learning.ExerciseRecommendation,
-    onStart: () -> Unit,
-    onViewAll: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ElevatedCard(
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = PinkAccent.copy(alpha = 0.14f)
-        )
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.FitnessCenter,
-                        contentDescription = null,
-                        tint = PinkAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Today's Practice",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = PinkAccent
-                    )
-                }
-
-                val priorityLabel = when (recommendation.priority) {
-                    1 -> "Review Due"
-                    2 -> "Focus Weakness"
-                    else -> "Daily Practice"
-                }
-                PillChip(text = priorityLabel, containerColor = PinkAccent.copy(alpha = 0.18f), contentColor = PinkAccent)
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = recommendation.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = recommendation.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.TextButton(onClick = onViewAll) {
-                    Text("All Drills")
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = greetingText(state.greeting, state.userName),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = stringResource(R.string.home_tagline),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
                 }
-                Button(onClick = onStart) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Start Drill")
+                IconButton(onClick = onNavigateToProfile) {
+                    Icon(Icons.Default.Person, contentDescription = stringResource(R.string.resource_profile), tint = Color.White)
+                }
+                IconButton(onClick = onNavigateToSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillChip(
+                    text = stringResource(R.string.offline_badge),
+                    containerColor = Color.White.copy(alpha = 0.18f),
+                    contentColor = Color.White
+                )
+                if (modelReady && state.chatModelName != null) {
+                    PillChip(
+                        text = stringResource(R.string.home_local_model, state.chatModelName),
+                        containerColor = Color.White.copy(alpha = 0.18f),
+                        contentColor = Color.White
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.10f), MaterialTheme.shapes.large)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (modelReady) Icons.Default.CheckCircle else Icons.Default.Warning, contentDescription = null, tint = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(
+                        when (readiness) {
+                            ModelReadiness.LOADED -> R.string.home_status_loaded
+                            ModelReadiness.INSTALLED_NOT_LOADED -> R.string.home_status_installed
+                            ModelReadiness.MISSING -> R.string.home_status_no_model
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!modelReady) {
+                    Button(onClick = onNavigateToModels) { Text(stringResource(R.string.action_models)) }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun greetingText(greeting: Greeting, name: String): String {
+    if (name.isBlank()) return stringResource(R.string.home_greeting_no_name)
+    return stringResource(
+        when (greeting) {
+            Greeting.MORNING -> R.string.home_greeting_morning
+            Greeting.AFTERNOON -> R.string.home_greeting_afternoon
+            Greeting.EVENING -> R.string.home_greeting_evening
+        },
+        name
+    )
+}
+
+@Composable
+private fun SetupCard(onOpenPriorities: () -> Unit) {
+    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Tune, contentDescription = null, tint = PinkAccent)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.home_setup_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.home_setup_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onOpenPriorities) { Text(stringResource(R.string.home_setup_action)) }
+        }
+    }
+}
+
+@Composable
+private fun TodayCard(result: RecommendationResult, onStart: (PracticeActivity) -> Unit) {
+    // Flat card: an elevated card's shadow shows through this translucent colour (seen on device).
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = PinkAccent.copy(alpha = 0.14f))
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = PinkAccent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_today_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = PinkAccent)
+                }
+                if (result is RecommendationResult.Recommended && result.recommendation.reason !is RecommendationReason.StartingPoint) {
+                    PillChip(stringResource(R.string.home_today_personalised), containerColor = PinkAccent.copy(alpha = 0.18f), contentColor = PinkAccent)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            when (result) {
+                is RecommendationResult.Recommended -> RecommendedBody(result, onStart)
+                is RecommendationResult.NothingEligible -> Text(
+                    stringResource(if (result.missingRoles.isNotEmpty()) R.string.home_today_none_missing else R.string.home_today_none),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecommendedBody(result: RecommendationResult.Recommended, onStart: (PracticeActivity) -> Unit) {
+    val rec = result.recommendation
+    Text(rec.activity.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    DetailLine(stringResource(R.string.home_today_track, stringResource(rec.track.titleRes())))
+    focusName(rec)?.let { DetailLine(stringResource(R.string.home_today_focus, it)) }
+    DetailLine(reasonText(rec.reason))
+    DetailLine(stringResource(R.string.home_today_minutes, rec.estimatedMinutes))
+    result.blocked?.let {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.home_today_blocked, it.activity.title),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    Spacer(Modifier.height(14.dp))
+    Button(onClick = { onStart(rec.activity) }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.home_today_start))
+    }
+}
+
+@Composable
+private fun DetailLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
+}
+
+@Composable
+private fun ProgressSection(progress: ProgressOverview, stats: PracticeStats, onOpen: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.home_progress_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onOpen) { Text(stringResource(R.string.home_progress_details)) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val combined = progress.combined as? CombinedProgress.Shown
+            BandRing(stringResource(R.string.home_progress_overall), combined?.level, Modifier.weight(1f), onClick = onOpen)
+            BandRing(stringResource(R.string.priorities_track_communication), progress.communication.levelIfEnabled(), Modifier.weight(1f), onClick = onOpen)
+            BandRing(stringResource(R.string.priorities_track_interview), progress.interview.levelIfEnabled(), Modifier.weight(1f), onClick = onOpen)
+        }
+        Text(stringResource(R.string.home_progress_ai_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if ((progress.combined as? CombinedProgress.Shown)?.isProvisional == true) {
+            Text(stringResource(R.string.home_progress_provisional), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        PracticeStatsRow(stats)
+    }
+}
+
+private fun TrackProgress.levelIfEnabled(): Double? = if (enabled) level else null
+
+@Composable
+private fun ContinueCard(session: Session, onContinue: (Session) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.home_continue_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        ElevatedCard(
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onContinue(session) }
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = PinkAccent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (session.type == SessionType.INTERVIEW) {
+                            stringResource(R.string.home_continue_interview, interviewTitle(session.mode))
+                        } else {
+                            stringResource(R.string.home_continue_chat)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        stringResource(R.string.home_continue_last, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(session.endedAt ?: session.startedAt))),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun interviewTitle(mode: String): String =
+    when (runCatching { InterviewMode.valueOf(mode.uppercase()) }.getOrNull()) {
+        InterviewMode.BEHAVIOURAL -> stringResource(R.string.mode_behavioural)
+        InterviewMode.SCENARIO -> stringResource(R.string.mode_scenario)
+        else -> stringResource(R.string.mode_technical)
+    }

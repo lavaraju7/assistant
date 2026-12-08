@@ -6,7 +6,9 @@ enum class ModelRole {
     ASR,
     EMBEDDING,
     VAD,
-    TTS
+    TTS,
+    /** Forced alignment of a transcript to audio for word and phone times (P2.2, decision 47). */
+    ASR_ALIGNER
 }
 
 enum class ModelStatus {

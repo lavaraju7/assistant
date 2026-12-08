@@ -1,6 +1,7 @@
 package com.assistant.data.models.catalog
 
 import android.content.Context
+import com.assistant.domain.model.CatalogArchive
 import com.assistant.domain.model.CatalogFile
 import com.assistant.domain.model.CatalogModel
 import com.assistant.domain.model.ModelRole
@@ -33,7 +34,8 @@ open class ModelCatalogDataSource @Inject constructor(
                 val f = filesArray!!.getJSONObject(j)
                 CatalogFile(
                     fileName = f.getString("fileName"),
-                    downloadUrl = f.getString("downloadUrl"),
+                    // Files extracted from an archive have no address of their own.
+                    downloadUrl = f.optString("downloadUrl"),
                     sha256 = f.getString("sha256"),
                     sizeBytes = f.getLong("sizeBytes")
                 )
@@ -54,7 +56,15 @@ open class ModelCatalogDataSource @Inject constructor(
                     minRamMb = obj.optInt("minRamMb", 4000),
                     recommendedContext = obj.optInt("recommendedContext", 4096),
                     capabilities = caps,
-                    files = files
+                    files = files,
+                    archive = obj.optJSONObject("archive")?.let { a ->
+                        CatalogArchive(
+                            fileName = a.getString("fileName"),
+                            downloadUrl = a.getString("downloadUrl"),
+                            sha256 = a.getString("sha256"),
+                            sizeBytes = a.getLong("sizeBytes")
+                        )
+                    }
                 )
             )
         }
