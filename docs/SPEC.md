@@ -272,3 +272,20 @@ Part of G4 and G7. Interviewer styles, multi-stage loops, deep-dive probes, syst
 | IS7 | A voice answer stores its transcript and speech report; measured delivery and AI content judgments stay apart in the report (Hard Rule 5). |
 | IS8 | Content bands depend on substance; wording, grammar and fluency are scored only in the communication rubric (F7.9 both ways). |
 | IS9 | Everything stays offline and on the device; no new dependency. |
+
+## 16. Knowledge intelligence (P2.6; owner-approved 2026-12-08)
+
+Part of G5. Pack export, versioned bundles, document relations, conflict checks, measured document quality, and answers that attribute claims across documents.
+
+| ID | Requirement |
+|----|-------------|
+| KI1 | Packs and bundles move only through local files the user picks; nothing is fetched, and a bundle may not contain URLs, code or settings. |
+| KI2 | Every pack in a bundle passes the pack validator and every document goes through the normal import pipeline; a failing hash or size limit rejects the whole bundle before anything is installed. |
+| KI3 | An exported pack re-imports unchanged; bundle and pack versions are semver, every pack version is kept, and rollback stays one tap. An imported pack may not reuse a built-in pack's id and version. |
+| KI4 | Retrieval uses only ready documents embedded with the installed embedding model; other documents are shown as needing re-index. Every source shown names its document. |
+| KI5 | Relations between documents are computed from stored vectors and text only, are deterministic for the same data, and are deleted with their documents. |
+| KI6 | Document quality is reported as measured facts with their definitions; there is no overall quality score and no AI quality rating. |
+| KI7 | A conflict result is stored only if its schema validates and both quoted claims are found verbatim in their passages; it is labelled an AI opinion and never changes retrieval, documents or packs. |
+| KI8 | Conflict checks run only when the user asks, check at most five passage pairs per run, and can be cancelled. |
+| KI9 | An answer drawing on two or more documents attributes each claim to its source; the "may disagree" note comes from stored conflict results, not from the reply. |
+| KI10 | Everything stays offline and on the device; no new dependency. |

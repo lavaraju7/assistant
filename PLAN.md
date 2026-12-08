@@ -411,7 +411,7 @@ H9 Home order: header and status → today's practice → progress → continue 
 | P2.3 Live coach | Real-time pace, pause and hesitation nudges from the VAD stream, rate-limited, configurable (G3). **Planned in detail below; approved 2026-12-08.** | M4 |
 | P2.4 Adaptive learning | Context-specific weaknesses, regression, exercise effectiveness, learning plan (G1). **Planned in detail below; approved 2026-12-08.** | M8 history |
 | P2.5 Interview simulation | Multi-stage loops, personas, follow-up trees, whiteboard and coding discussion, deep-dives (G4), coaching styles (G7) | M6 |
-| P2.6 Knowledge intelligence | Pack export, bundles, relations, conflict detection, quality assessment (G5) | M7 |
+| P2.6 Knowledge intelligence | Pack export, bundles, relations, conflict detection, quality assessment (G5). **Planned in detail below; approved 2026-12-08.** | M7 |
 | P2.7 Model personalization | Curation UI, export for external training, adapter load, evaluation, rollback (G6) | M5–M8 data; explicit owner go-ahead |
 
 ## P2.1 — Delivery replay (started 2026-12-06)
@@ -693,6 +693,74 @@ Context-aware delivery assessment and speaking-style comparison (also G2) are le
 | B6 | Voice answers | Yes: extract Practice's pipeline into a shared class and offer voice in every stage. The live coach follows the Practice setting, off by default in interviews. |
 | B7 | When answers are evaluated | Evaluate each stage's answers in the background when the stage ends, so the next stage starts at once; the report waits for all of them. Today's behaviour (evaluate after each question) stays for single interviews. |
 | B8 | Content evaluation fix | Change the content prompt (version bump) so wording and fluency cannot lower content bands, and rerun the golden set; keep it only if content and `correct_but_clumsy` improve and `wrong_but_fluent` stays 10/10. |
+
+## P2.6 — Knowledge intelligence (approved 2026-12-08)
+
+**Status:** drafted 2026-12-08 at the owner's request after P2.5; the owner accepted C1–C8 the same day (decisions 70–77). Task 1 (docs) done 2026-12-08.
+
+**Goal (G5, SPEC section 7):** the library and the packs become something the user can move, version and trust. Packs and libraries travel as local files (export, versioned bundles); the app shows how documents relate, where sources may disagree, and measured facts about each document's quality; answers that draw on several documents say which one said what.
+
+### Where we start (found 2026-12-08 reading code)
+
+- **Packs are files, not a table.** `CoachingPackRepositoryImpl` keeps imported packs as `packsDir/<id>_<version>.json` and the active pointer in DataStore. ARCHITECTURE section 13 still lists a `coaching_pack` table that does not exist (doc drift; fix in Task 1).
+- **Import exists, export does not.** `installPack` validates and writes the raw JSON. A pack with a built-in's id and version silently replaces the built-in in the list (disk entries are added after assets).
+- **Pack `references` are dangling.** Built-in packs list ids such as `ref-f7-technical-topics`; nothing resolves them.
+- **No document metadata.** `document` has no metadata column, though ARCHITECTURE section 13 lists one; F8.3 is only the file name as title.
+- **Retrieval bugs:** `getAllChunks()` returns chunks of every document, not only `READY` ones as its contract says, and does not filter by embedding model id, so a model change mixes vector spaces until re-index. Evidence titles fall back to `Document <uuid>` because the chunk does not carry the document title; the citation chip shows the section title only.
+- **Retrieval shape:** top 3 chunks by reciprocal rank fusion, dropped if best cosine < 0.60 (M7 Task 9). Nothing spreads results across documents, so cross-document answers happen only by chance.
+- **Reusable pieces:** zip safety limits in `EpubDocumentParser` (30 MB per entry, 200 MB total), the system file picker export in Settings (ZIP of personal data), citation verification in `SessionOrchestrator`, and evidence-quote verification in the evaluation pipeline.
+- **Cost on the phone:** a chat-model call is about 1–2.4 minutes on Gemma 4 E2B; embedding vectors already exist for every chunk, so similarity work needs no model.
+
+### Tasks
+
+1. **Docs.** SPEC section 16 (requirement ids KI1–KI10), ARCHITECTURE sections 10, 12 and 13 (bundles, relations, conflicts, quality, pack storage as files), decisions for C1–C8. **Done 2026-12-08** (decisions 70–77).
+2. **Retrieval fixes and attribution (domain + data).** `getAllChunks()` returns only `READY` documents embedded with the installed embedding model; documents embedded with another model are listed as "needs re-index". Evidence carries the document title and the chip reads "Title · section · page". JVM tests for the filter; DAO test for the query.
+3. **Metadata and measured quality (C6).** Migration 6 → 7 adds `document.metadata_json` and `document.quality_json` (with `qualityVersion`). Parsers return title, author and date where the format has them (EPUB OPF, PDF info, Markdown first heading). A pure `DocumentQuality` rule in `domain.knowledge` computes, at index time: extracted characters per file byte, pages or sections with no text, share of garbled chunks (low letter ratio), very short chunks, headings found, and duplicate share (from Task 5). Shown as measured facts with plain explanations, no overall score. Existing documents get it on re-index. JVM tests with fixture text.
+4. **Pack export and file updates (C3).** Export any installed pack version (built-in included) as JSON through the system file picker; the exported file re-imports through `PackValidator` unchanged (round-trip test). Importing a higher version of an installed pack id adds a version and offers "Activate version x.y.z"; an import that collides with a built-in id and version is rejected. JVM and repository tests.
+5. **Document relations (C4).** After indexing, compare the new document's chunks with every other ready document's chunks using the stored vectors (new × all, no model). Store `document_relation` rows: `duplicate` (cosine ≥ 0.95 or identical normalised text), `overlap`, `related`, each with a score, the top chunk pairs as evidence and the embedding model id. Pack `references` resolve to bundle documents (Task 6) as `pack_reference` links. Recomputed on re-index and deleted with either document. Thresholds are constants with JVM tests on fixed vectors; a timing check at 20,000 chunks.
+6. **Versioned bundles (C2).** A bundle is a `.zip` with a closed-schema `bundle.json` (id, semver version, name, description, packs[], documents[] with file name, category and sha256) plus the pack JSON files and documents. Import checks zip limits, the manifest, every hash, every pack through `PackValidator` and every document through the normal parse → chunk → embed job. Migration adds a `bundle` table and `document.bundle_id`. Installing a newer bundle version replaces that bundle's documents and adds its pack versions (pack history keeps rollback); uninstalling removes its documents and leaves its pack versions installed but inactive. Export a bundle from chosen packs and library documents. No URLs, no code, no settings. JVM tests for the manifest validator; repository tests for install, upgrade, uninstall; a malformed and an oversize bundle are rejected.
+7. **Conflict checks (C5).** Candidates are chunk pairs from different documents with cosine 0.75–0.95 (similar topic, not duplicates), at most 5 per run, best first. The user starts "Check for conflicts" on a document; each pair goes to the chat model with a new versioned prompt and a schema: `{verdict: agree | conflict | unrelated | unsure, claimA, claimB, explanation}`. Both claims must be verbatim spans of their chunks or the result is discarded (Hard Rule 4). Valid results are stored in `source_conflict` with model and prompt version and shown as "AI opinion: these passages may disagree". Runs in the background with progress and cancel, under the residency lease. JVM tests: candidate selection, schema validation, quote verification.
+8. **Cross-document answers (C7, C8).** When at least two documents clear the similarity threshold, the 3 evidence slots include the best chunk of the second document. When evidence spans two or more documents, the conversation prompt (version bump) asks the model to say which source said what and to say so when they differ. If two supplied chunks have a stored `conflict` result, the UI (not the model) shows "Your library has passages that may disagree" with both citations. Threshold unchanged. JVM tests for the diversity rule and the conflict note; prompt test that evidence stays inside `<retrieved_evidence>`.
+9. **UI.** Library document view gains Measured quality, Related documents (tap to open) and Possible conflicts sections; "needs re-index" badge. Packs screen gains Export, the update offer, and a Bundles section (install from file, version, contents, export, uninstall). Strings in resources; AI results labelled as AI opinions. ViewModel tests.
+10. **Validation.** JVM tests, migration test 6 → 7, `./gradlew build`, offline guard. Device checks: install, upgrade and uninstall a bundle; export a pack and re-import it; import two overlapping documents and see the relation; run a conflict check on two deliberately contradictory documents; a cross-document question cites both.
+
+### Requirements (SPEC section 16)
+
+- **KI1** Packs and bundles move only through local files the user picks; nothing is fetched, and a bundle may not contain URLs, code or settings.
+- **KI2** Every pack in a bundle passes `PackValidator`; every document goes through the normal import pipeline; a failing hash or limit rejects the whole bundle before anything is installed.
+- **KI3** An exported pack re-imports unchanged; bundle and pack versions are semver, every pack version is kept, and rollback stays one tap.
+- **KI4** Retrieval uses only ready documents embedded with the installed embedding model.
+- **KI5** Relations are computed from stored vectors and text only, are deterministic for the same data, and are deleted with their documents.
+- **KI6** Quality is reported as measured facts with their definitions; there is no AI quality score.
+- **KI7** A conflict result is stored only if its schema validates and both quoted claims are found verbatim in their passages; it is labelled an AI opinion and never changes retrieval, documents or packs.
+- **KI8** Conflict checks run only when the user asks, are bounded per run, and can be cancelled.
+- **KI9** An answer drawing on two or more documents attributes each claim to its source; the "may disagree" note comes from stored results, not from the reply.
+- **KI10** Everything stays offline and on the device; no new dependency (zip and JSON use what the app already has).
+
+### Acceptance
+
+- JVM tests for retrieval filters, quality rules, relation thresholds, manifest validation, conflict candidates and quote verification, the diversity rule; migration test 6 → 7; `./gradlew build` and the offline guard pass.
+- Device: a bundle installs, upgrades (old documents gone, pack history kept) and uninstalls; an exported pack re-imports; two overlapping documents show a relation; two contradictory documents produce a verified conflict in at most 5 pair checks; a question spanning both cites both and shows the note.
+
+### Risks
+
+- **Conflict quality on a small model.** Gemma 4 E2B may call agreeing passages conflicts or miss real ones. Quote verification stops invented claims, not wrong verdicts; results are opinions, and the plan measures them on a small hand-made set (5 conflicting, 5 agreeing pairs) before the UI goes in.
+- **Time.** Up to 5 pair checks is about 5–12 minutes on the phone, hence on demand only (C5).
+- **Relation cost at scale.** New × all at 20,000 chunks is about 2 million dot products of 384 floats per imported document of ~100 chunks; expected seconds, measured in Task 5.
+- **Bundle upgrades delete documents.** Documents the user imported separately are never touched; only rows with that `bundle_id` are replaced.
+
+### Owner decisions (accepted 2026-12-08)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| C1 | Scope of P2.6 | All of G5 in one milestone: retrieval fixes, metadata and quality, pack export, bundles, relations, conflict checks, cross-document answers. Alternative: P2.6a (fixes, metadata, quality, export, bundles) then P2.6b (relations, conflicts, cross-document). |
+| C2 | Bundle format | A `.zip` with a closed-schema manifest holding packs and documents, semver-versioned, with hashes. Upgrade replaces the bundle's documents and adds pack versions; uninstall removes its documents, keeps pack versions inactive. Alternative: JSON-only bundles of packs, documents imported separately. |
+| C3 | Export | Export one pack version as JSON, or a bundle of chosen packs and library documents, through the system file picker only. Built-in packs can be exported as templates. |
+| C4 | Knowledge-graph relations | Document-to-document relations (duplicate, overlap, related) from the stored vectors, plus pack-reference links, shown as lists. No model-extracted entities and no graph drawing (slow and unreliable on a small model; large UI). |
+| C5 | Conflict detection | Deterministic candidate pairs, then an on-demand chat-model check of at most 5 pairs, with verified quotes, stored and labelled as AI opinion. Alternative: check automatically after every import (battery and minutes of model time per import). |
+| C6 | Quality assessment | Measured facts only (extraction ratio, empty pages, garbled and short chunks, duplicates, headings, metadata present), no overall score and no AI rating. Alternative: add a labelled AI opinion of quality. |
+| C7 | Stronger hybrid retrieval | Fix the status and embedding-model filters, add document titles, and reserve one slot for a second document that clears the threshold. Keep the 0.60 threshold and RRF; no reranker model and no keyword-only rescue. |
+| C8 | Cross-document reasoning | A conversation-prompt instruction (version bump) to attribute claims per source and say when sources differ, plus a UI note from stored conflict results. No multi-step agent. |
 
 ## Requirement coverage
 
