@@ -4,9 +4,7 @@ import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.llm.Sampling
 import com.assistant.domain.model.ModelRepository
-import com.assistant.domain.prompt.EvaluationPromptBuilder
 import com.assistant.domain.prompt.PromptConstants
-import com.assistant.domain.prompt.SpeechFactsContext
 import com.assistant.domain.residency.ModelResidencyManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first

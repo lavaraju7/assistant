@@ -1,5 +1,6 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.session.Session

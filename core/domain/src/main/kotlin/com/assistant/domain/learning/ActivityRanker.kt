@@ -1,5 +1,7 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.LearningObjective
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.adaptive.ContextWeakness
 import com.assistant.domain.learning.adaptive.contextKey
 import com.assistant.domain.model.ModelRole

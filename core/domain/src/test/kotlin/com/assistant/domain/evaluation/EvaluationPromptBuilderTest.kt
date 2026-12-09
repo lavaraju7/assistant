@@ -1,5 +1,6 @@
-package com.assistant.domain.prompt
+package com.assistant.domain.evaluation
 
+import com.assistant.domain.prompt.PromptConstants
 import com.assistant.domain.evaluation.PackExercise
 import com.assistant.domain.evaluation.Rubric
 import com.assistant.domain.evaluation.RubricDimension

@@ -23,6 +23,7 @@ import com.assistant.domain.evaluation.InterviewContentEvaluationRequest
 import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.interview.InterviewEngine
+import com.assistant.domain.interview.InterviewQuestionGenerator
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.session.SessionRepository
@@ -88,9 +89,8 @@ class DeviceM6InterviewTest {
 
             interviewEngine = InterviewEngine(
                 sessionRepository = sessionRepository,
-                llmEngine = llmEngine,
                 modelRepository = modelRepository,
-                residencyManager = null
+                generator = InterviewQuestionGenerator(llmEngine)
             )
 
             contentUseCase = EvaluateInterviewContentUseCase(

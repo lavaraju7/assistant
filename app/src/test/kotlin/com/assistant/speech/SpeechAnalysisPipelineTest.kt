@@ -1,5 +1,7 @@
 package com.assistant.speech
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRole
@@ -56,7 +58,7 @@ class SpeechAnalysisPipelineTest {
     private fun pipeline(aligner: ForcedAlignmentEngine? = null) =
         SpeechAnalysisPipeline(cipher, WholeClipVad(), FakeAsrEngine(words, events), models, recordings, settings, aligner)
 
-    private suspend fun SpeechAnalysisPipeline.run(uri: String, progress: MutableList<String> = mutableListOf(), sessionId: String? = null) =
+    private suspend fun SpeechAnalysisPipeline.run(uri: String, progress: MutableList<UiText> = mutableListOf(), sessionId: String? = null) =
         analyse(uri, durationMs = 0, liveNudges = emptyList(), onProgress = { progress += it }) { _, _, _ -> sessionId }
 
     @Test
@@ -70,7 +72,7 @@ class SpeechAnalysisPipelineTest {
     @Test
     fun withASpeechModelTheTranscriptAndReportAreSavedWithTheSession() = runTest {
         models.models.value = listOf(installedModel(ModelRole.ASR, id = "asr-small"))
-        val progress = mutableListOf<String>()
+        val progress = mutableListOf<UiText>()
 
         val result = pipeline().run(recording(), progress, sessionId = "session-1")
 
@@ -82,7 +84,8 @@ class SpeechAnalysisPipelineTest {
         assertEquals("session-1", saved.sessionId)
         assertEquals(1000L, saved.recording.durationMs)
         assertEquals(
-            listOf("Reading audio...", "Detecting speech segments...", "Transcribing audio...", "Calculating speech metrics...", "Saving report..."),
+            listOf(R.string.speech_step_reading, R.string.speech_step_segments, R.string.speech_step_transcribing, R.string.speech_step_metrics, R.string.speech_step_saving)
+                .map { UiText.of(it) },
             progress
         )
     }

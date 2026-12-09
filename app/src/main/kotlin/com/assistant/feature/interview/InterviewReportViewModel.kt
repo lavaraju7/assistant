@@ -1,5 +1,7 @@
 package com.assistant.feature.interview
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.evaluation.meanBand
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -50,7 +52,7 @@ data class InterviewReportUiState(
     val averageContentBand: Double? = null,
     val averageCommunicationBand: Double? = null,
     val feedbackByAssessmentId: Map<String, EvidenceQuality> = emptyMap(),
-    val errorMessage: String? = null
+    val errorMessage: UiText? = null
 )
 
 @HiltViewModel
@@ -73,14 +75,14 @@ class InterviewReportViewModel @Inject constructor(
 
     private fun load() {
         if (sessionId.isBlank()) {
-            _uiState.update { it.copy(isLoading = false, errorMessage = "No interview session specified") }
+            _uiState.update { it.copy(isLoading = false, errorMessage = UiText.of(R.string.interview_report_error_no_session)) }
             return
         }
 
         viewModelScope.launch {
             val result = interviewEngine.resume(sessionId)
             if (result is DomainResult.Failure) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                _uiState.update { it.copy(isLoading = false, errorMessage = UiText.Plain(result.message)) }
                 return@launch
             }
 

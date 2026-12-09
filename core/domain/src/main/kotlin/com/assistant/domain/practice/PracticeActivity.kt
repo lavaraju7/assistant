@@ -2,8 +2,8 @@ package com.assistant.domain.practice
 
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.interview.LoopCatalog
-import com.assistant.domain.learning.LearningObjective
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningObjective
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.isSatisfiedBy
 

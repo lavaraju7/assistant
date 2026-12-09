@@ -1,5 +1,7 @@
 package com.assistant.feature.practice
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.speech.live.InputLevel
 import com.assistant.domain.common.AppDispatchers
 import kotlinx.coroutines.CancellationException
@@ -78,9 +80,9 @@ data class PracticeUiState(
     val lastRecordingDurationMs: Long = 0L,
     val playbackState: PlaybackState = PlaybackState(),
     val isAnalyzing: Boolean = false,
-    val analysisProgress: String = "",
+    val analysisProgress: UiText? = null,
     val analyzedRecordingId: String? = null,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     /** The live nudge on screen now (P2.3), cleared after [PracticeViewModel.NUDGE_VISIBLE_MS]. */
     val activeNudge: LiveNudge? = null,
     /** Whether the screen should vibrate when a nudge appears (decision 51). */
@@ -302,7 +304,7 @@ class PracticeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.ERROR,
-                        errorMessage = e.message ?: "Recording error occurred"
+                        errorMessage = e.message?.let(UiText::Plain) ?: UiText.of(R.string.practice_error_recording)
                     )
                 }
             }
@@ -340,7 +342,7 @@ class PracticeViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = e.message) }
+                _uiState.update { it.copy(errorMessage = e.message?.let(UiText::Plain)) }
             }
         }
     }
@@ -354,7 +356,7 @@ class PracticeViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = e.message) }
+                _uiState.update { it.copy(errorMessage = e.message?.let(UiText::Plain)) }
             }
         }
     }
@@ -391,7 +393,7 @@ class PracticeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.ERROR,
-                        errorMessage = e.message ?: "Failed to stop recording"
+                        errorMessage = e.message?.let(UiText::Plain) ?: UiText.of(R.string.practice_error_stop)
                     )
                 }
             }
@@ -413,7 +415,7 @@ class PracticeViewModel @Inject constructor(
         var claimed = false
         _uiState.update {
             claimed = !it.isAnalyzing
-            if (claimed) it.copy(isAnalyzing = true, analysisProgress = "Reading audio...") else it
+            if (claimed) it.copy(isAnalyzing = true, analysisProgress = UiText.of(R.string.speech_step_reading)) else it
         }
         if (!claimed) return
 
@@ -456,7 +458,7 @@ class PracticeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalyzing = false,
-                        analysisProgress = "",
+                        analysisProgress = null,
                         analyzedRecordingId = recordingId
                     )
                 }
@@ -466,15 +468,15 @@ class PracticeViewModel @Inject constructor(
                     if (!isCleared) onNavigateToAnalytics(recordingId)
                 }
             } catch (e: SpeechAnalysisPipeline.RecordingMissing) {
-                _uiState.update { it.copy(isAnalyzing = false, errorMessage = e.message) }
+                _uiState.update { it.copy(isAnalyzing = false, errorMessage = e.message?.let(UiText::Plain)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isAnalyzing = false,
-                        analysisProgress = "",
-                        errorMessage = "Analysis failed: ${e.message}"
+                        analysisProgress = null,
+                        errorMessage = UiText.of(R.string.practice_analysis_failed, e.message.orEmpty())
                     )
                 }
             }

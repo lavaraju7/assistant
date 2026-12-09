@@ -164,7 +164,7 @@ private fun HomeHeader(
                     Icon(Icons.Default.Person, contentDescription = stringResource(R.string.resource_profile), tint = Color.White)
                 }
                 IconButton(onClick = onNavigateToSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title), tint = Color.White)
                 }
             }
             Spacer(Modifier.height(12.dp))

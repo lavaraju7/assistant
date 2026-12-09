@@ -1,5 +1,6 @@
 package com.assistant.feature.interview
 
+import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -113,15 +114,15 @@ fun InterviewScreen(
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(8.dp))
-                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { viewModel.dismissError() }) { Text("Dismiss") }
+                        Text(error.asString(), color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { viewModel.dismissError() }) { Text(stringResource(R.string.btn_dismiss)) }
                     }
                 }
             }
 
             if (!uiState.hasChatModel) {
                 Text(
-                    "No chat model is installed yet. Install one from Models before starting an interview.",
+                    stringResource(R.string.interview_no_chat_model_is_installed),
                     color = MaterialTheme.colorScheme.error
                 )
                 return@Scaffold
@@ -129,7 +130,7 @@ fun InterviewScreen(
 
             when (uiState.screenPhase) {
                 InterviewScreenPhase.CONFIGURING -> ConfigureSection(uiState, viewModel)
-                InterviewScreenPhase.STARTING -> LoadingSection("Preparing your interview...")
+                InterviewScreenPhase.STARTING -> LoadingSection(stringResource(R.string.interview_preparing_your_interview))
                 InterviewScreenPhase.ASKING, InterviewScreenPhase.EVALUATING -> QuestionSection(uiState, viewModel, requestPermission)
                 InterviewScreenPhase.COMPLETED -> CompletedSection(
                     sessionId = uiState.sessionId,
@@ -137,16 +138,17 @@ fun InterviewScreen(
                     onViewReport = { uiState.sessionId?.let(onNavigateToReport) },
                     onDone = onNavigateBack
                 )
-                InterviewScreenPhase.ERROR -> LoadingSection(uiState.errorMessage ?: "Something went wrong")
+                InterviewScreenPhase.ERROR -> LoadingSection(uiState.errorMessage?.asString() ?: stringResource(R.string.interview_something_wrong))
             }
         }
     }
 }
 
+@Composable
 private fun interviewModeTitle(mode: InterviewMode): String = when (mode) {
-    InterviewMode.TECHNICAL -> "Technical Interview"
-    InterviewMode.BEHAVIOURAL -> "Behavioural Interview"
-    InterviewMode.SCENARIO -> "Scenario Interview"
+    InterviewMode.TECHNICAL -> stringResource(R.string.interview_technical_interview)
+    InterviewMode.BEHAVIOURAL -> stringResource(R.string.interview_behavioural_interview)
+    InterviewMode.SCENARIO -> stringResource(R.string.interview_scenario_interview)
 }
 
 @Composable
@@ -208,7 +210,7 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
                 }
             }
         } else {
-            Text("Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.interview_mode), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InterviewMode.entries.forEach { mode ->
                     FilterChip(
@@ -219,9 +221,9 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
                 }
             }
 
-            Text("Coaching pack", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.interview_coaching_pack), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             if (uiState.availablePacks.isEmpty()) {
-                Text("No packs available for this mode yet.", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.interview_no_packs_available_for_this), color = MaterialTheme.colorScheme.error)
             } else {
                 PackDropdown(uiState.availablePacks, uiState.selectedPackId, onSelected = viewModel::selectPack)
             }
@@ -233,7 +235,7 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
         OutlinedTextField(
             value = uiState.topic,
             onValueChange = viewModel::updateTopic,
-            label = { Text(if (isLoop) stringResource(R.string.interview_loop_focus) else "Topic") },
+            label = { Text(if (isLoop) stringResource(R.string.interview_loop_focus) else stringResource(R.string.interview_topic)) },
             placeholder = { Text(if (isLoop) stringResource(R.string.interview_loop_focus_placeholder) else topicPlaceholder(uiState.mode)) },
             modifier = Modifier.fillMaxWidth()
         )
@@ -261,7 +263,7 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
             }
         }
 
-        Text("Difficulty", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.interview_difficulty), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             InterviewDifficulty.entries.forEach { difficulty ->
                 FilterChip(
@@ -273,7 +275,7 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
         }
 
         if (uiState.setupKind == InterviewSetupKind.SINGLE && uiState.mode == InterviewMode.BEHAVIOURAL) {
-            Text("Framework", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.interview_framework), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BehaviouralFramework.entries.forEach { framework ->
                     FilterChip(
@@ -291,8 +293,8 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("Challenge mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Counter-questions on assumptions and gaps", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.interview_challenge_mode), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.interview_counter_questions_on_assumptions_and), style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = uiState.challengeModeEnabled, onCheckedChange = viewModel::toggleChallengeMode)
         }
@@ -304,8 +306,8 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Use my library", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("Ground questions in your imported documents when relevant", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.interview_use_my_library), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.interview_ground_questions_in_your_imported), style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = uiState.useLibrary, onCheckedChange = viewModel::toggleUseLibrary)
             }
@@ -326,7 +328,7 @@ private fun ConfigureSection(uiState: InterviewUiState, viewModel: InterviewView
         }
 
         if (!isLoop) {
-            Text("Number of questions: ${uiState.targetQuestionCount}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.interview_number_of_questions, uiState.targetQuestionCount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(3, 5, 8).forEach { count ->
                     FilterChip(
@@ -391,7 +393,7 @@ private fun PackDropdown(packs: List<CoachingPack>, selectedId: String, onSelect
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(selectedName.ifBlank { "Select a pack" })
+                Text(selectedName.ifBlank { stringResource(R.string.interview_select_a_pack) })
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
             }
         }
@@ -464,7 +466,7 @@ private fun QuestionSection(uiState: InterviewUiState, viewModel: InterviewViewM
                     ) {
                         Icon(
                             if (uiState.isSpeaking) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                            contentDescription = if (uiState.isSpeaking) "Reading question aloud" else "Read question aloud"
+                            contentDescription = if (uiState.isSpeaking) stringResource(R.string.interview_reading_question_aloud) else stringResource(R.string.interview_read_question_aloud)
                         )
                     }
                 }
@@ -540,7 +542,7 @@ private fun QuestionSection(uiState: InterviewUiState, viewModel: InterviewViewM
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp))
                 Spacer(Modifier.width(12.dp))
-                Text(uiState.statusMessage.ifBlank { "Working..." })
+                Text(uiState.statusMessage?.asString() ?: stringResource(R.string.interview_working))
             }
         } else {
             if (uiState.voiceAvailable) {

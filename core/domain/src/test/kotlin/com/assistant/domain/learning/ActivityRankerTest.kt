@@ -1,5 +1,7 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.LearningObjective
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.session.Session

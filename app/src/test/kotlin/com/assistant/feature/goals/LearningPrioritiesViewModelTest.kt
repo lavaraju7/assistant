@@ -1,10 +1,10 @@
 package com.assistant.feature.goals
 
 import com.assistant.domain.common.DomainResult
-import com.assistant.domain.learning.LearningObjective
+import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow

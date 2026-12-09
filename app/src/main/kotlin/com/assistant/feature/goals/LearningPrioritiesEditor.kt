@@ -27,9 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.domain.learning.LearningObjective
+import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 
 /** Everything a learning-priorities editor can change; the owning view model applies it. */
 interface LearningPrioritiesActions {

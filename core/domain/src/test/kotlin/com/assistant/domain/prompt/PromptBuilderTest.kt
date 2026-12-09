@@ -1,8 +1,7 @@
 package com.assistant.domain.prompt
 
 import com.assistant.domain.llm.ChatRole
-import com.assistant.domain.session.Turn
-import com.assistant.domain.session.TurnRole
+import com.assistant.domain.llm.ChatMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,9 +32,9 @@ class PromptBuilderTest {
                 )
             ),
             turns = listOf(
-                Turn(id = "1", sessionId = "s1", turnIndex = 0, role = TurnRole.USER, text = "What is consistent hashing?"),
-                Turn(id = "2", sessionId = "s1", turnIndex = 1, role = TurnRole.ASSISTANT, text = "It distributes keys across nodes."),
-                Turn(id = "3", sessionId = "s1", turnIndex = 2, role = TurnRole.USER, text = "How does it handle node failure?")
+                ChatMessage(role = ChatRole.USER, content = "What is consistent hashing?"),
+                ChatMessage(role = ChatRole.ASSISTANT, content = "It distributes keys across nodes."),
+                ChatMessage(role = ChatRole.USER, content = "How does it handle node failure?")
             )
         )
 
@@ -114,10 +113,10 @@ class PromptBuilderTest {
     fun testHistoryPruningAndRunningSummaryInjection() {
         // Generate 25 turns, each ~100 tokens -> total ~2500 tokens (exceeds 1200 token budget)
         val turns = (1..25).map { i ->
-            val role = if (i % 2 == 1) TurnRole.USER else TurnRole.ASSISTANT
+            val role = if (i % 2 == 1) ChatRole.USER else ChatRole.ASSISTANT
             val paragraph = "This is a detailed paragraph explaining technical distributed system mechanics number $i with many words discussing network partitions raft consensus algorithms Paxos leader election heartbeats log replication and failure recovery semantics in detail."
             val text = "$paragraph $paragraph"
-            Turn(id = "$i", sessionId = "s1", turnIndex = i - 1, role = role, text = text)
+            ChatMessage(role = role, content = text)
         }
 
         val context = PromptContext(
@@ -146,8 +145,8 @@ class PromptBuilderTest {
     @Test
     fun testNoSummaryWhenHistoryFitsBudget() {
         val turns = listOf(
-            Turn(id = "1", sessionId = "s1", turnIndex = 0, role = TurnRole.USER, text = "Hello"),
-            Turn(id = "2", sessionId = "s1", turnIndex = 1, role = TurnRole.ASSISTANT, text = "Hi, how can I help you today?")
+            ChatMessage(role = ChatRole.USER, content = "Hello"),
+            ChatMessage(role = ChatRole.ASSISTANT, content = "Hi, how can I help you today?")
         )
 
         val context = PromptContext(

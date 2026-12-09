@@ -1,5 +1,7 @@
 package com.assistant.feature.settings
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.speech.live.LiveCoachLevel
 import androidx.lifecycle.ViewModel
@@ -31,7 +33,7 @@ data class SettingsUiState(
     val liveCoachVibration: Boolean = false,
     val isSaved: Boolean = false,
     val isExporting: Boolean = false,
-    val exportStatusMessage: String? = null,
+    val exportStatusMessage: UiText? = null,
     val isReset: Boolean = false
 )
 
@@ -164,7 +166,7 @@ class SettingsViewModel @Inject constructor(
             val stream = openOutputStream()
             if (stream == null) {
                 _uiState.update {
-                    it.copy(isExporting = false, exportStatusMessage = "Could not open destination file for export.")
+                    it.copy(isExporting = false, exportStatusMessage = UiText.of(R.string.settings_export_cannot_open))
                 }
                 return@launch
             }
@@ -172,9 +174,9 @@ class SettingsViewModel @Inject constructor(
             val message = when (result) {
                 is DomainResult.Success -> {
                     val s = result.data
-                    "Exported ${s.sessionCount} sessions, ${s.recordingCount} recordings, ${s.assessmentCount} assessments, and ${s.documentCount} documents."
+                    UiText.of(R.string.settings_export_done, s.sessionCount, s.recordingCount, s.assessmentCount, s.documentCount)
                 }
-                is DomainResult.Failure -> result.message
+                is DomainResult.Failure -> UiText.Plain(result.message)
             }
             _uiState.update { it.copy(isExporting = false, exportStatusMessage = message) }
         }

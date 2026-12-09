@@ -2,7 +2,7 @@ package com.assistant.domain.learning.adaptive
 
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.ReviewCard

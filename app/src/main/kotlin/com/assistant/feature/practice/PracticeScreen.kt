@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.ui.asString
 import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.IconButtonDefaults
@@ -246,13 +247,13 @@ fun PracticeContent(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = uiState.errorMessage ?: "",
+                            text = uiState.errorMessage?.asString().orEmpty(),
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = onDismissError) {
-                            Text("Dismiss", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.btn_dismiss), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -476,7 +477,7 @@ fun PracticeContent(
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(uiState.analysisProgress.ifEmpty { "Analyzing Speech..." })
+                                Text(uiState.analysisProgress?.asString() ?: stringResource(R.string.practice_analyzing))
                             } else {
                                 Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -606,7 +607,7 @@ fun LiveAudioMeter(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "INPUT LEVEL",
+                text = stringResource(R.string.practice_input_level),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -886,7 +887,7 @@ fun ExercisePickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.profile_close))
             }
         }
     )
@@ -941,8 +942,8 @@ fun PlaybackCard(
                     PlaybackStatus.PLAYING -> stringResource(R.string.playback_status_playing)
                     PlaybackStatus.PAUSED -> stringResource(R.string.playback_status_paused)
                     PlaybackStatus.COMPLETED -> stringResource(R.string.playback_status_completed)
-                    PlaybackStatus.PREPARING -> "Preparing..."
-                    PlaybackStatus.ERROR -> "Error"
+                    PlaybackStatus.PREPARING -> stringResource(R.string.practice_preparing)
+                    PlaybackStatus.ERROR -> stringResource(R.string.chat_error)
                     PlaybackStatus.IDLE -> stringResource(R.string.playback_status_idle)
                 }
                 Text(

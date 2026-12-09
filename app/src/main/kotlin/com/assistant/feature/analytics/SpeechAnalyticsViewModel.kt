@@ -1,5 +1,7 @@
 package com.assistant.feature.analytics
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,7 +23,7 @@ data class SpeechAnalyticsUiState(
     val words: List<AsrWord> = emptyList(),
     val report: SpeechReport? = null,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     val selectedMetricConfidence: Measured<*>? = null
 )
 
@@ -43,7 +45,7 @@ class SpeechAnalyticsViewModel @Inject constructor(
     fun loadAnalytics() {
         val id = recordingId
         if (id == null) {
-            _uiState.update { it.copy(isLoading = false, errorMessage = "Recording ID missing") }
+            _uiState.update { it.copy(isLoading = false, errorMessage = UiText.of(R.string.analytics_error_recording_missing)) }
             return
         }
 
@@ -59,7 +61,7 @@ class SpeechAnalyticsViewModel @Inject constructor(
                         recording = recording,
                         words = words,
                         isLoading = false,
-                        errorMessage = "Speech report not found for recording"
+                        errorMessage = UiText.of(R.string.analytics_error_report_not_found)
                     )
                 }
             } else {

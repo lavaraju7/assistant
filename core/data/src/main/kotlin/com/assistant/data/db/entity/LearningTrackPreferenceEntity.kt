@@ -3,9 +3,9 @@ package com.assistant.data.db.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.assistant.domain.learning.LearningObjective
+import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.TrackPreference
 
 /**

@@ -1,5 +1,7 @@
 package com.assistant.feature.packs
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.common.DomainResult
@@ -35,8 +37,8 @@ data class CoachingPacksUiState(
     val activePackVersion: String? = null,
     val selectedPackDetails: CoachingPack? = null,
     val selectedPackForVersions: PackGroupUi? = null,
-    val userMessage: String? = null,
-    val errorMessage: String? = null,
+    val userMessage: UiText? = null,
+    val errorMessage: UiText? = null,
     val isLoading: Boolean = true
 )
 
@@ -102,7 +104,7 @@ class CoachingPacksViewModel @Inject constructor(
                 is DomainResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            userMessage = "Active coaching pack updated",
+                            userMessage = UiText.of(R.string.packs_msg_active_updated),
                             errorMessage = null
                         )
                     }
@@ -110,7 +112,7 @@ class CoachingPacksViewModel @Inject constructor(
                 is DomainResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            errorMessage = result.message,
+                            errorMessage = UiText.Plain(result.message),
                             userMessage = null
                         )
                     }
@@ -126,7 +128,7 @@ class CoachingPacksViewModel @Inject constructor(
                     val pack = result.data
                     _uiState.update {
                         it.copy(
-                            userMessage = "Imported \"${pack.name}\" v${pack.version}",
+                            userMessage = UiText.of(R.string.packs_msg_imported, pack.name, pack.version),
                             errorMessage = null
                         )
                     }
@@ -134,7 +136,7 @@ class CoachingPacksViewModel @Inject constructor(
                 is DomainResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            errorMessage = result.message,
+                            errorMessage = UiText.Plain(result.message),
                             userMessage = null
                         )
                     }
@@ -149,7 +151,7 @@ class CoachingPacksViewModel @Inject constructor(
                 is DomainResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            userMessage = "Coaching pack deleted",
+                            userMessage = UiText.of(R.string.packs_msg_deleted),
                             errorMessage = null
                         )
                     }
@@ -157,7 +159,7 @@ class CoachingPacksViewModel @Inject constructor(
                 is DomainResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            errorMessage = result.message,
+                            errorMessage = UiText.Plain(result.message),
                             userMessage = null
                         )
                     }

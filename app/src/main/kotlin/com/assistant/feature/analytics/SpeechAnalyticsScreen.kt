@@ -1,5 +1,6 @@
 package com.assistant.feature.analytics
 
+import com.assistant.ui.asString
 import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
@@ -143,7 +144,7 @@ fun SpeechAnalyticsContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = uiState.errorMessage ?: "Report not found",
+                    text = uiState.errorMessage?.asString() ?: stringResource(R.string.analytics_report_not_found),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center
@@ -172,11 +173,11 @@ fun SpeechAnalyticsContent(
                     ) {
                         SuggestionChip(
                             onClick = {},
-                            label = { Text("Duration: ${formatClock(recording.durationMs)}") }
+                            label = { Text(stringResource(R.string.analytics_duration, formatClock(recording.durationMs))) }
                         )
                         SuggestionChip(
                             onClick = {},
-                            label = { Text("Words: ${report.pace.value.wordCountExcludingFillers}") }
+                            label = { Text(stringResource(R.string.analytics_words, report.pace.value.wordCountExcludingFillers)) }
                         )
                     }
                 }
@@ -269,7 +270,7 @@ fun SpeechAnalyticsContent(
                                 )
                             }
                             Text(
-                                text = "Get structured, rubric-based feedback across the 10 core communication dimensions, strengths, problems, and targeted rewrites.",
+                                text = stringResource(R.string.analytics_get_structured_rubric_based_feedback),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -360,11 +361,11 @@ fun PaceCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             val consistencyLabel = if (metrics.paceConsistencyCv <= 0.15) {
-                "Consistent pace (CV: ${String.format(Locale.US, "%.2f", metrics.paceConsistencyCv)})"
+                stringResource(R.string.analytics_pace_consistent, String.format(Locale.US, "%.2f", metrics.paceConsistencyCv))
             } else if (metrics.paceConsistencyCv <= 0.25) {
-                "Moderate pace variation (CV: ${String.format(Locale.US, "%.2f", metrics.paceConsistencyCv)})"
+                stringResource(R.string.analytics_pace_moderate, String.format(Locale.US, "%.2f", metrics.paceConsistencyCv))
             } else {
-                "Variable pace (CV: ${String.format(Locale.US, "%.2f", metrics.paceConsistencyCv)})"
+                stringResource(R.string.analytics_pace_variable, String.format(Locale.US, "%.2f", metrics.paceConsistencyCv))
             }
 
             Text(
@@ -376,7 +377,7 @@ fun PaceCard(
             if (metrics.windowedRates.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "10s windowed rates: min ${metrics.minWindowWpm.toInt()} WPM • max ${metrics.maxWindowWpm.toInt()} WPM",
+                    text = stringResource(R.string.analytics_10s_windowed_rates_min_wpm, metrics.minWindowWpm.toInt(), metrics.maxWindowWpm.toInt()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -447,7 +448,7 @@ fun PauseCard(
             if (metrics.extendedSilenceCount > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Extended silences (≥2.0s): ${metrics.extendedSilenceCount}",
+                    text = stringResource(R.string.analytics_extended_silences_2_0s, metrics.extendedSilenceCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                     fontWeight = FontWeight.SemiBold
@@ -468,7 +469,7 @@ fun PauseCard(
                     }
                     if (metrics.pauses.size > 5) {
                         Text(
-                            text = "+ ${metrics.pauses.size - 5} more pauses",
+                            text = stringResource(R.string.analytics_more_pauses, metrics.pauses.size - 5),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -491,7 +492,7 @@ fun PauseGapRow(gap: PauseEvent) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "${formatClock(gap.startMs)} • ${gap.durationMs} ms",
+            text = stringResource(R.string.analytics_ms, formatClock(gap.startMs), gap.durationMs),
             style = MaterialTheme.typography.labelSmall
         )
         Text(
@@ -698,24 +699,24 @@ fun AcousticsCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Sentence Intonation:", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.analytics_sentence_intonation), style = MaterialTheme.typography.labelSmall)
                     metrics.sentenceIntonations.take(4).forEach { intonation ->
                         when (intonation.label) {
                             IntonationSlope.RISING -> Icon(
                                 Icons.Default.TrendingUp,
-                                contentDescription = "Rising",
+                                contentDescription = stringResource(R.string.analytics_rising),
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             IntonationSlope.FALLING -> Icon(
                                 Icons.Default.TrendingDown,
-                                contentDescription = "Falling",
+                                contentDescription = stringResource(R.string.analytics_falling),
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                             IntonationSlope.FLAT -> Icon(
                                 Icons.AutoMirrored.Filled.TrendingFlat,
-                                contentDescription = "Flat",
+                                contentDescription = stringResource(R.string.analytics_flat),
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.outline
                             )
@@ -815,7 +816,7 @@ fun ObservationsCard(
             if (report.observations.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Timeline Observations",
+                    text = stringResource(R.string.analytics_timeline_observations),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -845,9 +846,9 @@ fun ConfidenceBadge(
     onClick: () -> Unit
 ) {
     val (label, color) = when (confidence) {
-        MetricConfidence.HIGH -> "High Conf" to Color(0xFF16A34A)
-        MetricConfidence.MEDIUM -> "Med Conf" to Color(0xFFD97706)
-        MetricConfidence.LOW -> "Low Conf" to Color(0xFFDC2626)
+        MetricConfidence.HIGH -> stringResource(R.string.analytics_high_conf) to Color(0xFF16A34A)
+        MetricConfidence.MEDIUM -> stringResource(R.string.analytics_med_conf) to Color(0xFFD97706)
+        MetricConfidence.LOW -> stringResource(R.string.analytics_low_conf) to Color(0xFFDC2626)
     }
 
     Box(
@@ -878,7 +879,7 @@ fun ConfidenceDetailsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Confidence Level: ",
+                        text = stringResource(R.string.analytics_confidence_level),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -896,7 +897,7 @@ fun ConfidenceDetailsDialog(
 
                 if (measured.limitations.isNotEmpty()) {
                     Text(
-                        text = "Honest Limitations:",
+                        text = stringResource(R.string.analytics_honest_limitations),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -909,7 +910,7 @@ fun ConfidenceDetailsDialog(
                     }
                 } else {
                     Text(
-                        text = "No reliability limitations flagged for this measurement.",
+                        text = stringResource(R.string.analytics_no_reliability_limitations_flagged_for),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -918,7 +919,7 @@ fun ConfidenceDetailsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Got it")
+                Text(stringResource(R.string.analytics_got_it))
             }
         }
     )

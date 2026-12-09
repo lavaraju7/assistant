@@ -1,5 +1,7 @@
 package com.assistant.feature.packs
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.evaluation.BuiltInPacks
 import com.assistant.domain.evaluation.CoachingPack
@@ -147,7 +149,7 @@ class CoachingPacksViewModelTest {
         val state = viewModel.uiState.value
         assertEquals("pack-storytelling", state.activePackId)
         assertEquals("1.0.0", state.activePackVersion)
-        assertEquals("Active coaching pack updated", state.userMessage)
+        assertEquals(UiText.of(R.string.packs_msg_active_updated), state.userMessage)
 
         val storytellingGroup = state.packGroups.first { it.id == "pack-storytelling" }
         assertTrue(storytellingGroup.isActive)
@@ -245,7 +247,7 @@ class CoachingPacksViewModelTest {
         val stateAfterRollback = viewModel.uiState.value
         assertEquals("pack-drill", stateAfterRollback.activePackId)
         assertEquals("1.0.0", stateAfterRollback.activePackVersion)
-        assertEquals("Active coaching pack updated", stateAfterRollback.userMessage)
+        assertEquals(UiText.of(R.string.packs_msg_active_updated), stateAfterRollback.userMessage)
     }
 
     @Test
@@ -289,7 +291,7 @@ class CoachingPacksViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertTrue(state.userMessage?.contains("Imported \"Interview Master Drill\" v1.0.0") == true)
+        assertEquals(UiText.of(R.string.packs_msg_imported, "Interview Master Drill", "1.0.0"), state.userMessage)
         assertNull(state.errorMessage)
 
         val installedGroup = state.packGroups.find { it.id == "pack-interview-master" }
@@ -317,7 +319,7 @@ class CoachingPacksViewModelTest {
 
         val state = viewModel.uiState.value
         assertNotNull(state.errorMessage)
-        assertTrue(state.errorMessage!!.contains("Pack validation failed"))
+        assertTrue((state.errorMessage as UiText.Plain).text.contains("Pack validation failed"))
         assertNull(state.userMessage)
     }
 
@@ -364,7 +366,7 @@ class CoachingPacksViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals("Coaching pack deleted", state.userMessage)
+        assertEquals(UiText.of(R.string.packs_msg_deleted), state.userMessage)
         assertFalse(state.packGroups.any { it.id == "pack-to-delete" })
     }
 
@@ -376,7 +378,7 @@ class CoachingPacksViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals("Built-in packs cannot be deleted", state.errorMessage)
+        assertEquals(UiText.Plain("Built-in packs cannot be deleted"), state.errorMessage)
     }
 
     @Test

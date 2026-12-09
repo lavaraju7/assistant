@@ -1,5 +1,7 @@
 package com.assistant.feature.knowledge
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.knowledge.DocumentChunk
 import com.assistant.domain.knowledge.DocumentFormat
 import com.assistant.domain.knowledge.DocumentImporter
@@ -139,7 +141,7 @@ class KnowledgeLibraryViewModelTest {
         vm.importFile("notes.md", "user notes", stream)
         advanceUntilIdle()
         assertEquals("d1", vm.uiState.value.importingDocumentId)
-        assertEquals("Indexing 2/5", vm.uiState.value.importProgressText)
+        assertEquals(UiText.of(R.string.library_import_indexing, 2, 5), vm.uiState.value.importProgressText)
         val (name, category, passed) = importer.imports.single()
         assertEquals("notes.md", name)
         assertEquals("user notes", category)
@@ -150,7 +152,7 @@ class KnowledgeLibraryViewModelTest {
         val state = vm.uiState.value
         assertNull(state.importingDocumentId)
         assertNull(state.importProgressText)
-        assertEquals("notes.md is ready", state.userMessage)
+        assertEquals(UiText.of(R.string.library_document_ready, "notes.md"), state.userMessage)
 
         vm.clearUserMessage()
         assertNull(vm.uiState.value.userMessage)
@@ -166,7 +168,7 @@ class KnowledgeLibraryViewModelTest {
 
         val state = vm.uiState.value
         assertNull(state.importingDocumentId)
-        assertEquals("Import failed: Unsupported file type: x.exe", state.userMessage)
+        assertEquals(UiText.of(R.string.library_import_failed, "Unsupported file type: x.exe"), state.userMessage)
     }
 
     @Test
@@ -178,7 +180,7 @@ class KnowledgeLibraryViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("a"), importer.reindexed)
-        assertEquals("Document is ready", vm.uiState.value.userMessage)
+        assertEquals(UiText.of(R.string.library_document_ready, UiText.of(R.string.library_document_fallback_title)), vm.uiState.value.userMessage)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.LearningTrack
 /**
  * 7-day changes in AI ratings (M11 Task 3, SPEC.md S8, decision 30).
  *

@@ -1,5 +1,6 @@
 package com.assistant.speech
 
+import com.assistant.ui.UiText
 import com.assistant.domain.common.AppDispatchers
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
@@ -53,7 +54,7 @@ interface SpokenAnswerInput {
     suspend fun transcribe(
         recording: SpokenAnswerRecording,
         sessionId: String,
-        onProgress: (String) -> Unit
+        onProgress: (UiText) -> Unit
     ): SpeechAnalysisPipeline.Result
 }
 
@@ -117,7 +118,7 @@ class SpokenAnswerRecorder @Inject constructor(
     override suspend fun transcribe(
         recording: SpokenAnswerRecording,
         sessionId: String,
-        onProgress: (String) -> Unit
+        onProgress: (UiText) -> Unit
     ): SpeechAnalysisPipeline.Result {
         val run: suspend () -> SpeechAnalysisPipeline.Result = {
             pipeline.analyse(recording.uri, recording.durationMs, recording.nudges, onProgress) { _, _, _ -> sessionId }

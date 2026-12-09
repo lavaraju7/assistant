@@ -1,28 +1,20 @@
 package com.assistant.domain.interview
 
-import com.assistant.domain.prompt.EvidenceSource
 import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.residency.activeChatModel
 import kotlinx.coroutines.CancellationException
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.evaluation.CoachingPackRepository
-import com.assistant.domain.evaluation.EvaluationRepository
-import com.assistant.domain.learning.LearningRepository
-import com.assistant.domain.llm.LlmEngine
+import com.assistant.domain.interview.InterviewTransitions.AfterQuestion
+import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRepository
-import com.assistant.domain.prompt.InterviewPromptBuilder
-import com.assistant.domain.prompt.InterviewStylePrompts
-import com.assistant.domain.prompt.QuestionKind
-import com.assistant.domain.residency.ModelResidencyManager
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.session.SessionStatus
 import com.assistant.domain.session.SessionType
 import com.assistant.domain.session.Turn
 import com.assistant.domain.session.TurnRole
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import java.util.UUID
 
 /**
@@ -50,24 +42,17 @@ data class InterviewSnapshot(
  * transition (N3), so [resume] can continue a killed interview at the same question. Follow-up
  * and challenge limits are enforced here in code regardless of what the model's `Decide` call
  * returns, never left to the model alone (ARCHITECTURE.md section 9, Hard Rule 4).
+ *
+ * The rules themselves are pure functions in [InterviewTransitions]; every model call goes through
+ * [generator]. This class does the I/O between them: loading and saving the session and its turns.
  */
 class InterviewEngine(
     private val sessionRepository: SessionRepository,
-    private val llmEngine: LlmEngine,
     private val modelRepository: ModelRepository,
-    private val residencyManager: ModelResidencyManager? = null,
-    /** Evidence from the user's library, behind a port (S5); null when retrieval is not set up. */
-    private val retrieveEvidenceUseCase: EvidenceSource? = null,
-    private val learningRepository: LearningRepository? = null,
-    /** Loads each loop stage's pack (P2.5); without it every stage uses the pack passed in. */
-    private val coachingPackRepository: CoachingPackRepository? = null,
-    /** Reads earlier stages' content assessments for carry-over notes (P2.5 Task 5). */
-    private val evaluationRepository: EvaluationRepository? = null
+    private val generator: InterviewQuestionGenerator,
+    /** Loads each loop stage's pack (P2.5); without it loops cannot start and every question uses the pack passed in. */
+    private val coachingPackRepository: CoachingPackRepository? = null
 ) {
-
-    private val generator = InterviewQuestionGenerator(
-        llmEngine, residencyManager, retrieveEvidenceUseCase, learningRepository, evaluationRepository
-    )
 
     /** Configure + first Ask. */
     suspend fun start(
@@ -145,7 +130,7 @@ class InterviewEngine(
             packVersion = pack.version
         )
         // Generate before saving anything, so a failed first question leaves no empty session (F11).
-        val openingProbe = openingProbe(state)
+        val openingProbe = InterviewTransitions.openingProbe(state)
         val questionText = try {
             generator.generateQuestion(model, state, pack, QuestionKind.NEW, null, null, openingProbe)
         } catch (e: CancellationException) {
@@ -218,12 +203,8 @@ class InterviewEngine(
             text = answerText.trim()
         )
 
-        val updatedRecord = currentRecord.copy(
-            answerTurnIds = currentRecord.answerTurnIds + answerTurn.id,
-            answerTexts = currentRecord.answerTexts + answerTurn.text,
-            answerRecordingIds = currentRecord.answerRecordingIds + listOfNotNull(recordingId)
-        )
-        val workingState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
+        val updatedRecord = InterviewTransitions.withAnswer(currentRecord, answerTurn.id, answerTurn.text, recordingId)
+        val workingState = InterviewTransitions.withCurrentQuestion(state, updatedRecord)
 
         return try {
             advanceAfterAnswer(session, workingState, pack, updatedRecord, answerText, answerTurn, model)
@@ -241,7 +222,7 @@ class InterviewEngine(
         answeredRecord: InterviewQuestionRecord,
         answerText: String,
         answerTurn: Turn,
-        model: com.assistant.domain.model.InstalledModel
+        model: InstalledModel
     ): DomainResult<InterviewSnapshot> {
         var updatedRecord = answeredRecord
 
@@ -256,7 +237,7 @@ class InterviewEngine(
                 questionText = probeText,
                 probesCovered = updatedRecord.probesCovered + probe
             )
-            return persistAndReturn(session, workingState.copy(questions = workingState.questions.dropLast(1) + probed))
+            return persistAndReturn(session, InterviewTransitions.withCurrentQuestion(workingState, probed))
         }
 
         // 2. Decide, with code-enforced limits (ARCHITECTURE.md section 9).
@@ -275,18 +256,11 @@ class InterviewEngine(
             // Recorded so a model that keeps failing Decide is visible, not silent (F14).
             updatedRecord = updatedRecord.copy(decideFallbacks = updatedRecord.decideFallbacks + 1)
         }
-        val decidedState = workingState.copy(questions = workingState.questions.dropLast(1) + updatedRecord)
+        val decidedState = InterviewTransitions.withCurrentQuestion(workingState, updatedRecord)
 
-        val effectiveAction = when {
-            requestedAction == DecideAction.FOLLOW_UP && followUpBudgetRemaining <= 0 -> DecideAction.NEXT
-            requestedAction == DecideAction.CHALLENGE && !challengeAllowed ->
-                if (followUpBudgetRemaining > 0) DecideAction.FOLLOW_UP else DecideAction.NEXT
-            else -> requestedAction
-        }
-
-        return when (effectiveAction) {
-            DecideAction.FOLLOW_UP -> advanceWithFollowUp(session, decidedState, pack, updatedRecord, answerText, model, answerTurn)
-            DecideAction.CHALLENGE -> advanceWithChallenge(session, decidedState, pack, updatedRecord, answerText, model, answerTurn)
+        return when (val action = InterviewTransitions.effectiveAction(requestedAction, followUpBudgetRemaining, challengeAllowed)) {
+            DecideAction.FOLLOW_UP, DecideAction.CHALLENGE ->
+                advanceWithProbe(session, decidedState, pack, updatedRecord, action, answerText, model, answerTurn)
             DecideAction.NEXT -> advanceToNextOrComplete(session, decidedState, pack, model, answerTurn)
         }
     }
@@ -318,7 +292,7 @@ class InterviewEngine(
             return DomainResult.Failure("Could not produce a hint: ${e.message}")
         }
         appendQuestionTurn(sessionId, hint, sourceLabel = "Hint")
-        val newState = state.copy(questions = state.questions.dropLast(1) + record.copy(hintText = hint))
+        val newState = InterviewTransitions.withCurrentQuestion(state, record.copy(hintText = hint))
         return persistAndReturn(session, newState)
     }
 
@@ -339,10 +313,12 @@ class InterviewEngine(
     /**
      * True when [session] is an interview whose saved state is waiting for an answer to a question,
      * so it can be resumed (SPEC.md H7). Interview sessions are not marked completed in their status;
-     * the saved phase is what says whether they finished.
+     * the saved phase is what says whether they finished. Every way an interview finishes sets
+     * [Session.endedAt], so a finished one is ruled out without decoding its state (S2).
      */
     fun isAwaitingAnswer(session: Session): Boolean {
         if (session.type != SessionType.INTERVIEW || session.status == SessionStatus.CANCELLED) return false
+        if (session.endedAt != null) return false
         val state = InterviewStateCodec.decode(session.stateJson) ?: return false
         return state.phase == InterviewPhase.AWAITING_ANSWER && state.currentQuestion != null
     }
@@ -360,62 +336,37 @@ class InterviewEngine(
     fun recordContentBand(state: InterviewState, band: Int): InterviewState =
         DifficultyAdaptation.afterContentBand(state, band)
 
-    private suspend fun advanceWithFollowUp(
+    /** Asks a follow-up or challenge on the current question (decided by [InterviewTransitions.effectiveAction]). */
+    private suspend fun advanceWithProbe(
         session: Session,
         state: InterviewState,
         pack: CoachingPack,
         currentRecord: InterviewQuestionRecord,
+        action: DecideAction,
         previousAnswer: String,
-        model: com.assistant.domain.model.InstalledModel,
+        model: InstalledModel,
         pendingAnswer: Turn
     ): DomainResult<InterviewSnapshot> {
-        val followUpText = generator.generateQuestion(model, state, pack, QuestionKind.FOLLOW_UP, currentRecord.questionText, previousAnswer)
-        val followUpTurn = appendQuestionTurn(session.id, followUpText, pendingAnswer = pendingAnswer)
-
-        val updatedRecord = currentRecord.copy(
-            followUpCount = currentRecord.followUpCount + 1,
-            questionTurnId = followUpTurn.id,
-            questionText = followUpText
-        )
-        val newState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
-        return persistAndReturn(session, newState)
-    }
-
-    private suspend fun advanceWithChallenge(
-        session: Session,
-        state: InterviewState,
-        pack: CoachingPack,
-        currentRecord: InterviewQuestionRecord,
-        previousAnswer: String,
-        model: com.assistant.domain.model.InstalledModel,
-        pendingAnswer: Turn
-    ): DomainResult<InterviewSnapshot> {
-        val challengeText = generator.generateQuestion(model, state, pack, QuestionKind.CHALLENGE, currentRecord.questionText, previousAnswer)
-        val challengeTurn = appendQuestionTurn(session.id, challengeText, pendingAnswer = pendingAnswer)
-
-        val updatedRecord = currentRecord.copy(
-            challengeUsed = true,
-            questionTurnId = challengeTurn.id,
-            questionText = challengeText
-        )
-        val newState = state.copy(questions = state.questions.dropLast(1) + updatedRecord)
-        return persistAndReturn(session, newState)
+        val kind = if (action == DecideAction.CHALLENGE) QuestionKind.CHALLENGE else QuestionKind.FOLLOW_UP
+        val text = generator.generateQuestion(model, state, pack, kind, currentRecord.questionText, previousAnswer)
+        val turn = appendQuestionTurn(session.id, text, pendingAnswer = pendingAnswer)
+        val updatedRecord = InterviewTransitions.withProbe(currentRecord, action, turn.id, text)
+        return persistAndReturn(session, InterviewTransitions.withCurrentQuestion(state, updatedRecord))
     }
 
     private suspend fun advanceToNextOrComplete(
         session: Session,
         state: InterviewState,
         pack: CoachingPack,
-        model: com.assistant.domain.model.InstalledModel,
+        model: InstalledModel,
         pendingAnswer: Turn
     ): DomainResult<InterviewSnapshot> {
         val closingRecord = state.questions.last()
-        val askedSummaries = state.askedQuestionSummaries + summarize(closingRecord.originalQuestionText)
+        val askedSummaries = state.askedQuestionSummaries + InterviewTransitions.summary(closingRecord.originalQuestionText)
 
-        val stageDone = state.questionsInCurrentStage >= state.currentStage.questionCount
-        val lastStage = state.stageIndex >= state.effectiveStages.lastIndex
-        val endedStage = if (state.isLoop && stageDone) state.stageIndex else null
-        if (stageDone && lastStage) {
+        val next = InterviewTransitions.afterQuestion(state)
+        val endedStage = InterviewTransitions.endedStageIndex(state)
+        if (next == AfterQuestion.Complete) {
             val completedState = state.copy(phase = InterviewPhase.COMPLETED, askedQuestionSummaries = askedSummaries)
             val completedSession = session.copy(endedAt = System.currentTimeMillis())
             sessionRepository.saveTurn(pendingAnswer)
@@ -424,11 +375,11 @@ class InterviewEngine(
 
         var stateForNextQuestion = state.copy(askedQuestionSummaries = askedSummaries)
         var nextPack = pack
-        if (stageDone) {
-            stateForNextQuestion = stateForNextQuestion.atStage(state.stageIndex + 1)
+        if (next is AfterQuestion.NextStage) {
+            stateForNextQuestion = stateForNextQuestion.atStage(next.index)
             nextPack = coachingPackRepository?.getPack(stateForNextQuestion.packId) ?: pack
         }
-        val nextProbe = openingProbe(stateForNextQuestion)
+        val nextProbe = InterviewTransitions.openingProbe(stateForNextQuestion)
         val nextQuestionText = generator.generateQuestion(model, stateForNextQuestion, nextPack, QuestionKind.NEW, null, null, nextProbe)
         val nextQuestionTurn = appendQuestionTurn(session.id, nextQuestionText, pendingAnswer = pendingAnswer)
 
@@ -490,36 +441,6 @@ class InterviewEngine(
         return DomainResult.Success(InterviewSnapshot(persistedSession, state, justClosedQuestion, endedStageIndex))
     }
 
-    private fun summarize(questionText: String): String =
-        questionText.lineSequence().firstOrNull()?.take(140) ?: questionText.take(140)
-
-    /**
-     * Recommends interview topics weighted toward due review cards and weakest skills (F7.7).
-     */
-    suspend fun suggestAdaptiveTopics(): List<String> {
-        if (learningRepository == null) return emptyList()
-        val now = System.currentTimeMillis()
-        val dueCards = learningRepository.getDueReviewCards(now)
-        val skills = learningRepository.getSkillsFlow().firstOrNull() ?: emptyList()
-        val weakSkills = skills.filter { !it.isProvisional && it.level != null }.sortedBy { it.level }
-
-        val topics = mutableListOf<String>()
-        dueCards.forEach { card ->
-            card.topic?.let { if (it.isNotBlank() && it !in topics) topics.add(it) }
-            val skillName = card.skillId.replace('_', ' ')
-            if (skillName !in topics) topics.add(skillName)
-        }
-        weakSkills.forEach { skill ->
-            val name = skill.name.ifBlank { skill.id.replace('_', ' ') }
-            if (name !in topics) topics.add(name)
-        }
-        return topics
-    }
-
-    /** The probe a new question opens with: [DeepDiveProbe.CONTEXT] for a deep-dive stage. */
-    private fun openingProbe(state: InterviewState): DeepDiveProbe? =
-        if (state.currentStage.kind == StageKind.DEEP_DIVE) DeepDiveProbe.CONTEXT else null
-
-    private suspend fun resolveChatModel(): com.assistant.domain.model.InstalledModel? = modelRepository.activeChatModel()
+    private suspend fun resolveChatModel(): InstalledModel? = modelRepository.activeChatModel()
 
 }

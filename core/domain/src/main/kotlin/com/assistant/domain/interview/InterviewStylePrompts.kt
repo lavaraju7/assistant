@@ -1,4 +1,4 @@
-package com.assistant.domain.prompt
+package com.assistant.domain.interview
 
 import com.assistant.domain.interview.InterviewerStyle
 

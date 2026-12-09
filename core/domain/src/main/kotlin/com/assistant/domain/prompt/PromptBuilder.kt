@@ -2,8 +2,6 @@ package com.assistant.domain.prompt
 
 import com.assistant.domain.llm.ChatMessage
 import com.assistant.domain.llm.ChatRole
-import com.assistant.domain.session.Turn
-import com.assistant.domain.session.TurnRole
 
 data class EvidenceChunk(
     val sourceIndex: Int,
@@ -36,7 +34,8 @@ data class PromptContext(
     val profileSummary: String? = null,
     val coachingPolicy: String? = null,
     val evidence: List<EvidenceChunk> = emptyList(),
-    val turns: List<Turn> = emptyList(),
+    /** Conversation so far, oldest first; the chat package maps its turns to messages (S5). */
+    val turns: List<ChatMessage> = emptyList(),
     val runningSummary: String? = null,
     val totalContextTokens: Int = 4096
 )
@@ -145,13 +144,13 @@ class PromptBuilder(
 
         val maxHistoryTokens = budget.historyTokens
         val reversedTurns = context.turns.asReversed()
-        val includedTurns = mutableListOf<Turn>()
+        val includedTurns = mutableListOf<ChatMessage>()
         var historyTokensUsed = 0
         var prunedTurnsCount = 0
 
         for (i in reversedTurns.indices) {
             val turn = reversedTurns[i]
-            val turnTokens = tokenizer.countTokens(turn.text)
+            val turnTokens = tokenizer.countTokens(turn.content)
             // If adding this turn exceeds budget (accounting for summary if earlier turns are pruned):
             val potentialPruningNeeded = (i < reversedTurns.size - 1)
             val requiredMargin = if (potentialPruningNeeded) summaryTokens else 0
@@ -185,14 +184,7 @@ class PromptBuilder(
         }
 
         // Add history turns
-        for (turn in orderedTurns) {
-            val role = when (turn.role) {
-                TurnRole.USER -> ChatRole.USER
-                TurnRole.ASSISTANT -> ChatRole.ASSISTANT
-                TurnRole.SYSTEM -> ChatRole.SYSTEM
-            }
-            messages.add(ChatMessage(role = role, content = turn.text))
-        }
+        messages.addAll(orderedTurns)
 
         // Debug viewer representation
         val debugFullPrompt = buildString {
@@ -206,7 +198,7 @@ class PromptBuilder(
             }
             appendLine("=== TURNS (${orderedTurns.size} included, $prunedTurnsCount pruned) ===")
             for (turn in orderedTurns) {
-                appendLine("[${turn.role.name}] ${turn.text}")
+                appendLine("[${turn.role.name}] ${turn.content}")
             }
         }
 

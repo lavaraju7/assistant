@@ -1,18 +1,14 @@
 package com.assistant.domain.interview
 
 import com.assistant.domain.prompt.EvidenceSource
+import com.assistant.domain.prompt.ProfileSource
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.evaluation.EvaluationRepository
-import com.assistant.domain.learning.LearningEngine
-import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.llm.ChatMessage
 import com.assistant.domain.llm.GenerationRequest
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.llm.Sampling
 import com.assistant.domain.model.InstalledModel
-import com.assistant.domain.prompt.InterviewPromptBuilder
-import com.assistant.domain.prompt.InterviewStylePrompts
-import com.assistant.domain.prompt.QuestionKind
 import com.assistant.domain.residency.ModelResidencyManager
 import com.assistant.domain.residency.loadIfNotReady
 import com.assistant.domain.residency.runWith
@@ -31,12 +27,16 @@ internal data class Decision(val action: DecideAction, val usedFallback: Boolean
  * with their prompt context (retrieval, profile, carry-over), the Decide call, and hints. Output
  * is validated before it is returned (Hard Rule 4); [InterviewEngine] owns the state transitions.
  */
-internal class InterviewQuestionGenerator(
+class InterviewQuestionGenerator(
     private val llmEngine: LlmEngine,
-    private val residencyManager: ModelResidencyManager?,
-    private val retrieveEvidenceUseCase: EvidenceSource?,
-    private val learningRepository: LearningRepository?,
-    private val evaluationRepository: EvaluationRepository?
+    /** Null only in tests that load the model directly. */
+    private val residencyManager: ModelResidencyManager? = null,
+    /** Optional prompt context: evidence from the user's library (S5 port). */
+    private val retrieveEvidenceUseCase: EvidenceSource? = null,
+    /** Optional prompt context: the user's confirmed profile. */
+    private val profileSource: ProfileSource? = null,
+    /** Optional prompt context: earlier stages' assessments for carry-over notes. */
+    private val evaluationRepository: EvaluationRepository? = null
 ) {
 
     companion object {
@@ -46,7 +46,7 @@ internal class InterviewQuestionGenerator(
         private val strictJson = Json { ignoreUnknownKeys = false; isLenient = false }
 
         /** Strictly parses a Decide reply; null when it is not valid JSON with a known action (F14). */
-        fun parseDecide(raw: String): DecideAction? {
+        internal fun parseDecide(raw: String): DecideAction? {
             val parsed = try {
                 strictJson.decodeFromString(DecideResponse.serializer(), raw.trim())
             } catch (e: IllegalArgumentException) {
@@ -65,7 +65,7 @@ internal class InterviewQuestionGenerator(
     private val questionSampling = Sampling(temperature = 0.8f, topP = 0.9f, topK = 40, repeatPenalty = 1.1f)
     private val decideSampling = Sampling(temperature = 0.1f, topP = 0.9f, topK = 40, repeatPenalty = 1.1f)
 
-    suspend fun generateQuestion(
+    internal suspend fun generateQuestion(
         model: InstalledModel,
         state: InterviewState,
         pack: CoachingPack,
@@ -80,11 +80,7 @@ internal class InterviewQuestionGenerator(
             emptyList()
         }
 
-        val profileSummary = if (learningRepository != null) {
-            val confirmedItems = learningRepository.getConfirmedMemoryItems()
-            val skills = learningRepository.getSkillsFlow().firstOrNull() ?: emptyList()
-            LearningEngine.buildUserProfilePromptSection(confirmedItems, skills, maxTokens = 250).takeIf { it.isNotBlank() }
-        } else null
+        val profileSummary = profileSource?.profileSection()
 
         val messages = InterviewPromptBuilder.buildQuestionPrompt(
             mode = state.mode,
@@ -108,7 +104,7 @@ internal class InterviewQuestionGenerator(
     }
 
     /** One hint for [messages] (P2.5, IS2), validated like a question. */
-    suspend fun hint(model: InstalledModel, messages: List<ChatMessage>): String =
+    internal suspend fun hint(model: InstalledModel, messages: List<ChatMessage>): String =
         generateValidated(model, GenerationRequest(messages = messages, sampling = questionSampling, maxTokens = 128))
 
     /**
@@ -137,7 +133,7 @@ internal class InterviewQuestionGenerator(
         return CarryOver.note(earlier)
     }
 
-    suspend fun decide(
+    internal suspend fun decide(
         model: InstalledModel,
         question: String,
         answer: String,

@@ -1,5 +1,7 @@
 package com.assistant.feature.settings
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.profile.ExportSummary
 import com.assistant.domain.profile.PersonalDataManager
@@ -128,7 +130,7 @@ class SettingsViewModelTest {
 
         assertEquals(stream, personalData.exportedTo)
         assertFalse(vm.uiState.value.isExporting)
-        assertEquals("Exported 3 sessions, 2 recordings, 4 assessments, and 1 documents.", vm.uiState.value.exportStatusMessage)
+        assertEquals(UiText.of(R.string.settings_export_done, 3, 2, 4, 1), vm.uiState.value.exportStatusMessage)
     }
 
     @Test
@@ -137,13 +139,13 @@ class SettingsViewModelTest {
 
         vm.exportAllData { null }
         advanceUntilIdle()
-        assertEquals("Could not open destination file for export.", vm.uiState.value.exportStatusMessage)
+        assertEquals(UiText.of(R.string.settings_export_cannot_open), vm.uiState.value.exportStatusMessage)
         assertEquals(null, personalData.exportedTo)
 
         personalData.exportResult = DomainResult.Failure("Disk full")
         vm.exportAllData { ByteArrayOutputStream() }
         advanceUntilIdle()
-        assertEquals("Disk full", vm.uiState.value.exportStatusMessage)
+        assertEquals(UiText.Plain("Disk full"), vm.uiState.value.exportStatusMessage)
         assertFalse(vm.uiState.value.isExporting)
     }
 

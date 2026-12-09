@@ -1,5 +1,7 @@
 package com.assistant.feature.interview
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import androidx.lifecycle.SavedStateHandle
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.evaluation.AssessmentConfidence
@@ -9,6 +11,7 @@ import com.assistant.domain.evaluation.DimensionScore
 import com.assistant.domain.evaluation.EvaluationReport
 import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.interview.InterviewEngine
+import com.assistant.domain.interview.InterviewQuestionGenerator
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.ExerciseAttempt
@@ -164,8 +167,8 @@ class InterviewReportViewModelTest {
         fakeLearningRepo = FakeLearningRepository()
         interviewEngine = InterviewEngine(
             sessionRepository = fakeSessionRepo,
-            llmEngine = FakeLlmEngine(),
-            modelRepository = FakeModelRepository()
+            modelRepository = FakeModelRepository(),
+            generator = InterviewQuestionGenerator(FakeLlmEngine())
         )
     }
 
@@ -187,7 +190,7 @@ class InterviewReportViewModelTest {
 
         val state = viewModel.uiState.value
         assertFalse(state.isLoading)
-        assertEquals("No interview session specified", state.errorMessage)
+        assertEquals(UiText.of(R.string.interview_report_error_no_session), state.errorMessage)
     }
 
     @Test
@@ -203,7 +206,7 @@ class InterviewReportViewModelTest {
 
         val state = viewModel.uiState.value
         assertFalse(state.isLoading)
-        assertEquals("Interview session not found", state.errorMessage)
+        assertEquals(UiText.Plain("Interview session not found"), state.errorMessage)
     }
 
     @Test

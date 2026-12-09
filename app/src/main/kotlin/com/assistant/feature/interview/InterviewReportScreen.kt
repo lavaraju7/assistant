@@ -1,5 +1,6 @@
 package com.assistant.feature.interview
 
+import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,7 +58,7 @@ fun InterviewReportScreen(
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
-                title = "Interview Report",
+                title = stringResource(R.string.interview_report_interview_report),
                 brush = com.assistant.ui.theme.AssistantGradients.accent,
                 onBack = onNavigateBack,
             )
@@ -72,7 +73,7 @@ fun InterviewReportScreen(
 
             uiState.errorMessage != null -> Column(
                 modifier = Modifier.fillMaxSize().padding(innerPadding).readableContentWidth().padding(16.dp)
-            ) { Text(uiState.errorMessage!!, color = MaterialTheme.colorScheme.error) }
+            ) { Text(uiState.errorMessage!!.asString(), color = MaterialTheme.colorScheme.error) }
 
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(innerPadding).readableContentWidth(),
@@ -116,12 +117,12 @@ private fun SummaryCard(uiState: InterviewReportUiState) {
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                AverageScoreColumn("Content", uiState.averageContentBand)
-                AverageScoreColumn("Communication", uiState.averageCommunicationBand)
+                AverageScoreColumn(stringResource(R.string.profile_content), uiState.averageContentBand)
+                AverageScoreColumn(stringResource(R.string.progress_tab_communication), uiState.averageCommunicationBand)
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "These are AI-generated opinions, averaged across stored assessments from this interview - not objectively measured facts.",
+                stringResource(R.string.interview_report_these_are_ai_generated_opinions),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -134,7 +135,7 @@ private fun AverageScoreColumn(label: String, average: Double?) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium)
         Text(
-            average?.let { "%.1f / 5".format(it) } ?: "No data",
+            average?.let { "%.1f / 5".format(it) } ?: stringResource(R.string.interview_report_no_data),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -149,7 +150,7 @@ private fun QuestionReportCard(
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Question ${report.index + 1}", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.interview_report_question, report.index + 1), style = MaterialTheme.typography.labelMedium)
             Text(report.questionText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             report.speech?.let { speech ->
                 Spacer(Modifier.height(8.dp))
@@ -162,14 +163,14 @@ private fun QuestionReportCard(
             Spacer(Modifier.height(12.dp))
 
             AssessmentColumn(
-                title = "Content (correctness, depth, trade-offs)",
+                title = stringResource(R.string.interview_report_content_correctness_depth_trade_offs),
                 assessment = report.contentAssessment,
                 feedback = report.contentAssessment?.let { feedbackMap[it.id] } ?: EvidenceQuality.UNRATED,
                 onFeedback = onFeedback
             )
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
             AssessmentColumn(
-                title = "Communication (clarity, structure)",
+                title = stringResource(R.string.interview_report_communication_clarity_structure),
                 assessment = report.communicationAssessment,
                 feedback = report.communicationAssessment?.let { feedbackMap[it.id] } ?: EvidenceQuality.UNRATED,
                 onFeedback = onFeedback
@@ -202,7 +203,7 @@ private fun AssessmentColumn(
             // Not stored either because scoring hasn't run yet or because it ran and failed
             // validation twice (E5, decision 15) - this screen can't tell which, so it says
             // neither "pending" nor "failed" as fact.
-            Text("No score available for this answer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.interview_report_no_score_available_for_this), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return
         }
 
@@ -215,7 +216,7 @@ private fun AssessmentColumn(
                 AssistChip(onClick = {}, label = { Text("${dim.key}: ${dim.band}/5") })
             }
             assessment.report.notAssessable.forEach { key ->
-                AssistChip(onClick = {}, label = { Text("$key: not assessable") })
+                AssistChip(onClick = {}, label = { Text(stringResource(R.string.interview_report_not_assessable, key)) })
             }
         }
 
@@ -239,7 +240,7 @@ private fun AssessmentColumn(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Helpful score?", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.interview_report_helpful_score), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(4.dp))
             IconButton(
                 onClick = {
@@ -251,7 +252,7 @@ private fun AssessmentColumn(
             ) {
                 Icon(
                     imageVector = if (feedback == EvidenceQuality.POSITIVE) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
-                    contentDescription = "Helpful",
+                    contentDescription = stringResource(R.string.interview_report_helpful),
                     tint = if (feedback == EvidenceQuality.POSITIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -265,7 +266,7 @@ private fun AssessmentColumn(
             ) {
                 Icon(
                     imageVector = if (feedback == EvidenceQuality.NEGATIVE) Icons.Default.ThumbDown else Icons.Outlined.ThumbDown,
-                    contentDescription = "Inaccurate",
+                    contentDescription = stringResource(R.string.interview_report_inaccurate),
                     tint = if (feedback == EvidenceQuality.NEGATIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

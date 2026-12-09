@@ -1,5 +1,7 @@
-package com.assistant.domain.prompt
+package com.assistant.domain.interview
 
+import com.assistant.domain.prompt.EvidenceChunk
+import com.assistant.domain.prompt.PromptConstants
 import com.assistant.domain.common.BehaviouralFramework
 import com.assistant.domain.evaluation.CoachingPack
 import com.assistant.domain.interview.DeepDiveProbe

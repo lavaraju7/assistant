@@ -1,5 +1,7 @@
 package com.assistant.feature.evaluation
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,7 +15,7 @@ import com.assistant.domain.evaluation.PackExercise
 import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.practice.PracticeSessions
-import com.assistant.domain.prompt.SpeechFactsContext
+import com.assistant.domain.evaluation.SpeechFactsContext
 import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.speech.RecordingRepository
 import com.assistant.domain.speech.metrics.MetricConfidence
@@ -33,7 +35,7 @@ data class EvaluationUiState(
     /** What the evaluation is doing now; the screen turns it into resource text. */
     val status: EvaluationStatus? = null,
     val tokensGenerated: Int = 0,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     /** The AI's output failed checks twice: the screen shows a plain message, not [errorMessage]. */
     val errorIsInvalidOutput: Boolean = false,
     val userAnswer: String = "",
@@ -116,7 +118,7 @@ class EvaluationViewModel @Inject constructor(
     fun startEvaluation() {
         val answer = _uiState.value.userAnswer
         if (answer.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "No answer text provided to evaluate") }
+            _uiState.update { it.copy(errorMessage = UiText.of(R.string.evaluation_error_no_answer)) }
             return
         }
 
@@ -195,7 +197,7 @@ class EvaluationViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
-                                errorMessage = progress.error,
+                                errorMessage = progress.error?.let(UiText::Plain),
                                 errorIsInvalidOutput = progress.invalidOutput,
                                 status = null
                             )

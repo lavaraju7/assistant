@@ -3,7 +3,7 @@ package com.assistant.feature.home
 import com.assistant.testing.testAppDispatchers
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
 import com.assistant.domain.model.CatalogModel

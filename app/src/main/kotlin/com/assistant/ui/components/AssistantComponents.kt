@@ -1,5 +1,7 @@
 package com.assistant.ui.components
 
+import com.assistant.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -149,7 +151,7 @@ fun GradientTopBar(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             onBack?.let {
                 IconButton(onClick = it) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.components_back), tint = Color.White)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
             }

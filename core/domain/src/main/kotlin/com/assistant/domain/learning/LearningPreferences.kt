@@ -1,27 +1,9 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.LearningObjective
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.common.DomainResult
 import kotlinx.coroutines.flow.Flow
-
-/**
- * The two learning tracks the user can prioritise (SPEC.md H1).
- */
-enum class LearningTrack {
-    COMMUNICATION,
-    INTERVIEW
-}
-
-/**
- * Objectives the user can pick within a track (SPEC.md H1). Each belongs to exactly one track.
- * Which skills and activities an objective favours is defined by the activity catalog (M10 Task 3).
- */
-enum class LearningObjective(val track: LearningTrack) {
-    SPEAK_CLEARLY(LearningTrack.COMMUNICATION),
-    STRUCTURE_ANSWERS(LearningTrack.COMMUNICATION),
-    TECHNICAL_INTERVIEWS(LearningTrack.INTERVIEW),
-    BEHAVIOURAL_STORIES(LearningTrack.INTERVIEW),
-    REAL_WORLD_SCENARIOS(LearningTrack.INTERVIEW)
-}
 
 /**
  * One track's settings. [weightPercent] is this track's share of the priority split; the

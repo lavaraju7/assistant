@@ -1,5 +1,7 @@
 package com.assistant.feature.profile
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningRepository
@@ -217,7 +219,7 @@ class ProfileViewModelTest {
         val items = learningRepository.memoryItemsState.value
         assertEquals(0, items.size)
         assertNotNull(viewModel.uiState.value.errorMessage)
-        assertTrue(viewModel.uiState.value.errorMessage!!.contains("psychological or personality judgments"))
+        assertEquals(UiText.of(R.string.profile_error_psychological), viewModel.uiState.value.errorMessage)
     }
 
     @Test

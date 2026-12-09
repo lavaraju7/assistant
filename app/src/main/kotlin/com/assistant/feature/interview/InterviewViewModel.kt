@@ -1,5 +1,7 @@
 package com.assistant.feature.interview
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.interview.ScoreClosedQuestionUseCase
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -104,8 +106,8 @@ data class InterviewUiState(
     val isRequestingHint: Boolean = false,
     /** Loop stages still being scored in the background (decision 68). */
     val pendingStageEvaluations: Int = 0,
-    val statusMessage: String = "",
-    val errorMessage: String? = null,
+    val statusMessage: UiText? = null,
+    val errorMessage: UiText? = null,
     /** PLAN.md M6 Task 8 (optional): false hides the read-aloud control rather than showing a dead button. */
     val ttsAvailable: Boolean = false,
     val isSpeaking: Boolean = false,
@@ -224,7 +226,7 @@ class InterviewViewModel @Inject constructor(
     private suspend fun resume(sessionId: String) {
         val result = interviewEngine.resume(sessionId)
         if (result is DomainResult.Failure) {
-            _uiState.update { it.copy(errorMessage = result.message) }
+            _uiState.update { it.copy(errorMessage = UiText.Plain(result.message)) }
             return
         }
         val snapshot = (result as DomainResult.Success).data
@@ -235,7 +237,7 @@ class InterviewViewModel @Inject constructor(
         }
         val pack = coachingPackRepository.getPack(saved.packId)
         if (pack == null) {
-            _uiState.update { it.copy(errorMessage = "The coaching pack this interview used is no longer installed") }
+            _uiState.update { it.copy(errorMessage = UiText.of(R.string.interview_error_pack_gone)) }
             return
         }
         activePack = pack
@@ -386,7 +388,7 @@ class InterviewViewModel @Inject constructor(
     fun startInterview() {
         val state = _uiState.value
         if (!state.canStart) {
-            _uiState.update { it.copy(errorMessage = "Pick a topic and a pack before starting.") }
+            _uiState.update { it.copy(errorMessage = UiText.of(R.string.interview_error_pick_topic)) }
             return
         }
 
@@ -410,7 +412,7 @@ class InterviewViewModel @Inject constructor(
             } else {
                 val pack = coachingPackRepository.getPack(state.selectedPackId)
                 if (pack == null) {
-                    _uiState.update { it.copy(screenPhase = InterviewScreenPhase.CONFIGURING, errorMessage = "Selected pack is no longer installed") }
+                    _uiState.update { it.copy(screenPhase = InterviewScreenPhase.CONFIGURING, errorMessage = UiText.of(R.string.interview_error_selected_pack_gone)) }
                     return@launch
                 }
                 llmLock.withLock {
@@ -440,7 +442,7 @@ class InterviewViewModel @Inject constructor(
                     }
                 }
                 is DomainResult.Failure -> {
-                    _uiState.update { it.copy(screenPhase = InterviewScreenPhase.CONFIGURING, errorMessage = result.message) }
+                    _uiState.update { it.copy(screenPhase = InterviewScreenPhase.CONFIGURING, errorMessage = UiText.Plain(result.message)) }
                 }
             }
         }
@@ -453,7 +455,7 @@ class InterviewViewModel @Inject constructor(
         val answer = state.composedAnswer
         if (answer.isBlank() || state.voiceState != VoiceState.IDLE) return
 
-        _uiState.update { it.copy(screenPhase = InterviewScreenPhase.EVALUATING, statusMessage = "Thinking about your answer...", errorMessage = null) }
+        _uiState.update { it.copy(screenPhase = InterviewScreenPhase.EVALUATING, statusMessage = UiText.of(R.string.interview_status_thinking), errorMessage = null) }
 
         viewModelScope.launch {
             val result = llmLock.withLock {
@@ -462,7 +464,7 @@ class InterviewViewModel @Inject constructor(
 
             when (result) {
                 is DomainResult.Failure -> {
-                    _uiState.update { it.copy(screenPhase = InterviewScreenPhase.ASKING, errorMessage = result.message) }
+                    _uiState.update { it.copy(screenPhase = InterviewScreenPhase.ASKING, errorMessage = UiText.Plain(result.message)) }
                 }
                 is DomainResult.Success -> {
                     val snapshot = result.data
@@ -470,7 +472,7 @@ class InterviewViewModel @Inject constructor(
                         snapshot.endedStageIndex?.let { scoreStageInBackground(sessionId, snapshot.state, it) }
                     } else {
                         snapshot.justClosedQuestion?.let { closed ->
-                            _uiState.update { it.copy(statusMessage = "Scoring content...") }
+                            _uiState.update { it.copy(statusMessage = UiText.of(R.string.interview_status_scoring_content)) }
                             evaluateClosedQuestion(sessionId, pack, closed, snapshot.state)
                         }
                     }
@@ -488,7 +490,7 @@ class InterviewViewModel @Inject constructor(
         if (snapshot.state.packId != activePack?.id) {
             activePack = coachingPackRepository.getPack(snapshot.state.packId)
         }
-        _uiState.update { it.showingQuestion(snapshot.state).clearedAnswer().copy(statusMessage = "") }
+        _uiState.update { it.showingQuestion(snapshot.state).clearedAnswer().copy(statusMessage = null) }
     }
 
     private fun InterviewUiState.clearedAnswer() = copy(
@@ -539,7 +541,7 @@ class InterviewViewModel @Inject constructor(
             topic = stageState.topic,
             modelLock = llmLock,
             onCommunicationStarted = {
-                if (!stageState.isLoop) _uiState.update { it.copy(statusMessage = "Scoring communication...") }
+                if (!stageState.isLoop) _uiState.update { it.copy(statusMessage = UiText.of(R.string.interview_status_scoring_communication)) }
             }
         ) ?: return
 
@@ -548,11 +550,11 @@ class InterviewViewModel @Inject constructor(
         // silently moving on, so "no score" is never mistaken for "not yet evaluated" (decision 15).
         val failure = when (result.outcome) {
             ScoreClosedQuestionUseCase.Outcome.BOTH_FAILED ->
-                "Could not score this answer automatically this time (both content and communication scoring failed validation). Moving on to the next question."
+                UiText.of(R.string.interview_scoring_both_failed)
             ScoreClosedQuestionUseCase.Outcome.CONTENT_FAILED ->
-                "Content scoring was unavailable for this answer (failed validation). Communication scoring succeeded."
+                UiText.of(R.string.interview_scoring_content_failed)
             ScoreClosedQuestionUseCase.Outcome.COMMUNICATION_FAILED ->
-                "Communication scoring was unavailable for this answer (failed validation). Content scoring succeeded."
+                UiText.of(R.string.interview_scoring_communication_failed)
             ScoreClosedQuestionUseCase.Outcome.BOTH_SCORED -> null
         }
         failure?.let { message -> _uiState.update { it.copy(errorMessage = message) } }
@@ -574,7 +576,7 @@ class InterviewViewModel @Inject constructor(
                 is DomainResult.Success -> _uiState.update {
                     it.copy(isRequestingHint = false, hintText = result.data.state.currentQuestion?.hintText, hintAvailable = false)
                 }
-                is DomainResult.Failure -> _uiState.update { it.copy(isRequestingHint = false, errorMessage = result.message) }
+                is DomainResult.Failure -> _uiState.update { it.copy(isRequestingHint = false, errorMessage = UiText.Plain(result.message)) }
             }
         }
     }
@@ -636,7 +638,7 @@ class InterviewViewModel @Inject constructor(
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _uiState.update { it.copy(voiceState = VoiceState.IDLE, errorMessage = e.message ?: "Recording failed") }
+                _uiState.update { it.copy(voiceState = VoiceState.IDLE, errorMessage = e.message?.let(UiText::Plain) ?: UiText.of(R.string.interview_error_recording)) }
             }
         }
     }
@@ -655,7 +657,7 @@ class InterviewViewModel @Inject constructor(
         val input = spokenAnswers ?: return
         val sessionId = _uiState.value.sessionId ?: return
         if (_uiState.value.voiceState != VoiceState.RECORDING) return
-        _uiState.update { it.copy(voiceState = VoiceState.TRANSCRIBING, activeNudge = null, statusMessage = "Transcribing...") }
+        _uiState.update { it.copy(voiceState = VoiceState.TRANSCRIBING, activeNudge = null, statusMessage = UiText.of(R.string.interview_status_transcribing)) }
         viewModelScope.launch {
             try {
                 val recording = input.stop()
@@ -669,15 +671,15 @@ class InterviewViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         voiceState = VoiceState.IDLE,
-                        statusMessage = "",
+                        statusMessage = null,
                         answerInput = listOf(it.answerInput.trim(), result.transcript.trim()).filter { t -> t.isNotBlank() }.joinToString(" "),
                         answerRecordingId = result.recordingId,
-                        errorMessage = if (result.transcript.isBlank()) "No words were recognised in that recording." else null
+                        errorMessage = if (result.transcript.isBlank()) UiText.of(R.string.interview_error_no_words) else null
                     )
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _uiState.update { it.copy(voiceState = VoiceState.IDLE, statusMessage = "", errorMessage = "Transcription failed: ${e.message}") }
+                _uiState.update { it.copy(voiceState = VoiceState.IDLE, statusMessage = null, errorMessage = UiText.of(R.string.interview_error_transcription, e.message.orEmpty())) }
             }
         }
     }

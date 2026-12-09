@@ -155,7 +155,7 @@ object AppModule {
             promptBuilder = PromptBuilder(),
             retrieveEvidenceUseCase = retrieveEvidenceUseCase,
             coachingPackRepository = coachingPackRepository,
-            learningRepository = learningRepository
+            profileSource = com.assistant.domain.learning.LearnedProfileSource(learningRepository)
         )
     }
 
@@ -211,13 +211,15 @@ object AppModule {
     ): InterviewEngine {
         return InterviewEngine(
             sessionRepository = sessionRepository,
-            llmEngine = llmEngine,
             modelRepository = modelRepository,
-            residencyManager = residencyManager,
-            retrieveEvidenceUseCase = retrieveEvidenceUseCase,
-            learningRepository = learningRepository,
-            coachingPackRepository = coachingPackRepository,
-            evaluationRepository = evaluationRepository
+            generator = com.assistant.domain.interview.InterviewQuestionGenerator(
+                llmEngine = llmEngine,
+                residencyManager = residencyManager,
+                retrieveEvidenceUseCase = retrieveEvidenceUseCase,
+                profileSource = com.assistant.domain.learning.LearnedProfileSource(learningRepository),
+                evaluationRepository = evaluationRepository
+            ),
+            coachingPackRepository = coachingPackRepository
         )
     }
 

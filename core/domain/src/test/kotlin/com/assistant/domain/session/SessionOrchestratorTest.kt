@@ -479,7 +479,7 @@ class SessionOrchestratorTest {
             residencyManager = null,
             llmEngine = fakeLlmEngine,
             promptBuilder = PromptBuilder(),
-            learningRepository = fakeLearningRepo
+            profileSource = com.assistant.domain.learning.LearnedProfileSource(fakeLearningRepo)
         )
         val session = orchestratorWithLearning.createSession()
         orchestratorWithLearning.sendMessage(session, "Can you review my communication?").collect {}
@@ -525,7 +525,7 @@ class SessionOrchestratorTest {
             residencyManager = null,
             llmEngine = fakeLlmEngine,
             promptBuilder = PromptBuilder(),
-            learningRepository = fakeLearningRepo
+            profileSource = com.assistant.domain.learning.LearnedProfileSource(fakeLearningRepo)
         )
         val session = orchestratorWithLearning.createSession()
         orchestratorWithLearning.sendMessage(session, "Hello coach").collect {}

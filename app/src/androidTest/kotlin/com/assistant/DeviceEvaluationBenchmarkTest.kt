@@ -25,7 +25,7 @@ import com.assistant.domain.evaluation.GoldenAnswer
 import com.assistant.domain.evaluation.GoldenSet
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
-import com.assistant.domain.prompt.SpeechFactsContext
+import com.assistant.domain.evaluation.SpeechFactsContext
 import com.assistant.engine.llm.LiteRtLmEngine
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking

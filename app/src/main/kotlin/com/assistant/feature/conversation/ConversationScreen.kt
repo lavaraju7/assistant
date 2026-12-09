@@ -232,7 +232,7 @@ fun ConversationContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Error",
+                                text = stringResource(R.string.chat_error),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer
@@ -313,7 +313,7 @@ fun ConversationContent(
             onDismissRequest = onHideDebugPrompt,
             title = {
                 Text(
-                    text = "Exact Assembled Prompt",
+                    text = stringResource(R.string.chat_exact_assembled_prompt),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -332,7 +332,7 @@ fun ConversationContent(
                 ) {
                     SelectionContainer {
                         Text(
-                            text = uiState.debugPrompt ?: "No prompt captured yet.",
+                            text = uiState.debugPrompt ?: stringResource(R.string.chat_no_prompt_captured_yet),
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
@@ -343,7 +343,7 @@ fun ConversationContent(
             },
             confirmButton = {
                 TextButton(onClick = onHideDebugPrompt) {
-                    Text("Close")
+                    Text(stringResource(R.string.profile_close))
                 }
             }
         )
@@ -465,7 +465,7 @@ fun TurnBubble(
 fun CitedPassagesDialog(chunks: List<com.assistant.domain.knowledge.DocumentChunk>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cited passages") },
+        title = { Text(stringResource(R.string.chat_cited_passages)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 chunks.forEach { chunk ->
@@ -479,7 +479,7 @@ fun CitedPassagesDialog(chunks: List<com.assistant.domain.knowledge.DocumentChun
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.profile_close)) }
         }
     )
 }
@@ -599,7 +599,7 @@ fun ConversationInputBar(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send"
+                        contentDescription = stringResource(R.string.chat_send)
                     )
                 }
             }

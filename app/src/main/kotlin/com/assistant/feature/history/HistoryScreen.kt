@@ -173,7 +173,7 @@ fun SessionItemCard(
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete Session",
+                    contentDescription = stringResource(R.string.history_delete_session),
                     tint = MaterialTheme.colorScheme.error
                 )
             }

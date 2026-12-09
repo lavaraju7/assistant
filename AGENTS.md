@@ -43,9 +43,9 @@ These are never traded away for convenience. If a task seems to need breaking on
 - UI: one package per feature under `feature.*`, each with a screen composable, a ViewModel exposing one `StateFlow<UiState>` (plus, where needed, one for frame-rate state: ARCHITECTURE.md decision 79), and no business logic.
 - Coroutines and Flow for all asynchronous work; no blocking calls on the main thread; native calls on a dedicated dispatcher.
 - Errors that the user can act on are typed results, not exceptions.
-- Prompts are versioned constants in `domain.prompt`; changing one bumps its version.
+- Prompts are versioned: version constants and shared prompt texts are in `domain.prompt.PromptConstants`, and each feature's prompt builder sits in its own package (ARCHITECTURE.md decision 84); changing a prompt bumps its version.
 - Every database change includes a migration and an exported schema.
-- User-facing strings in resources, written plainly; AI judgments are always labelled as such.
+- User-facing strings in resources, written plainly; AI judgments are always labelled as such. A ViewModel message is a `ui.UiText` (decision 86).
 
 ## Definition of done for a task
 

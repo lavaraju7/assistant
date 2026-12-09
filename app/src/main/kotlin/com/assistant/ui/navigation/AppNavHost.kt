@@ -88,7 +88,7 @@ object Destinations {
     const val PRACTICE_HUB = "practice_hub"
     const val TRACK_PROGRESS = "track_progress/{track}"
 
-    fun trackProgressRoute(track: com.assistant.domain.learning.LearningTrack): String = "track_progress/${track.name}"
+    fun trackProgressRoute(track: com.assistant.domain.common.LearningTrack): String = "track_progress/${track.name}"
 
     /** The four bottom-bar destinations (decision 28). */
     val TOP_LEVEL = listOf(HOME, PRACTICE_HUB, PROGRESS, KNOWLEDGE)
@@ -481,7 +481,7 @@ fun AppNavHost(
         ) { backStackEntry ->
             // An unknown track is refused, not shown as Communication (S9).
             val track = backStackEntry.arguments?.getString("track")
-                ?.let { name -> com.assistant.domain.learning.LearningTrack.entries.firstOrNull { it.name == name } }
+                ?.let { name -> com.assistant.domain.common.LearningTrack.entries.firstOrNull { it.name == name } }
             if (track == null) {
                 LaunchedEffect(Unit) { navController.popBackStack() }
                 return@composable

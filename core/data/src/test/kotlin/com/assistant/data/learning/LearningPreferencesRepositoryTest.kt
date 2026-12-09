@@ -3,9 +3,9 @@ package com.assistant.data.learning
 import com.assistant.data.db.dao.LearningPreferenceDao
 import com.assistant.data.db.entity.LearningTrackPreferenceEntity
 import com.assistant.domain.common.DomainResult
-import com.assistant.domain.learning.LearningObjective
+import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

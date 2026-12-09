@@ -94,6 +94,11 @@ fun interface EvidenceSource {                                                  
     suspend fun evidenceFor(query: String): List<EvidenceChunk>                  // empty when nothing clears the threshold
 }
 
+// domain.prompt (decision 84)
+fun interface ProfileSource {                                                    // implemented by learning.LearnedProfileSource
+    suspend fun profileSection(): String?                                        // the user's confirmed profile as a prompt section, or null
+}
+
 // domain.evaluation (decision 80)
 fun interface AssessmentListener {                                               // implemented by learning.SkillIntake
     suspend fun onAssessmentStored(assessment: AssessmentRecord, sessionId: String,
@@ -107,7 +112,7 @@ interface DocumentImporter {                                                    
 }
 ```
 
-The last three are internal seams rather than replaceable components: `EvidenceSource` and `AssessmentListener` keep the interview engine independent of the retrieval implementation, and evaluation independent of learning, so the domain packages do not depend on each other in a circle. `DocumentImporter` lets the library screen be tested without Android storage.
+The last four are internal seams rather than replaceable components: `EvidenceSource`, `ProfileSource` and `AssessmentListener` keep chats and the interview engine independent of the retrieval and learning implementations, and evaluation independent of learning, so the domain packages do not depend on each other in a circle. `DocumentImporter` lets the library screen be tested without Android storage.
 
 `AsrCapabilities` matters: downstream metrics lower their confidence, or decline to report, when a capability is missing rather than guessing (F6.8).
 
@@ -614,6 +619,9 @@ Phase 2 is anticipated by seams that already exist, not by code written in advan
 | 81 | Imported documents are encrypted at rest with AES-256-GCM under their own AndroidKeyStore key; the picked file is read into memory (50 MB limit) and only ciphertext is written. Plaintext files from earlier imports are still readable and are encrypted in place at app start. (Owner, 2026-12-08, PRAGMA_FINDINGS G5.) | rely on Android file-based encryption, as section 13 said before | A user's notes and CV are as personal as the database, which is encrypted; leaving them plaintext was the one gap in N4. |
 | 82 | Dispatchers are injected: `domain.common.AppDispatchers` (io, default, main) is provided once by `AppModule` from `AppDispatchers.platform()`; no other main-source code names `Dispatchers.*`. Each native engine takes its own one-thread view of `io` (`newNativeEngineDispatcher()`); the audio recorder stays on `io` because its capture loop blocks for the whole recording. (Owner, 2026-12-08, PRAGMA_FINDINGS G6.) | a shared single native thread for all engines; qualifier annotations per dispatcher | One place decides threading and tests substitute it; per-engine serial dispatchers keep non-thread-safe native calls apart without making chat wait for speech recognition. sherpa ASR and the aligner were on plain `io` behind a mutex before; they are now also serial, which their mutex already made them. |
 | 83 | A third internal port, `domain.knowledge.DocumentImporter` (import and re-index as `Flow<IndexingProgress>`), implemented by `ImportDocumentUseCase` and bound in `KnowledgeDataModule`; `KnowledgeLibraryViewModel` depends on it instead of the use case. (Owner, 2026-12-08, PRAGMA_FINDINGS G3.) | keep the concrete dependency and leave the screen untested; add Robolectric or a mocking library | The use case and its parser factory need an Android `Context`, so the ViewModel could not be built in a JVM test. One narrow interface, no new dependency. |
+| 84 | No two domain packages depend on each other. A fourth internal port, `domain.prompt.ProfileSource`, implemented by `learning.LearnedProfileSource`, gives chats and interviews the user's profile. Each feature's prompt builder lives in its own package (`evaluation.EvaluationPromptBuilder`, `interview.InterviewPromptBuilder`, `interview.InterviewStylePrompts`); prompt versions and the shared prompt texts stay in `domain.prompt.PromptConstants`. The chat `PromptBuilder` takes chat messages, not session turns. `LearningTrack` and `LearningObjective` move to `domain.common`, and interview topic suggestions move to `learning`. (Owner: "complete S5", 2026-12-09, PRAGMA_FINDINGS S5.) | keep the builders in `domain.prompt` and accept the cycles | Removes the last six two-way package dependencies. AGENTS.md convention updated. |
+| 85 | The interview's transition rules are pure functions in `interview.InterviewTransitions`; `InterviewEngine` takes an injected `InterviewQuestionGenerator` (4 constructor parameters, 1 optional, instead of 8 with 6 optional); a finished interview is recognised by `Session.endedAt` without decoding its state. (Owner: "complete S2", 2026-12-09, PRAGMA_FINDINGS S2.) | keep transitions inside the engine | The rules are unit-tested without I/O. |
+| 86 | Messages a ViewModel puts in its UI state are `ui.UiText`: a string resource with arguments, or `Plain` text that arrives as words from a lower layer (domain failures, exception messages). Screens resolve it with `asString()`. Screen text is in `strings.xml`. (Owner: "complete G1", 2026-12-09, PRAGMA_FINDINGS G1.) | inject Android resources into ViewModels | ViewModels stay testable on the JVM; tests compare resource ids. Domain failure messages stay English. |
 
 ## 18. Risk register
 

@@ -1,5 +1,6 @@
 package com.assistant.feature.knowledge
 
+import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Folder
@@ -99,8 +100,9 @@ fun KnowledgeLibraryScreen(
         }
     }
 
-    LaunchedEffect(uiState.userMessage) {
-        uiState.userMessage?.let { msg ->
+    val userMessage = uiState.userMessage?.asString()
+    LaunchedEffect(userMessage) {
+        userMessage?.let { msg ->
             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
             viewModel.clearUserMessage()
         }
@@ -123,16 +125,16 @@ fun KnowledgeLibraryScreen(
     deleteCandidate?.let { document ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("Delete \"${document.title}\"?") },
-            text = { Text("This removes the document and every chunk indexed from it. It will stop being cited.") },
+            title = { Text(stringResource(R.string.library_delete, document.title)) },
+            text = { Text(stringResource(R.string.library_this_removes_the_document_and)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteDocument(document.id)
                     deleteCandidate = null
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.btn_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") }
+                TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.btn_cancel)) }
             }
         )
     }
@@ -153,7 +155,7 @@ fun KnowledgeLibraryScreen(
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { filePickerLauncher.launch(arrayOf("*/*")) }) {
-                Icon(Icons.Default.FileOpen, contentDescription = "Import a document")
+                Icon(Icons.Default.FileOpen, contentDescription = stringResource(R.string.library_import_a_document))
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -163,7 +165,7 @@ fun KnowledgeLibraryScreen(
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
-                label = { Text("Search by title or category") },
+                label = { Text(stringResource(R.string.library_search_by_title_or_category)) },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -175,7 +177,7 @@ fun KnowledgeLibraryScreen(
             if (uiState.showFolders) {
                 if (uiState.documents.isEmpty()) {
                     Text(
-                        text = "No documents imported yet. Tap + to add one.",
+                        text = stringResource(R.string.library_no_documents_imported_yet_tap),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -188,7 +190,7 @@ fun KnowledgeLibraryScreen(
                 }
             } else if (uiState.openedFolder != null && uiState.searchQuery.isBlank()) {
                 TextButton(onClick = viewModel::closeFolder) {
-                    Text("‹ All folders")
+                    Text(stringResource(R.string.library_all_folders))
                 }
                 Text(
                     text = folderTitle(uiState.openedFolder!!),
@@ -201,9 +203,9 @@ fun KnowledgeLibraryScreen(
             if (!uiState.showFolders && uiState.visibleDocuments.isEmpty()) {
                 Text(
                     text = if (uiState.searchQuery.isNotBlank()) {
-                        "No documents match \"${uiState.searchQuery}\"."
+                        stringResource(R.string.library_no_documents_match, uiState.searchQuery)
                     } else {
-                        "No documents in this folder yet. Tap + to import one."
+                        stringResource(R.string.library_no_documents_in_this_folder)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -215,7 +217,7 @@ fun KnowledgeLibraryScreen(
                             document = document,
                             isBusy = uiState.importingDocumentId == document.id,
                             needsReindex = document.id in uiState.reindexNeededIds,
-                            progressText = uiState.importProgressText,
+                            progressText = uiState.importProgressText?.asString(),
                             onOpen = { viewModel.openDocument(document.id) },
                             onReindex = { viewModel.reindex(document.id) },
                             onDelete = { deleteCandidate = document }
@@ -266,12 +268,12 @@ private fun DocumentCard(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onOpen, enabled = document.status == DocumentStatus.READY) { Text("Open") }
+                TextButton(onClick = onOpen, enabled = document.status == DocumentStatus.READY) { Text(stringResource(R.string.library_open)) }
                 IconButton(onClick = onReindex, enabled = !isBusy) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Re-index")
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.library_re_index))
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete")
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.btn_delete))
                 }
             }
         }
@@ -281,10 +283,10 @@ private fun DocumentCard(
 @Composable
 private fun StatusChip(status: DocumentStatus, failureReason: String?, needsReindex: Boolean) {
     val label = if (needsReindex) stringResource(R.string.library_needs_reindex) else when (status) {
-        DocumentStatus.PENDING -> "Pending"
-        DocumentStatus.INDEXING -> "Indexing…"
-        DocumentStatus.READY -> "Ready"
-        DocumentStatus.FAILED -> "Failed" + (failureReason?.let { ": $it" } ?: "")
+        DocumentStatus.PENDING -> stringResource(R.string.library_pending)
+        DocumentStatus.INDEXING -> stringResource(R.string.library_indexing)
+        DocumentStatus.READY -> stringResource(R.string.library_ready)
+        DocumentStatus.FAILED -> stringResource(R.string.library_failed) + (failureReason?.let { ": $it" } ?: "")
     }
     val tint = when {
         needsReindex -> MaterialTheme.colorScheme.tertiary
@@ -312,10 +314,10 @@ private fun CategoryPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Import \"$fileName\"") },
+        title = { Text(stringResource(R.string.library_import, fileName)) },
         text = {
             Column {
-                Text("Category", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.library_category), style = MaterialTheme.typography.labelMedium)
                 Spacer(modifier = Modifier.height(4.dp))
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedCard(modifier = Modifier.fillMaxWidth().clickable { expanded = true }) {
@@ -340,10 +342,10 @@ private fun CategoryPickerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(selected) }) { Text("Import") }
+            Button(onClick = { onConfirm(selected) }) { Text(stringResource(R.string.library_import_2)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
         }
     )
 }
@@ -352,10 +354,10 @@ private fun CategoryPickerDialog(
 private fun PassageViewerDialog(chunks: List<com.assistant.domain.knowledge.DocumentChunk>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Indexed passages") },
+        title = { Text(stringResource(R.string.library_indexed_passages)) },
         text = {
             if (chunks.isEmpty()) {
-                Text("No passages were produced from this document.")
+                Text(stringResource(R.string.library_no_passages_were_produced_from))
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(chunks, key = { it.index }) { chunk ->
@@ -372,13 +374,14 @@ private fun PassageViewerDialog(chunks: List<com.assistant.domain.knowledge.Docu
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.profile_close)) }
         }
     )
 }
 
+@Composable
 private fun folderTitle(category: String): String =
-    if (category == OTHER_FOLDER) "Other" else category.replaceFirstChar { it.uppercase() }
+    if (category == OTHER_FOLDER) stringResource(R.string.library_other) else category.replaceFirstChar { it.uppercase() }
 
 @Composable
 private fun FolderRow(folder: LibraryFolder, onOpen: () -> Unit) {

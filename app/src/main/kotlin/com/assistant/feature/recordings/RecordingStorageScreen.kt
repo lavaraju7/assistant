@@ -217,12 +217,12 @@ fun RecordingStorageContent(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Delete All")
+                        Text(stringResource(R.string.recordings_delete_all))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showDeleteAllDialog = false }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.btn_cancel))
                     }
                 }
             )
@@ -245,12 +245,12 @@ fun RecordingStorageContent(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Delete")
+                        Text(stringResource(R.string.btn_delete))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { recordingToDelete = null }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.btn_cancel))
                     }
                 }
             )
@@ -302,7 +302,7 @@ fun RecordingCard(
                     ) {
                         Icon(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play"
+                            contentDescription = if (isPlaying) stringResource(R.string.replay_pause) else stringResource(R.string.replay_play)
                         )
                     }
 
@@ -312,7 +312,7 @@ fun RecordingCard(
                         onClick = onDelete,
                         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete recording")
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.recordings_delete_recording))
                     }
                 }
             }
@@ -340,7 +340,7 @@ fun RecordingCard(
                         style = MaterialTheme.typography.labelSmall
                     )
                     IconButton(onClick = onStop, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Stop, contentDescription = "Stop", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Stop, contentDescription = stringResource(R.string.chat_btn_stop), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -355,7 +355,7 @@ fun RecordingCard(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Encrypted at rest (AES-GCM)",
+                    text = stringResource(R.string.recordings_encrypted_at_rest_aes_gcm),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )

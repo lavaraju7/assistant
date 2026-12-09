@@ -1,5 +1,7 @@
 package com.assistant.feature.profile
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.learning.LearningEngine
@@ -37,7 +39,7 @@ data class ProfileUiState(
     val editingItem: MemoryItem? = null,
     val showAddDialog: Boolean = false,
     val showClearAllDialog: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: UiText? = null
 )
 
 @HiltViewModel
@@ -96,7 +98,7 @@ class ProfileViewModel @Inject constructor(
     fun addMemoryItem(type: MemoryItemType, content: String) {
         if (content.isBlank()) return
         if (LearningEngine.containsForbiddenPsychologicalTerms(content)) {
-            _uiState.update { it.copy(errorMessage = "Item cannot contain psychological or personality judgments.") }
+            _uiState.update { it.copy(errorMessage = UiText.of(R.string.profile_error_psychological)) }
             return
         }
 
@@ -118,7 +120,7 @@ class ProfileViewModel @Inject constructor(
     fun editMemoryItem(itemId: String, newContent: String) {
         if (newContent.isBlank()) return
         if (LearningEngine.containsForbiddenPsychologicalTerms(newContent)) {
-            _uiState.update { it.copy(errorMessage = "Item cannot contain psychological or personality judgments.") }
+            _uiState.update { it.copy(errorMessage = UiText.of(R.string.profile_error_psychological)) }
             return
         }
 

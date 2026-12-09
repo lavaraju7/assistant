@@ -6,7 +6,6 @@ import com.assistant.domain.llm.GenerationRequest
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.llm.Sampling
 import com.assistant.domain.model.ModelRepository
-import com.assistant.domain.prompt.EvaluationPromptBuilder
 import com.assistant.domain.residency.ModelResidencyManager
 import com.assistant.domain.residency.activeChatModel
 import com.assistant.domain.residency.loadIfNotReady

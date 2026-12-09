@@ -2,6 +2,7 @@ package com.assistant.feature.progress
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -66,7 +67,7 @@ import com.assistant.ui.components.readableContentWidth
 fun ProgressDashboardScreen(
     viewModel: ProgressViewModel,
     modifier: Modifier = Modifier,
-    onOpenTrack: (com.assistant.domain.learning.LearningTrack) -> Unit = {},
+    onOpenTrack: (com.assistant.domain.common.LearningTrack) -> Unit = {},
     onOpenPlan: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -148,10 +149,10 @@ fun ProgressDashboardScreen(
             // =========================================================================
             item {
                 SectionHeader(
-                    title = "Exercise & Practice Completion",
+                    title = stringResource(R.string.progress_exercise_practice_completion),
                     tag = "PRACTICE STATS",
                     tagColor = MaterialTheme.colorScheme.primary,
-                    description = "Completed drills and practice progress over time."
+                    description = stringResource(R.string.progress_completed_drills_and_practice_progress)
                 )
             }
 
@@ -167,7 +168,7 @@ fun ProgressDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Total Drills Completed",
+                                text = stringResource(R.string.progress_total_drills_completed),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -182,7 +183,7 @@ fun ProgressDashboardScreen(
                         if (uiState.totalExercisesCompleted >= 2) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Current period: ${uiState.thisPeriodExercisesCount} drills  •  Previous period: ${uiState.previousPeriodExercisesCount} drills",
+                                text = stringResource(R.string.progress_current_period_drills_previous_period, uiState.thisPeriodExercisesCount, uiState.previousPeriodExercisesCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -191,7 +192,7 @@ fun ProgressDashboardScreen(
                         if (uiState.exerciseAttemptsByTitle.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Breakdown by Exercise:",
+                                text = stringResource(R.string.progress_breakdown_by_exercise),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -204,7 +205,7 @@ fun ProgressDashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(text = title, style = MaterialTheme.typography.bodySmall)
-                                    Text(text = "$count time${if (count > 1) "s" else ""}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                    Text(text = pluralStringResource(R.plurals.progress_times, count, count), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -216,7 +217,7 @@ fun ProgressDashboardScreen(
                 ProgressTab.COMMUNICATION -> {
             item {
                 androidx.compose.material3.OutlinedButton(
-                    onClick = { onOpenTrack(com.assistant.domain.learning.LearningTrack.COMMUNICATION) },
+                    onClick = { onOpenTrack(com.assistant.domain.common.LearningTrack.COMMUNICATION) },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.track_open_communication)) }
             }
@@ -225,10 +226,10 @@ fun ProgressDashboardScreen(
             // =========================================================================
             item {
                 SectionHeader(
-                    title = "Measured Speech Metrics",
+                    title = stringResource(R.string.progress_measured_speech_metrics),
                     tag = "OBJECTIVE METRICS",
                     tagColor = MaterialTheme.colorScheme.primary,
-                    description = "Acoustically computed directly from your recordings. No AI opinion is involved."
+                    description = stringResource(R.string.progress_acoustically_computed_directly_from_your)
                 )
             }
 
@@ -237,7 +238,7 @@ fun ProgressDashboardScreen(
                 if (uiState.measuredPaceTrend != null) {
                     MeasuredMetricCard(trend = uiState.measuredPaceTrend!!)
                 } else {
-                    EmptyMetricCard(title = "Speech Pace", description = "Record speaking practice to measure pace trend.")
+                    EmptyMetricCard(title = stringResource(R.string.progress_metric_pace_title), description = stringResource(R.string.progress_track_record_speaking_practice_to_measure))
                 }
             }
 
@@ -246,7 +247,7 @@ fun ProgressDashboardScreen(
                 if (uiState.measuredPauseTrend != null) {
                     MeasuredMetricCard(trend = uiState.measuredPauseTrend!!)
                 } else {
-                    EmptyMetricCard(title = "Pause Frequency", description = "Record speaking practice to track pause frequency.")
+                    EmptyMetricCard(title = stringResource(R.string.progress_metric_pauses_title), description = stringResource(R.string.progress_track_record_speaking_practice_to_track))
                 }
             }
 
@@ -255,21 +256,21 @@ fun ProgressDashboardScreen(
                 if (uiState.measuredFillerTrend != null) {
                     MeasuredMetricCard(trend = uiState.measuredFillerTrend!!)
                 } else {
-                    EmptyMetricCard(title = "Filler Word Rate", description = "Record speaking practice to track filler word reduction.")
+                    EmptyMetricCard(title = stringResource(R.string.progress_metric_fillers_title), description = stringResource(R.string.progress_track_record_speaking_practice_to_track_2))
                 }
             }
 
             item {
                 SectionHeader(
-                    title = "AI-rated skills",
+                    title = stringResource(R.string.track_ai_title),
                     tag = "AI MODEL OPINIONS",
                     tagColor = MaterialTheme.colorScheme.tertiary,
-                    description = "Evaluated by local LLM against rubric bands (1.0 to 5.0). Subject to model variability."
+                    description = stringResource(R.string.progress_evaluated_by_local_llm_against)
                 )
             }
             item {
                 AiSkillsSection(
-                    title = "Communication Skills (Rubric Bands)",
+                    title = stringResource(R.string.progress_communication_skills_rubric_bands),
                     skills = uiState.communicationSkills
                 )
             }
@@ -278,22 +279,22 @@ fun ProgressDashboardScreen(
                 ProgressTab.INTERVIEW -> {
             item {
                 androidx.compose.material3.OutlinedButton(
-                    onClick = { onOpenTrack(com.assistant.domain.learning.LearningTrack.INTERVIEW) },
+                    onClick = { onOpenTrack(com.assistant.domain.common.LearningTrack.INTERVIEW) },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.track_open_interview)) }
             }
             item { InterviewModes(uiState) }
             item {
                 SectionHeader(
-                    title = "AI-rated skills",
+                    title = stringResource(R.string.track_ai_title),
                     tag = "AI MODEL OPINIONS",
                     tagColor = MaterialTheme.colorScheme.tertiary,
-                    description = "Evaluated by local LLM against rubric bands (1.0 to 5.0). Subject to model variability."
+                    description = stringResource(R.string.progress_evaluated_by_local_llm_against)
                 )
             }
             item {
                 AiSkillsSection(
-                    title = "Interview Content Skills (Rubric Bands)",
+                    title = stringResource(R.string.progress_interview_content_skills_rubric_bands),
                     skills = uiState.interviewSkills
                 )
             }
@@ -374,7 +375,7 @@ internal fun MeasuredMetricCard(trend: MeasuredTrend) {
                     shape = RoundedCornerShape(4.dp)
                 ) {
                     Text(
-                        text = "Measured",
+                        text = stringResource(R.string.insights_label_measured),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -405,12 +406,12 @@ internal fun MeasuredMetricCard(trend: MeasuredTrend) {
                 ) {
                     Column {
                         Text(
-                            text = "This period: ${String.format("%.1f", comp.thisPeriodAvg)} ${stringResource(trend.metric.unitRes)}",
+                            text = stringResource(R.string.progress_this_period_value, String.format("%.1f", comp.thisPeriodAvg), stringResource(trend.metric.unitRes)),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Previous: ${String.format("%.1f", comp.previousPeriodAvg)} ${stringResource(trend.metric.unitRes)}",
+                            text = stringResource(R.string.progress_previous_period_value, String.format("%.1f", comp.previousPeriodAvg), stringResource(trend.metric.unitRes)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -431,9 +432,9 @@ internal fun MeasuredMetricCard(trend: MeasuredTrend) {
             val baseline = trend.currentBaseline
             if (baseline != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                val p90Part = if (baseline.p90 != null) " • P90 ${String.format("%.1f", baseline.p90)}" else ""
+                val p90Part = if (baseline.p90 != null) stringResource(R.string.progress_baseline_p90, String.format("%.1f", baseline.p90)) else ""
                 Text(
-                    text = "Baseline (≥5 sessions): Median ${String.format("%.1f", baseline.median)} • IQR ${String.format("%.1f", baseline.iqr)}$p90Part",
+                    text = stringResource(R.string.progress_baseline_summary, String.format("%.1f", baseline.median), String.format("%.1f", baseline.iqr), p90Part),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -493,7 +494,7 @@ internal fun AiSkillsSection(
                     shape = RoundedCornerShape(4.dp)
                 ) {
                     Text(
-                        text = "AI Opinion (1.0-5.0)",
+                        text = stringResource(R.string.progress_ai_opinion_1_0_5),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.Bold,
@@ -508,7 +509,7 @@ internal fun AiSkillsSection(
 
             if (skills.isEmpty()) {
                 Text(
-                    text = "No assessments recorded yet.",
+                    text = stringResource(R.string.progress_no_assessments_recorded_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -534,7 +535,7 @@ internal fun AiSkillsSection(
                             if (skill.isProvisional || skill.level == null) {
                                 SuggestionChip(
                                     onClick = {},
-                                    label = { Text("Not enough data (${skill.observationCount} obs)", style = MaterialTheme.typography.labelSmall) },
+                                    label = { Text(stringResource(R.string.progress_not_enough_data_obs, skill.observationCount), style = MaterialTheme.typography.labelSmall) },
                                     colors = SuggestionChipDefaults.suggestionChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                                     )
@@ -579,19 +580,19 @@ private fun TrendIcon(trend: SkillTrend) {
     when (trend) {
         SkillTrend.IMPROVING -> Icon(
             Icons.Default.TrendingUp,
-            contentDescription = "Improving",
+            contentDescription = stringResource(R.string.progress_improving),
             tint = Color(0xFF2E7D32),
             modifier = Modifier.size(16.dp)
         )
         SkillTrend.REGRESSING -> Icon(
             Icons.Default.TrendingDown,
-            contentDescription = "Regressing",
+            contentDescription = stringResource(R.string.profile_regressing),
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.size(16.dp)
         )
         SkillTrend.STABLE -> Icon(
             Icons.Default.TrendingFlat,
-            contentDescription = "Stable",
+            contentDescription = stringResource(R.string.profile_stable),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
@@ -682,10 +683,10 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.recurringMistakeItem
     // =========================================================================
     item {
         SectionHeader(
-            title = "Recurring Weaknesses",
+            title = stringResource(R.string.progress_recurring_weaknesses),
             tag = "PATTERN RECOGNITION",
             tagColor = MaterialTheme.colorScheme.secondary,
-            description = "Mistakes confirmed across multiple sessions. Suppressed if rejected by user."
+            description = stringResource(R.string.progress_mistakes_confirmed_across_multiple_sessions)
         )
     }
 
@@ -696,7 +697,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.recurringMistakeItem
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = "No recurring weaknesses detected or active.",
+                    text = stringResource(R.string.progress_no_recurring_weaknesses_detected_or),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)
@@ -723,7 +724,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.recurringMistakeItem
                         )
                         mistake.skillId?.let {
                             Text(
-                                text = "Target skill: ${it.replace('_', ' ')}",
+                                text = stringResource(R.string.progress_target_skill, it.replace('_', ' ')),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -776,7 +777,7 @@ private fun TrackBars(state: ProgressUiState) {
         for ((track, change) in listOf(overview.communication to state.changes?.communication, overview.interview to state.changes?.interview)) {
             com.assistant.ui.components.BandBar(
                 label = stringResource(
-                    if (track.track == com.assistant.domain.learning.LearningTrack.COMMUNICATION) R.string.priorities_track_communication
+                    if (track.track == com.assistant.domain.common.LearningTrack.COMMUNICATION) R.string.priorities_track_communication
                     else R.string.priorities_track_interview
                 ),
                 level = track.level,

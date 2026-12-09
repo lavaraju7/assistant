@@ -7,7 +7,7 @@ import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
 import com.assistant.domain.learning.LearningRepository
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult

@@ -4,7 +4,7 @@ import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningRepository
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.MemoryEvidence
 import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus

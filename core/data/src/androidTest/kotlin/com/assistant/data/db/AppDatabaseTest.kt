@@ -663,8 +663,8 @@ class AppDatabaseTest {
         assertEquals(null, repo.get())
 
         val prefs = com.assistant.domain.learning.LearningPreferences.DEFAULT
-            .withWeight(com.assistant.domain.learning.LearningTrack.COMMUNICATION, 60)
-            .withObjective(com.assistant.domain.learning.LearningObjective.STRUCTURE_ANSWERS, true)
+            .withWeight(com.assistant.domain.common.LearningTrack.COMMUNICATION, 60)
+            .withObjective(com.assistant.domain.common.LearningObjective.STRUCTURE_ANSWERS, true)
         assertTrue(repo.save(prefs) is com.assistant.domain.common.DomainResult.Success)
         assertEquals(prefs, repo.get())
     }

@@ -580,12 +580,13 @@ fun DownloadConfirmDialog(
     onDismiss: () -> Unit
 ) {
     // Every host the model's files come from (a multi-file model may use more than one).
-    val host = remember(model) {
+    val unknownHost = stringResource(R.string.models_unknown)
+    val host = remember(model, unknownHost) {
         model.downloadFiles
             .map { it.downloadUrl.substringAfter("://").substringBefore("/") }
             .distinct()
             .joinToString()
-            .ifEmpty { "Unknown" }
+            .ifEmpty { unknownHost }
     }
 
     AlertDialog(

@@ -155,9 +155,9 @@ class RecommendationsViewModelTest {
 
         viewModel.selectFilter(DrillFilter.INTERVIEW)
         assertTrue(viewModel.uiState.value.rows.isNotEmpty())
-        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.learning.LearningTrack.INTERVIEW })
+        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.common.LearningTrack.INTERVIEW })
         viewModel.selectFilter(DrillFilter.COMMUNICATION)
-        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.learning.LearningTrack.COMMUNICATION })
+        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.common.LearningTrack.COMMUNICATION })
     }
 
     @Test

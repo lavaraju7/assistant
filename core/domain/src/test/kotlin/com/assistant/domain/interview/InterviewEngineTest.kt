@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -130,8 +131,8 @@ class InterviewEngineTest {
         fakeModelRepository = FakeModelRepository()
         engine = InterviewEngine(
             sessionRepository = fakeSessionRepository,
-            llmEngine = fakeLlmEngine,
-            modelRepository = fakeModelRepository
+            modelRepository = fakeModelRepository,
+            generator = InterviewQuestionGenerator(fakeLlmEngine)
         )
     }
 
@@ -475,9 +476,11 @@ class InterviewEngineTest {
     fun testUseLibraryIncludesRetrievedEvidenceInQuestionPrompt() = runTest {
         val engineWithLibrary = InterviewEngine(
             sessionRepository = fakeSessionRepository,
-            llmEngine = fakeLlmEngine,
             modelRepository = fakeModelRepository,
-            retrieveEvidenceUseCase = buildRetrieveEvidenceUseCase("Normalization reduces data redundancy.")
+            generator = InterviewQuestionGenerator(
+                llmEngine = fakeLlmEngine,
+                retrieveEvidenceUseCase = buildRetrieveEvidenceUseCase("Normalization reduces data redundancy.")
+            )
         )
         fakeLlmEngine.outputsQueue.add("What is database normalization?")
 
@@ -491,9 +494,11 @@ class InterviewEngineTest {
     fun testLibraryNotUsedWhenFlagIsOff() = runTest {
         val engineWithLibrary = InterviewEngine(
             sessionRepository = fakeSessionRepository,
-            llmEngine = fakeLlmEngine,
             modelRepository = fakeModelRepository,
-            retrieveEvidenceUseCase = buildRetrieveEvidenceUseCase("Normalization reduces data redundancy.")
+            generator = InterviewQuestionGenerator(
+                llmEngine = fakeLlmEngine,
+                retrieveEvidenceUseCase = buildRetrieveEvidenceUseCase("Normalization reduces data redundancy.")
+            )
         )
         fakeLlmEngine.outputsQueue.add("What is database normalization?")
 
@@ -552,9 +557,11 @@ class InterviewEngineTest {
 
         val engineWithProfile = InterviewEngine(
             sessionRepository = fakeSessionRepository,
-            llmEngine = fakeLlmEngine,
             modelRepository = fakeModelRepository,
-            learningRepository = fakeLearningRepo
+            generator = InterviewQuestionGenerator(
+                llmEngine = fakeLlmEngine,
+                profileSource = com.assistant.domain.learning.LearnedProfileSource(fakeLearningRepo)
+            )
         )
         fakeLlmEngine.outputsQueue.add("How do you handle consistency in distributed transactions?")
 
@@ -567,7 +574,7 @@ class InterviewEngineTest {
     }
 
     @Test
-    fun testSuggestAdaptiveTopicsReturnsTopicsTargetingDueReviewCardsAndWeakestSkills() = runTest {
+    fun testTopicSuggestionsTargetDueReviewCardsAndWeakestSkills() = runTest {
         val fakeLearningRepo = object : com.assistant.domain.learning.LearningRepository {
             override fun getSkillsFlow(): Flow<List<com.assistant.domain.learning.Skill>> = flowOf(
                 listOf(
@@ -620,14 +627,10 @@ class InterviewEngineTest {
             override suspend fun clearAll() {}
         }
 
-        val engine = InterviewEngine(
-            sessionRepository = fakeSessionRepository,
-            llmEngine = fakeLlmEngine,
-            modelRepository = fakeModelRepository,
-            learningRepository = fakeLearningRepo
+        val topics = com.assistant.domain.learning.InterviewTopicSuggestions.suggest(
+            fakeLearningRepo.getDueReviewCards(System.currentTimeMillis()),
+            fakeLearningRepo.getSkillsFlow().first()
         )
-
-        val topics = engine.suggestAdaptiveTopics()
         assertTrue("Must include consensus protocols from review card", topics.contains("Consensus Protocols"))
         assertTrue("Must include trade off analysis from weakest skill", topics.contains("Trade-off Analysis"))
         assertFalse("Must not include provisional skill", topics.contains("Provisional Skill"))
@@ -679,7 +682,7 @@ class InterviewEngineTest {
         fakeLlmEngine.outputsQueue.add("Q1")
         engine.submitAnswer(started.session.id, testPack, "answer")
 
-        val policy = com.assistant.domain.prompt.InterviewStylePrompts.policyFor(InterviewerStyle.STRICT_INTERVIEWER)
+        val policy = com.assistant.domain.interview.InterviewStylePrompts.policyFor(InterviewerStyle.STRICT_INTERVIEWER)
         val (firstQuestion, decide, nextQuestion) = fakeLlmEngine.receivedRequests
         assertTrue(firstQuestion.messages.last().content.contains("<coaching_policy>\n$policy"))
         assertTrue(nextQuestion.messages.last().content.contains(policy))
@@ -726,17 +729,10 @@ class InterviewEngineTest {
 
     private fun loopEngine() = InterviewEngine(
         sessionRepository = fakeSessionRepository,
-        llmEngine = fakeLlmEngine,
         modelRepository = fakeModelRepository,
-        coachingPackRepository = object : com.assistant.domain.evaluation.CoachingPackRepository {
-            override fun getInstalledPacks() = flowOf(allPacks.values.toList())
-            override suspend fun getPack(id: String, version: String?) = allPacks[id]
-            override fun getActivePack() = flowOf<CoachingPack?>(null)
-            override suspend fun setActivePack(id: String, version: String) = DomainResult.Success(Unit)
-            override suspend fun installPack(jsonContent: String): DomainResult<CoachingPack> = DomainResult.Failure("unused")
-            override suspend fun deletePack(id: String, version: String) = DomainResult.Success(Unit)
-        },
-        evaluationRepository = object : com.assistant.domain.evaluation.EvaluationRepository {
+        generator = InterviewQuestionGenerator(
+            llmEngine = fakeLlmEngine,
+            evaluationRepository = object : com.assistant.domain.evaluation.EvaluationRepository {
             override suspend fun saveAssessment(record: com.assistant.domain.evaluation.AssessmentRecord, recordingId: String?, sessionId: String?) =
                 DomainResult.Success(Unit).also { storedAssessments += record }
             override suspend fun getAssessment(id: String) = storedAssessments.firstOrNull { it.id == id }
@@ -745,6 +741,15 @@ class InterviewEngineTest {
             override suspend fun getAssessmentsForTurn(turnId: String) = storedAssessments.filter { it.turnId == turnId }
             override fun observeAssessmentsForTurn(turnId: String) = flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
             override suspend fun deleteAssessment(id: String) = DomainResult.Success(Unit)
+        }
+        ),
+        coachingPackRepository = object : com.assistant.domain.evaluation.CoachingPackRepository {
+            override fun getInstalledPacks() = flowOf(allPacks.values.toList())
+            override suspend fun getPack(id: String, version: String?) = allPacks[id]
+            override fun getActivePack() = flowOf<CoachingPack?>(null)
+            override suspend fun setActivePack(id: String, version: String) = DomainResult.Success(Unit)
+            override suspend fun installPack(jsonContent: String): DomainResult<CoachingPack> = DomainResult.Failure("unused")
+            override suspend fun deletePack(id: String, version: String) = DomainResult.Success(Unit)
         }
     )
 

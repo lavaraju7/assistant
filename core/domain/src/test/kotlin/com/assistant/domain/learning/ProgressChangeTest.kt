@@ -1,5 +1,6 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.LearningTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

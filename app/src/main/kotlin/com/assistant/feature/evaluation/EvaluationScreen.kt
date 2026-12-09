@@ -1,5 +1,6 @@
 package com.assistant.feature.evaluation
 
+import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -125,10 +126,10 @@ fun EvaluationContent(
             }
 
             // 2. Error Card
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            if (uiState.errorMessage != null) {
                 item {
                     EvaluationErrorCard(
-                        errorMessage = if (uiState.errorIsInvalidOutput) stringResource(R.string.evaluation_invalid_output) else uiState.errorMessage,
+                        errorMessage = if (uiState.errorIsInvalidOutput) stringResource(R.string.evaluation_invalid_output) else uiState.errorMessage.asString(),
                         onRetry = onRetryEvaluation
                     )
                 }
@@ -188,7 +189,7 @@ fun EvaluationContent(
             }
 
             // 4. Empty State with Start Button if no evaluation yet and not loading
-            if (uiState.assessment == null && !uiState.isLoading && uiState.errorMessage.isNullOrBlank()) {
+            if (uiState.assessment == null && !uiState.isLoading && uiState.errorMessage == null) {
                 item {
                     EmptyEvaluationCard(
                         userAnswer = uiState.userAnswer,
@@ -349,7 +350,7 @@ private fun ProvenanceCard(assessment: AssessmentRecord) {
             val explanation = when (assessment.confidence) {
                 AssessmentConfidence.LOW -> stringResource(R.string.evaluation_confidence_low_explanation)
                 AssessmentConfidence.MEDIUM -> stringResource(R.string.evaluation_confidence_medium_explanation)
-                AssessmentConfidence.HIGH -> "High agreement across repeated evaluations."
+                AssessmentConfidence.HIGH -> stringResource(R.string.evaluation_high_agreement_across_repeated_evaluations)
             }
             Text(
                 text = explanation,
@@ -545,7 +546,7 @@ private fun ImprovedExampleCard(example: ImprovedExample) {
             )
 
             Text(
-                text = "Targeted rewrite of a single passage preserving your meaning:",
+                text = stringResource(R.string.evaluation_targeted_rewrite_of_a_single),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -672,14 +673,14 @@ private fun EmptyEvaluationCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Ready to Evaluate",
+                text = stringResource(R.string.evaluation_ready_to_evaluate),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
 
             if (userAnswer.isNotBlank()) {
                 Text(
-                    text = "Transcript: \"${userAnswer.take(150)}${if (userAnswer.length > 150) "..." else ""}\"",
+                    text = stringResource(R.string.evaluation_transcript_preview, if (userAnswer.length > 150) userAnswer.take(150) + "…" else userAnswer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -714,14 +715,14 @@ fun AssessmentFeedbackCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Was this evaluation accurate?",
+                    text = stringResource(R.string.evaluation_was_this_evaluation_accurate),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 val statusText = when (quality) {
-                    EvidenceQuality.POSITIVE -> "Marked helpful (recorded as positive evidence)"
-                    EvidenceQuality.NEGATIVE -> "Marked inaccurate (recorded as negative evidence)"
-                    EvidenceQuality.UNRATED -> "Your rating calibrates memory and personal evidence."
+                    EvidenceQuality.POSITIVE -> stringResource(R.string.evaluation_marked_helpful_recorded_as_positive)
+                    EvidenceQuality.NEGATIVE -> stringResource(R.string.evaluation_marked_inaccurate_recorded_as_negative)
+                    EvidenceQuality.UNRATED -> stringResource(R.string.evaluation_your_rating_calibrates_memory_and)
                 }
                 Text(
                     text = statusText,
@@ -740,7 +741,7 @@ fun AssessmentFeedbackCard(
                 ) {
                     Icon(
                         imageVector = if (quality == EvidenceQuality.POSITIVE) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
-                        contentDescription = "Helpful",
+                        contentDescription = stringResource(R.string.interview_report_helpful),
                         tint = if (quality == EvidenceQuality.POSITIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -754,7 +755,7 @@ fun AssessmentFeedbackCard(
                 ) {
                     Icon(
                         imageVector = if (quality == EvidenceQuality.NEGATIVE) Icons.Default.ThumbDown else Icons.Outlined.ThumbDown,
-                        contentDescription = "Inaccurate",
+                        contentDescription = stringResource(R.string.interview_report_inaccurate),
                         tint = if (quality == EvidenceQuality.NEGATIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

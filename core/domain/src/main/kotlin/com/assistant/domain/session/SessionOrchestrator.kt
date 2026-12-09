@@ -4,8 +4,8 @@ import com.assistant.domain.residency.runWith
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.knowledge.DocumentChunk
 import com.assistant.domain.retrieval.RetrieveEvidenceUseCase
-import com.assistant.domain.learning.LearningEngine
-import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.llm.ChatMessage
+import com.assistant.domain.llm.ChatRole
 import com.assistant.domain.llm.GenerationRequest
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.llm.Sampling
@@ -14,6 +14,7 @@ import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.prompt.CitationVerifier
 import com.assistant.domain.prompt.PromptBuilder
 import com.assistant.domain.prompt.PromptContext
+import com.assistant.domain.prompt.ProfileSource
 import com.assistant.domain.residency.ModelResidencyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -43,7 +44,8 @@ class SessionOrchestrator(
     private val promptBuilder: PromptBuilder = PromptBuilder(),
     private val retrieveEvidenceUseCase: RetrieveEvidenceUseCase? = null,
     private val coachingPackRepository: CoachingPackRepository? = null,
-    private val learningRepository: LearningRepository? = null
+    /** The user's confirmed profile for the prompt (S5 port); null adds none. */
+    private val profileSource: ProfileSource? = null
 ) {
 
     // Cache the last built debug prompt for the debug-build prompt viewer (M3 Task 6)
@@ -151,11 +153,7 @@ class SessionOrchestrator(
             "Name: ${profile.name}. Primary goals: ${profile.goals}."
         } else null
 
-        val learnedProfileSection = if (learningRepository != null) {
-            val confirmedItems = learningRepository.getConfirmedMemoryItems()
-            val skills = learningRepository.getSkillsFlow().firstOrNull() ?: emptyList()
-            LearningEngine.buildUserProfilePromptSection(confirmedItems, skills, maxTokens = 250).takeIf { it.isNotBlank() }
-        } else null
+        val learnedProfileSection = profileSource?.profileSection()
 
         val profileSummary = when {
             baseProfileSummary != null && learnedProfileSection != null ->
@@ -176,7 +174,7 @@ class SessionOrchestrator(
             profileSummary = profileSummary,
             coachingPolicy = coachingPolicy,
             evidence = retrieval?.evidenceChunks ?: emptyList(),
-            turns = turnsForPrompt,
+            turns = turnsForPrompt.map { it.toChatMessage() },
             runningSummary = activeSummary,
             totalContextTokens = contextTokens
         )
@@ -291,3 +289,13 @@ class SessionOrchestrator(
         return builder.toString().trim()
     }
 }
+
+/** A saved turn as a message for the chat prompt (PromptBuilder takes messages, not turns: S5). */
+internal fun Turn.toChatMessage() = ChatMessage(
+    role = when (role) {
+        TurnRole.USER -> ChatRole.USER
+        TurnRole.ASSISTANT -> ChatRole.ASSISTANT
+        TurnRole.SYSTEM -> ChatRole.SYSTEM
+    },
+    content = text
+)

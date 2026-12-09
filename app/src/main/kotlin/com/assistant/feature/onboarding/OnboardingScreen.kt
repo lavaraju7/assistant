@@ -224,13 +224,13 @@ private fun ModelGuideStep() {
         IconBadge(icon = Icons.Default.CheckCircle, size = 56.dp)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "You Are Ready",
+            text = stringResource(R.string.onboarding_you_are_ready),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "To preserve your complete privacy, this assistant uses open-weight models executed directly on your phone's processor.\n\nAfter entering the app, you can download a verified model from our catalog over Wi-Fi, or import GGUF model files directly from local storage.",
+            text = stringResource(R.string.onboarding_to_preserve_your_complete_privacy),
             style = MaterialTheme.typography.bodyMedium
         )
     }

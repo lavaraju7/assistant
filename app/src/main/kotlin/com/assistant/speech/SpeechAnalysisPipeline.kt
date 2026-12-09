@@ -1,5 +1,7 @@
 package com.assistant.speech
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.ModelRepository
@@ -56,10 +58,10 @@ class SpeechAnalysisPipeline @Inject constructor(
         uri: String,
         durationMs: Long,
         liveNudges: List<LiveNudge>,
-        onProgress: (String) -> Unit,
+        onProgress: (UiText) -> Unit,
         sessionIdFor: suspend (recordingId: String, createdAt: Long, totalDurationMs: Long) -> String?
     ): Result {
-        onProgress("Reading audio...")
+        onProgress(UiText.of(R.string.speech_step_reading))
         val file = File(uri)
         if (!file.exists()) throw RecordingMissing()
 
@@ -67,7 +69,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         val pcm = audioCipher.decryptToShortArray(file)
         val totalDurationMs = if (durationMs > 0) durationMs else SpeechAudio.durationMs(pcm.size.toLong())
 
-        onProgress("Detecting speech segments...")
+        onProgress(UiText.of(R.string.speech_step_segments))
 
         // 2. VAD Segmentation
         val frameSize = 512
@@ -87,7 +89,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         val segments = mutableListOf<SpeechSegment>()
         vadEngine.segments(framesFlow).collect { seg -> segments.add(seg) }
 
-        onProgress("Transcribing audio...")
+        onProgress(UiText.of(R.string.speech_step_transcribing))
 
         // 3. ASR Transcription
         // Uses the installed speech recognition model (catalog role ASR). With none
@@ -126,7 +128,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         var alignedShare: Double? = null
         var timedWords = chunkResults.flatMap { it.second.words }
         if (alignmentEngine != null && alignerModel != null && timedWords.isNotEmpty()) {
-            onProgress("Timing words...")
+            onProgress(UiText.of(R.string.speech_step_timing))
             asrEngine.unload()
             if (alignmentEngine.load(alignerModel) is LoadResult.Success) {
                 try {
@@ -144,7 +146,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         val asrResult = AsrResult(text = recognisedText, words = timedWords)
         val timingMeasured = (alignedShare ?: 0.0) >= TranscriptAligner.MEASURED_SHARE
 
-        onProgress("Calculating speech metrics...")
+        onProgress(UiText.of(R.string.speech_step_metrics))
 
         // 4. Compute metrics
         val fillerLexicon = speechSettingsRepository.getFillerLexicon()
@@ -159,7 +161,7 @@ class SpeechAnalysisPipeline @Inject constructor(
             capabilities = asrEngine.capabilities.let { if (timingMeasured) it.copy(wordTimestamps = true) else it }
         ).copy(alignedWordShare = alignedShare, liveNudges = liveNudges)
 
-        onProgress("Saving report...")
+        onProgress(UiText.of(R.string.speech_step_saving))
 
         // 5. Apply retention policy and persist
         val retentionPolicy = speechSettingsRepository.getAudioRetentionPolicy()

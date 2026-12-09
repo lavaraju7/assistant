@@ -1,5 +1,6 @@
 package com.assistant.feature.settings
 
+import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Switch
 import com.assistant.domain.speech.live.LiveCoachLevel
@@ -204,13 +205,13 @@ fun SettingsContent(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Saved", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.settings_saved), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                             }
                         } else {
                             Spacer(modifier = Modifier.width(1.dp))
                         }
                         Button(onClick = onSaveProfile) {
-                            Text("Save Changes")
+                            Text(stringResource(R.string.settings_save_changes))
                         }
                     }
                 }
@@ -231,7 +232,7 @@ fun SettingsContent(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Controls randomness: lower is more deterministic, higher is more creative.",
+                        text = stringResource(R.string.settings_controls_randomness_lower_is_more),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -251,7 +252,7 @@ fun SettingsContent(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Maximum prompt context memory allocated in RAM.",
+                        text = stringResource(R.string.settings_maximum_prompt_context_memory_allocated),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -404,7 +405,7 @@ fun SettingsContent(
                                         onClick = { onRemoveFiller(word) },
                                         modifier = Modifier.size(16.dp)
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Remove $word", modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.settings_remove, word), modifier = Modifier.size(14.dp))
                                     }
                                 }
                             )
@@ -434,7 +435,7 @@ fun SettingsContent(
                                         onClick = { onRemoveFiller(phrase) },
                                         modifier = Modifier.size(16.dp)
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Remove $phrase", modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.settings_remove, phrase), modifier = Modifier.size(14.dp))
                                     }
                                 }
                             )
@@ -452,7 +453,7 @@ fun SettingsContent(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Filler")
+                            Text(stringResource(R.string.settings_add_filler))
                         }
                         OutlinedButton(
                             onClick = onResetFillerLexicon,
@@ -460,7 +461,7 @@ fun SettingsContent(
                         ) {
                             Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reset")
+                            Text(stringResource(R.string.settings_reset))
                         }
                     }
                 }
@@ -519,7 +520,7 @@ fun SettingsContent(
             ) {
                 Icon(Icons.Default.Storage, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Manage Models & Storage")
+                Text(stringResource(R.string.settings_manage_models_storage))
             }
 
             // Quick link to recording storage (M4 Task 8)
@@ -549,7 +550,7 @@ fun SettingsContent(
             ) {
                 Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Profile & Coaching Memory")
+                Text(stringResource(R.string.settings_profile_coaching_memory))
             }
 
             // Quick link to progress dashboard (M8 Task 6)
@@ -559,7 +560,7 @@ fun SettingsContent(
             ) {
                 Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Progress Dashboard")
+                Text(stringResource(R.string.progress_title))
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -572,12 +573,12 @@ fun SettingsContent(
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (uiState.isExporting) "Exporting ZIP…" else "Export Personal Data (ZIP)")
+                Text(if (uiState.isExporting) stringResource(R.string.settings_exporting_zip) else stringResource(R.string.settings_export_personal_data_zip))
             }
 
             if (uiState.exportStatusMessage != null) {
                 Text(
-                    text = uiState.exportStatusMessage,
+                    text = uiState.exportStatusMessage.asString(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -613,8 +614,8 @@ fun SettingsContent(
             AlertDialog(
                 onDismissRequest = { showResetDialog = false },
                 icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                title = { Text("Delete Everything?") },
-                text = { Text("This will permanently wipe all personal data: profile, sessions, assessments, speech reports, encrypted audio recordings and keys, coaching memory, skills, knowledge library documents, and custom packs. Installed model weights will be preserved.") },
+                title = { Text(stringResource(R.string.settings_delete_everything)) },
+                text = { Text(stringResource(R.string.settings_this_will_permanently_wipe_all)) },
                 confirmButton = {
                     Button(
                         onClick = {
@@ -623,12 +624,12 @@ fun SettingsContent(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Reset Everything")
+                        Text(stringResource(R.string.settings_reset_everything))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showResetDialog = false }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.btn_cancel))
                     }
                 }
             )
@@ -719,12 +720,12 @@ fun AddFillerWordDialog(
                 },
                 enabled = text.trim().isNotBlank()
             ) {
-                Text("Add")
+                Text(stringResource(R.string.profile_add))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.btn_cancel))
             }
         }
     )

@@ -1,5 +1,7 @@
 package com.assistant.feature.profile
 
+import com.assistant.ui.asString
+import com.assistant.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -81,11 +83,11 @@ fun ProfileScreen(
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
-                title = "Profile & Learning Memory",
+                title = stringResource(R.string.profile_profile_learning_memory),
                 onBack = onNavigateBack,
                 actions = {
                     IconButton(onClick = { onSetShowClearAllDialog(true) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Wipe Memory", tint = androidx.compose.ui.graphics.Color.White)
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.profile_wipe_memory), tint = androidx.compose.ui.graphics.Color.White)
                     }
                 }
             )
@@ -126,13 +128,13 @@ fun ProfileScreen(
                             Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = uiState.errorMessage,
+                                text = uiState.errorMessage.asString(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onClearErrorMessage) {
-                                Text("Dismiss")
+                                Text(stringResource(R.string.btn_dismiss))
                             }
                         }
                     }
@@ -174,7 +176,7 @@ fun ProfileScreen(
             // Skills Section
             item {
                 Text(
-                    text = "Tracked Skills (${uiState.skills.size})",
+                    text = stringResource(R.string.profile_tracked_skills, uiState.skills.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -187,7 +189,7 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "No skills evaluated yet. Complete speaking practice or mock interviews to establish skill levels.",
+                            text = stringResource(R.string.profile_no_skills_evaluated_yet_complete),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp)
                         )
@@ -207,14 +209,14 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Personal Memory (${uiState.memoryItems.size})",
+                        text = stringResource(R.string.profile_personal_memory, uiState.memoryItems.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     OutlinedButton(onClick = { onSetShowAddDialog(true) }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Memory")
+                        Text(stringResource(R.string.profile_add_memory))
                     }
                 }
             }
@@ -226,7 +228,7 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "No personal memory recorded. Recurring patterns, goals, and strengths detected across sessions appear here.",
+                            text = stringResource(R.string.profile_no_personal_memory_recorded_recurring),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp)
                         )
@@ -280,21 +282,21 @@ fun ProfileScreen(
     if (uiState.showClearAllDialog) {
         AlertDialog(
             onDismissRequest = { onSetShowClearAllDialog(false) },
-            title = { Text("Wipe All Learning Memory?") },
+            title = { Text(stringResource(R.string.profile_wipe_all_learning_memory)) },
             text = {
-                Text("This will permanently delete all tracked skills, observations, personal memory items, spaced repetition cards, and exercise history. This action cannot be undone.")
+                Text(stringResource(R.string.profile_this_will_permanently_delete_all))
             },
             confirmButton = {
                 Button(
                     onClick = onClearAllMemory,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Wipe Everything")
+                    Text(stringResource(R.string.profile_wipe_everything))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { onSetShowClearAllDialog(false) }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.btn_cancel))
                 }
             }
         )
@@ -313,7 +315,7 @@ private fun GoalsCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = if (userName.isNotBlank()) "Profile: $userName" else "Personal Goals",
+                text = if (userName.isNotBlank()) stringResource(R.string.profile_profile, userName) else stringResource(R.string.profile_personal_goals),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -323,7 +325,7 @@ private fun GoalsCard(
                 OutlinedTextField(
                     value = currentGoals,
                     onValueChange = { currentGoals = it },
-                    label = { Text("Primary Goals") },
+                    label = { Text(stringResource(R.string.profile_primary_goals)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -332,18 +334,18 @@ private fun GoalsCard(
                         currentGoals = userGoals
                         isEditing = false
                     }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.btn_cancel))
                     }
                     Button(onClick = {
                         onSaveGoals(currentGoals)
                         isEditing = false
                     }) {
-                        Text("Save")
+                        Text(stringResource(R.string.profile_save))
                     }
                 }
             } else {
                 Text(
-                    text = if (userGoals.isNotBlank()) userGoals else "No primary goals set. Tap edit to specify your targets.",
+                    text = if (userGoals.isNotBlank()) userGoals else stringResource(R.string.profile_no_primary_goals_set_tap),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (userGoals.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -351,7 +353,7 @@ private fun GoalsCard(
                 OutlinedButton(onClick = { isEditing = true }) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit Goals")
+                    Text(stringResource(R.string.profile_edit_goals))
                 }
             }
         }
@@ -385,17 +387,17 @@ private fun SkillCard(skill: Skill) {
 
             if (skill.isProvisional || skill.level == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusChip(text = "Not enough data", color = Color(0xFFFFF3CD))
+                    StatusChip(text = stringResource(R.string.home_progress_no_data), color = Color(0xFFFFF3CD))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "based on ${skill.sessionCount} session(s)",
+                        text = stringResource(R.string.profile_based_on_session_s, skill.sessionCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Requires at least 3 observations from 2 sessions before establishing a score.",
+                    text = stringResource(R.string.profile_requires_at_least_3_observations),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -407,22 +409,22 @@ private fun SkillCard(skill: Skill) {
                 ) {
                     Column {
                         Text(
-                            text = "Level ${skill.level} / 5.0",
+                            text = stringResource(R.string.profile_level_5_0, skill.level.toString()),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "based on ${skill.sessionCount} sessions (${skill.observationCount} observations • ±${skill.spread} spread)",
+                            text = stringResource(R.string.profile_based_on_sessions_observations_spread, skill.sessionCount, skill.observationCount, skill.spread),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     when (skill.trend) {
-                        SkillTrend.IMPROVING -> StatusChip(text = "Improving", color = Color(0xFFD4EDDA))
-                        SkillTrend.REGRESSING -> StatusChip(text = "Regressing", color = Color(0xFFF8D7DA))
-                        SkillTrend.STABLE -> StatusChip(text = "Stable", color = MaterialTheme.colorScheme.surfaceVariant)
+                        SkillTrend.IMPROVING -> StatusChip(text = stringResource(R.string.progress_improving), color = Color(0xFFD4EDDA))
+                        SkillTrend.REGRESSING -> StatusChip(text = stringResource(R.string.profile_regressing), color = Color(0xFFF8D7DA))
+                        SkillTrend.STABLE -> StatusChip(text = stringResource(R.string.profile_stable), color = MaterialTheme.colorScheme.surfaceVariant)
                         SkillTrend.INSUFFICIENT_DATA -> {}
                     }
                 }
@@ -470,7 +472,7 @@ private fun MemoryItemCard(
                     TextButton(onClick = onViewEvidence) {
                         Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("${itemWithEvidence.evidenceList.size} evidence")
+                        Text(stringResource(R.string.profile_evidence, itemWithEvidence.evidenceList.size))
                     }
                 }
             }
@@ -486,18 +488,18 @@ private fun MemoryItemCard(
             ) {
                 if (item.status != MemoryItemStatus.REJECTED) {
                     TextButton(onClick = onReject) {
-                        Text("Reject", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.profile_reject), color = MaterialTheme.colorScheme.error)
                     }
                 } else {
                     TextButton(onClick = onConfirm) {
-                        Text("Confirm")
+                        Text(stringResource(R.string.profile_confirm))
                     }
                 }
                 IconButton(onClick = onEdit) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit")
+                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.profile_edit))
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete")
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.btn_delete))
                 }
             }
         }
@@ -511,7 +513,7 @@ private fun EvidenceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Evidence for Memory Item") },
+        title = { Text(stringResource(R.string.profile_evidence_for_memory_item)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -534,7 +536,7 @@ private fun EvidenceDialog(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Session: ${ev.sessionId}",
+                                    text = stringResource(R.string.profile_session, ev.sessionId),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -546,7 +548,7 @@ private fun EvidenceDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.profile_close))
             }
         }
     )
@@ -562,10 +564,10 @@ private fun AddMemoryItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Personal Memory") },
+        title = { Text(stringResource(R.string.profile_add_personal_memory)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Select Type:", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.profile_select_type), style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(MemoryItemType.GOAL, MemoryItemType.PREFERENCE, MemoryItemType.STRENGTH).forEach { type ->
                         OutlinedButton(
@@ -579,7 +581,7 @@ private fun AddMemoryItemDialog(
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
-                    label = { Text("Memory Content") },
+                    label = { Text(stringResource(R.string.profile_memory_content)) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -589,12 +591,12 @@ private fun AddMemoryItemDialog(
                 onClick = { onConfirm(selectedType, content) },
                 enabled = content.isNotBlank()
             ) {
-                Text("Add")
+                Text(stringResource(R.string.profile_add))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.btn_cancel))
             }
         }
     )
@@ -610,12 +612,12 @@ private fun EditMemoryItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Memory Item") },
+        title = { Text(stringResource(R.string.profile_edit_memory_item)) },
         text = {
             OutlinedTextField(
                 value = content,
                 onValueChange = { content = it },
-                label = { Text("Content") },
+                label = { Text(stringResource(R.string.profile_content)) },
                 modifier = Modifier.fillMaxWidth()
             )
         },
@@ -624,12 +626,12 @@ private fun EditMemoryItemDialog(
                 onClick = { onConfirm(content) },
                 enabled = content.isNotBlank()
             ) {
-                Text("Save")
+                Text(stringResource(R.string.profile_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.btn_cancel))
             }
         }
     )

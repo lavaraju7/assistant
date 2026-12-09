@@ -11,6 +11,7 @@ import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.interview.InterviewEngine
+import com.assistant.domain.interview.InterviewQuestionGenerator
 import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.llm.EngineState
 import com.assistant.domain.llm.GenerationRequest
@@ -166,7 +167,11 @@ class InterviewViewModelTest {
         fakeModelRepository = FakeModelRepository()
         fakeCoachingPackRepository = FakeCoachingPackRepository()
 
-        val interviewEngine = InterviewEngine(fakeSessionRepository, fakeLlmEngine, fakeModelRepository)
+        val interviewEngine = InterviewEngine(
+            sessionRepository = fakeSessionRepository,
+            modelRepository = fakeModelRepository,
+            generator = InterviewQuestionGenerator(fakeLlmEngine)
+        )
         val contentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository)
         val communicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository)
 
@@ -210,7 +215,11 @@ class InterviewViewModelTest {
 
     private fun resumingViewModel(sessionId: String) = InterviewViewModel(
         savedStateHandle = SavedStateHandle(mapOf("mode" to InterviewMode.TECHNICAL.name, "sessionId" to sessionId)),
-        interviewEngine = InterviewEngine(fakeSessionRepository, fakeLlmEngine, fakeModelRepository),
+        interviewEngine = InterviewEngine(
+            sessionRepository = fakeSessionRepository,
+            modelRepository = fakeModelRepository,
+            generator = InterviewQuestionGenerator(fakeLlmEngine)
+        ),
         evaluateInterviewContentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository),
         evaluateCommunicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository),
         coachingPackRepository = fakeCoachingPackRepository,
@@ -346,7 +355,11 @@ class InterviewViewModelTest {
         val learning = com.assistant.feature.plan.InMemoryLearningRepository(listOf(topic("Caching", 4.0), topic("Databases", 2.0)))
         val vm = InterviewViewModel(
             savedStateHandle = SavedStateHandle(mapOf("mode" to InterviewMode.TECHNICAL.name)),
-            interviewEngine = InterviewEngine(fakeSessionRepository, fakeLlmEngine, fakeModelRepository),
+            interviewEngine = InterviewEngine(
+                sessionRepository = fakeSessionRepository,
+                modelRepository = fakeModelRepository,
+                generator = InterviewQuestionGenerator(fakeLlmEngine)
+            ),
             evaluateInterviewContentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository),
             evaluateCommunicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository),
             coachingPackRepository = fakeCoachingPackRepository,
@@ -389,7 +402,7 @@ class InterviewViewModelTest {
         override suspend fun transcribe(
             recording: com.assistant.speech.SpokenAnswerRecording,
             sessionId: String,
-            onProgress: (String) -> Unit
+            onProgress: (com.assistant.ui.UiText) -> Unit
         ): com.assistant.speech.SpeechAnalysisPipeline.Result {
             val report = com.assistant.domain.speech.metrics.SpeechMetricsCalculator.compute(
                 pcm = ShortArray(16000 * 3),
@@ -409,8 +422,13 @@ class InterviewViewModelTest {
     ) = InterviewViewModel(
         savedStateHandle = SavedStateHandle(args),
         interviewEngine = InterviewEngine(
-            fakeSessionRepository, fakeLlmEngine, fakeModelRepository,
-            coachingPackRepository = fakeCoachingPackRepository, evaluationRepository = fakeEvaluationRepository
+            sessionRepository = fakeSessionRepository,
+            modelRepository = fakeModelRepository,
+            generator = InterviewQuestionGenerator(
+                llmEngine = fakeLlmEngine,
+                evaluationRepository = fakeEvaluationRepository
+            ),
+            coachingPackRepository = fakeCoachingPackRepository
         ),
         evaluateInterviewContentUseCase = EvaluateInterviewContentUseCase(fakeLlmEngine, fakeEvaluationRepository, fakeModelRepository),
         evaluateCommunicationUseCase = EvaluateCommunicationUseCase(fakeLlmEngine, fakeCoachingPackRepository, fakeEvaluationRepository, fakeModelRepository),

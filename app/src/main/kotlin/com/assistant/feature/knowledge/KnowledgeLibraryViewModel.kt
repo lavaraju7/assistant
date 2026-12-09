@@ -1,5 +1,7 @@
 package com.assistant.feature.knowledge
 
+import com.assistant.R
+import com.assistant.ui.UiText
 import com.assistant.domain.knowledge.DocumentImporter
 import kotlinx.coroutines.flow.combine
 import com.assistant.domain.model.ModelRole
@@ -39,12 +41,12 @@ data class KnowledgeLibraryUiState(
     /** The folder being viewed, or null for the folder list. */
     val openedFolder: String? = null,
     val importingDocumentId: String? = null,
-    val importProgressText: String? = null,
+    val importProgressText: UiText? = null,
     val openedDocumentId: String? = null,
     val openedDocumentChunks: List<DocumentChunk> = emptyList(),
     /** Ready documents embedded with another embedding model; retrieval skips them (KI4). */
     val reindexNeededIds: Set<String> = emptySet(),
-    val userMessage: String? = null
+    val userMessage: UiText? = null
 ) {
     /** Search always covers every document; otherwise the opened folder's documents, or none (folders shown). */
     val visibleDocuments: List<KnowledgeDocument>
@@ -132,16 +134,16 @@ class KnowledgeLibraryViewModel @Inject constructor(
     private fun applyProgress(progress: IndexingProgress, fallbackTitle: String? = null) {
         when (progress) {
             is IndexingProgress.Started -> _uiState.update {
-                it.copy(importingDocumentId = progress.documentId, importProgressText = "Starting…")
+                it.copy(importingDocumentId = progress.documentId, importProgressText = UiText.of(R.string.library_import_starting))
             }
             is IndexingProgress.Embedding -> _uiState.update {
-                it.copy(importProgressText = "Indexing ${progress.completed}/${progress.total}")
+                it.copy(importProgressText = UiText.of(R.string.library_import_indexing, progress.completed, progress.total))
             }
             is IndexingProgress.Completed -> _uiState.update {
-                it.copy(importingDocumentId = null, importProgressText = null, userMessage = "${fallbackTitle ?: "Document"} is ready")
+                it.copy(importingDocumentId = null, importProgressText = null, userMessage = UiText.of(R.string.library_document_ready, fallbackTitle ?: UiText.of(R.string.library_document_fallback_title)))
             }
             is IndexingProgress.Failed -> _uiState.update {
-                it.copy(importingDocumentId = null, importProgressText = null, userMessage = "Import failed: ${progress.reason}")
+                it.copy(importingDocumentId = null, importProgressText = null, userMessage = UiText.of(R.string.library_import_failed, progress.reason))
             }
         }
     }

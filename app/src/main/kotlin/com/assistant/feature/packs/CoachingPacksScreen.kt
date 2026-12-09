@@ -1,5 +1,8 @@
 package com.assistant.feature.packs
 
+import com.assistant.ui.asString
+import com.assistant.R
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import android.net.Uri
@@ -89,20 +92,22 @@ fun CoachingPacksScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                importErrorDialogText = "Failed to read file: ${e.message}"
+                importErrorDialogText = context.getString(R.string.packs_failed_to_read_file, e.message.orEmpty())
             }
         }
     }
 
-    LaunchedEffect(uiState.userMessage) {
-        uiState.userMessage?.let { msg ->
+    val userMessage = uiState.userMessage?.asString()
+    LaunchedEffect(userMessage) {
+        userMessage?.let { msg ->
             coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
             viewModel.clearMessages()
         }
     }
 
-    LaunchedEffect(uiState.errorMessage) {
-        uiState.errorMessage?.let { err ->
+    val errorMessage = uiState.errorMessage?.asString()
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let { err ->
             importErrorDialogText = err
             viewModel.clearMessages()
         }
@@ -112,19 +117,19 @@ fun CoachingPacksScreen(
     deleteCandidate?.let { pack ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("Delete Coaching Pack?") },
-            text = { Text("Delete \"${pack.name}\" (version ${pack.version})? This action cannot be undone.") },
+            title = { Text(stringResource(R.string.packs_delete_coaching_pack)) },
+            text = { Text(stringResource(R.string.packs_delete_version_this_action_cannot, pack.name, pack.version)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deletePack(pack.id, pack.version)
                     deleteCandidate = null
                 }) {
-                    Text("Delete")
+                    Text(stringResource(R.string.btn_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidate = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.btn_cancel))
                 }
             }
         )
@@ -135,11 +140,11 @@ fun CoachingPacksScreen(
         AlertDialog(
             onDismissRequest = { importErrorDialogText = null },
             icon = { Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Pack Validation Error") },
+            title = { Text(stringResource(R.string.packs_pack_validation_error)) },
             text = { Text(errorText) },
             confirmButton = {
                 TextButton(onClick = { importErrorDialogText = null }) {
-                    Text("Dismiss")
+                    Text(stringResource(R.string.btn_dismiss))
                 }
             }
         )
@@ -166,7 +171,7 @@ fun CoachingPacksScreen(
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
-                title = "Coaching Packs",
+                title = stringResource(R.string.packs_title),
                 onBack = onNavigateBack,
             )
         },
@@ -174,7 +179,7 @@ fun CoachingPacksScreen(
             FloatingActionButton(
                 onClick = { filePickerLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Import Coaching Pack")
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.packs_import_coaching_pack))
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -188,7 +193,7 @@ fun CoachingPacksScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Text(
-                text = "Coaching policies, rubrics, and exercises configure how communication and interview answers are guided and evaluated.",
+                text = stringResource(R.string.packs_coaching_policies_rubrics_and_exercises),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -196,7 +201,7 @@ fun CoachingPacksScreen(
 
             if (uiState.packGroups.isEmpty()) {
                 Text(
-                    text = "No coaching packs installed.",
+                    text = stringResource(R.string.packs_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -254,7 +259,7 @@ private fun PackGroupCard(
                 if (packGroup.isActive) {
                     AssistChip(
                         onClick = {},
-                        label = { Text("Active") },
+                        label = { Text(stringResource(R.string.model_active)) },
                         leadingIcon = {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -270,7 +275,7 @@ private fun PackGroupCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SuggestionChip(
                     onClick = {},
-                    label = { Text(if (packGroup.isBuiltIn) "Built-in" else "Custom") }
+                    label = { Text(if (packGroup.isBuiltIn) stringResource(R.string.packs_builtin_badge) else stringResource(R.string.packs_custom_badge)) }
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 SuggestionChip(
@@ -281,7 +286,7 @@ private fun PackGroupCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     SuggestionChip(
                         onClick = { onShowVersions(packGroup) },
-                        label = { Text("${packGroup.allVersions.size} versions") }
+                        label = { Text(stringResource(R.string.packs_versions, packGroup.allVersions.size)) }
                     )
                 }
             }
@@ -295,7 +300,7 @@ private fun PackGroupCard(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "${pack.rubrics.size} rubric(s) ($totalDimensions dimensions) • ${pack.exercises.size} exercise(s)",
+                text = stringResource(R.string.packs_rubric_s_dimensions_exercise_s, pack.rubrics.size, totalDimensions, pack.exercises.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
@@ -309,24 +314,24 @@ private fun PackGroupCard(
             ) {
                 if (!packGroup.isActive) {
                     Button(onClick = { onActivate(packGroup.id, pack.version) }) {
-                        Text("Activate")
+                        Text(stringResource(R.string.packs_btn_activate))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 }
 
                 OutlinedButton(onClick = { onShowDetails(pack) }) {
-                    Text("Details")
+                    Text(stringResource(R.string.packs_btn_details))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
 
                 OutlinedButton(onClick = { onShowVersions(packGroup) }) {
-                    Text("Versions")
+                    Text(stringResource(R.string.packs_btn_versions))
                 }
 
                 if (!packGroup.isBuiltIn) {
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(onClick = { onDelete(pack) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.btn_delete), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -345,7 +350,7 @@ private fun PackDetailsDialog(
             Column {
                 Text(pack.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "ID: ${pack.id} • v${pack.version}",
+                    stringResource(R.string.packs_id_v, pack.id, pack.version),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace
@@ -368,7 +373,7 @@ private fun PackDetailsDialog(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("Coaching Instructions", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.packs_coaching_instructions), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(pack.instructions, style = MaterialTheme.typography.bodySmall)
                             }
@@ -383,7 +388,7 @@ private fun PackDetailsDialog(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("Question Guidance", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.packs_question_guidance), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(pack.questionGuidance, style = MaterialTheme.typography.bodySmall)
                             }
@@ -392,7 +397,7 @@ private fun PackDetailsDialog(
                 }
 
                 item {
-                    Text("Rubrics (${pack.rubrics.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.packs_rubrics, pack.rubrics.size), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                 }
 
                 items(pack.rubrics, key = { it.id }) { rubric ->
@@ -405,7 +410,7 @@ private fun PackDetailsDialog(
                                 Text("• ${dim.name} (${dim.key})", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
                                 Column(modifier = Modifier.padding(start = 12.dp, top = 2.dp)) {
                                     dim.bandDescriptors.forEachIndexed { idx, desc ->
-                                        Text("Band ${idx + 1}: $desc", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.packs_band, idx + 1, desc), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -415,7 +420,7 @@ private fun PackDetailsDialog(
 
                 if (pack.exercises.isNotEmpty()) {
                     item {
-                        Text("Exercises (${pack.exercises.size})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.packs_exercises, pack.exercises.size), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                     }
 
                     items(pack.exercises, key = { it.id }) { ex ->
@@ -431,7 +436,7 @@ private fun PackDetailsDialog(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(ex.prompt, style = MaterialTheme.typography.bodySmall)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("Target skills: ${ex.targetSkills.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.packs_target_skills, ex.targetSkills.joinToString(", ")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -440,7 +445,7 @@ private fun PackDetailsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.profile_close))
             }
         }
     )
@@ -458,19 +463,19 @@ private fun VersionHistoryDialog(
     deleteCandidateVer?.let { ver ->
         AlertDialog(
             onDismissRequest = { deleteCandidateVer = null },
-            title = { Text("Delete Version?") },
-            text = { Text("Delete version $ver of \"${packGroup.name}\"?") },
+            title = { Text(stringResource(R.string.packs_delete_version)) },
+            text = { Text(stringResource(R.string.packs_delete_version_of, ver, packGroup.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(packGroup.id, ver)
                     deleteCandidateVer = null
                 }) {
-                    Text("Delete")
+                    Text(stringResource(R.string.btn_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidateVer = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.btn_cancel))
                 }
             }
         )
@@ -480,14 +485,14 @@ private fun VersionHistoryDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("Version History", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.packs_version_history_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(packGroup.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Every installed version is kept locally. Activating an earlier version immediately rolls back the rubric and guidance for all new sessions.",
+                    text = stringResource(R.string.packs_every_installed_version_is_kept),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -523,12 +528,12 @@ private fun VersionHistoryDialog(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Active") }
+                                                label = { Text(stringResource(R.string.model_active)) }
                                             )
                                         }
                                     }
                                     Text(
-                                        "${packVer.rubrics.size} rubric(s) • ${packVer.exercises.size} exercise(s)",
+                                        stringResource(R.string.packs_rubric_s_exercise_s, packVer.rubrics.size, packVer.exercises.size),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -543,16 +548,16 @@ private fun VersionHistoryDialog(
                                             if (isOlder) {
                                                 Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Roll back")
+                                                Text(stringResource(R.string.packs_btn_rollback))
                                             } else {
-                                                Text("Activate")
+                                                Text(stringResource(R.string.packs_btn_activate))
                                             }
                                         }
                                     }
 
                                     if (!packGroup.isBuiltIn && packGroup.allVersions.size > 1) {
                                         IconButton(onClick = { deleteCandidateVer = packVer.version }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete version", tint = MaterialTheme.colorScheme.error)
+                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.packs_delete_version_2), tint = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
@@ -564,7 +569,7 @@ private fun VersionHistoryDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.profile_close))
             }
         }
     )

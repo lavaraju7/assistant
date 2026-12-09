@@ -23,7 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.domain.learning.LearningTrack
+import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.learning.TrackProgress
 import com.assistant.ui.components.BandBar
 import com.assistant.ui.components.BandRing
@@ -128,9 +128,9 @@ fun TrackProgressScreen(
                         }
                         item {
                             Column {
-                                MeasuredSummary(state.measuredPaceTrend, "Speaking pace")
-                                MeasuredSummary(state.measuredPauseTrend, "Pauses")
-                                MeasuredSummary(state.measuredFillerTrend, "Filler words")
+                                MeasuredSummary(state.measuredPaceTrend, stringResource(R.string.progress_track_speaking_pace))
+                                MeasuredSummary(state.measuredPauseTrend, stringResource(R.string.analytics_tab_pauses))
+                                MeasuredSummary(state.measuredFillerTrend, stringResource(R.string.progress_track_filler_words))
                             }
                         }
                     }
@@ -163,9 +163,9 @@ fun TrackProgressScreen(
 
                 TrackTab.TRENDS -> {
                     if (isCommunication) {
-                        item { state.measuredPaceTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard("Speech Pace", "Record speaking practice to measure pace trend.") }
-                        item { state.measuredPauseTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard("Pause Frequency", "Record speaking practice to track pause frequency.") }
-                        item { state.measuredFillerTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard("Filler Word Rate", "Record speaking practice to track filler word reduction.") }
+                        item { state.measuredPaceTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard(stringResource(R.string.progress_metric_pace_title), stringResource(R.string.progress_track_record_speaking_practice_to_measure)) }
+                        item { state.measuredPauseTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard(stringResource(R.string.progress_metric_pauses_title), stringResource(R.string.progress_track_record_speaking_practice_to_track)) }
+                        item { state.measuredFillerTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard(stringResource(R.string.progress_metric_fillers_title), stringResource(R.string.progress_track_record_speaking_practice_to_track_2)) }
                     }
                     item {
                         AiSkillsSection(
