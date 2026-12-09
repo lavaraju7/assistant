@@ -27,6 +27,12 @@ import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.evaluation.SpeechFactsContext
 import com.assistant.engine.llm.LiteRtLmEngine
+import com.assistant.domain.llm.GenerationRequest
+import com.assistant.domain.llm.LlmEngine
+import com.assistant.domain.llm.Token
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -275,6 +281,42 @@ class DeviceEvaluationBenchmarkTest {
     }
 
     /**
+     * Same answer as [testDebugSingleItemVerbose] but with speech facts, as the acceptance test
+     * sends them: separates "this answer fails" from "speech facts make it fail" (2026-12-09).
+     */
+    @Test
+    fun testDebugSingleItemWithSpeechFacts() {
+        runBlocking {
+            val answer = GoldenSet.ANSWERS.first { it.id == "golden-01" }
+            Log.i(tag, "=== DEBUG SINGLE ITEM WITH SPEECH FACTS: ${answer.id} ===")
+            val loggingUseCase = EvaluateCommunicationUseCase(
+                llmEngine = RawOutputLoggingEngine(llmEngine, tag),
+                coachingPackRepository = coachingPackRepository,
+                evaluationRepository = evaluationRepository,
+                modelRepository = modelRepository,
+                residencyManager = null
+            )
+            val events = loggingUseCase.execute(
+                EvaluationRequest(
+                    userAnswer = answer.transcript,
+                    questionOrPrompt = answer.question,
+                    speechFacts = SpeechFactsContext(wpm = 135.0, pauseCount = 3, fillerCount = 0)
+                )
+            ).toList()
+            events.forEach { event ->
+                when (event) {
+                    is EvaluationProgress.Completed -> Log.i(tag, "COMPLETED: dimensions=${event.record.report.dimensions.map { "${it.key}:${it.band}" }}")
+                    is EvaluationProgress.Retrying -> Log.w(tag, "RETRYING: ${event.reason}")
+                    is EvaluationProgress.Failed -> Log.e(tag, "FAILED: ${event.error}")
+                    is EvaluationProgress.Evaluating -> {}
+                    else -> Log.i(tag, "EVENT: $event")
+                }
+            }
+            Log.i(tag, "=== END DEBUG SINGLE ITEM WITH SPEECH FACTS ===")
+        }
+    }
+
+    /**
      * Runs the full twenty-item golden set (PLAN.md M5 Task 6) and measures within-one-band
      * agreement between the model's band for each answer's [GoldenAnswer.primaryDimension] and
      * its hand-labelled [GoldenAnswer.expectedBand]. The result is logged for transcription into
@@ -357,5 +399,28 @@ class DeviceEvaluationBenchmarkTest {
                 )
             }
         }
+    }
+}
+
+/** Test-only: logs each generation's prompt and raw output (in logcat-sized pieces). */
+private class RawOutputLoggingEngine(
+    private val delegate: LlmEngine,
+    private val tag: String
+) : LlmEngine by delegate {
+    private var call = 0
+
+    override fun generate(request: GenerationRequest): Flow<Token> {
+        val n = ++call
+        val out = StringBuilder()
+        request.messages.forEachIndexed { i, m -> logChunks("call$n PROMPT[$i ${m.role}]", m.content) }
+        return delegate.generate(request)
+            .onEach { out.append(it.text) }
+            .onCompletion { cause ->
+                logChunks("call$n OUTPUT (${out.length} chars, cause=${cause?.javaClass?.simpleName})", out.toString())
+            }
+    }
+
+    private fun logChunks(label: String, text: String) {
+        text.chunked(3000).forEachIndexed { i, part -> Log.i(tag, "RAW $label #$i: $part") }
     }
 }

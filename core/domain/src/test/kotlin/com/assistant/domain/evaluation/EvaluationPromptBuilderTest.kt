@@ -43,6 +43,25 @@ class EvaluationPromptBuilderTest {
     }
 
     @Test
+    fun communicationPromptLimitsEvidenceLengthSoTheReplyFitsItsTokenBudget() {
+        // Found on a tablet 2026-12-09: whole-answer quotes under most dimensions pushed the reply
+        // past the token cap and the cut-off JSON failed validation.
+        assertEquals("1.3.0", PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL)
+        val messages = communication()
+        assertTrue(messages[0].content.contains("at most 15 words"))
+        assertTrue(messages[0].content.contains("at most two quotes per dimension"))
+        assertTrue(messages.user.contains("at most 15 words"))
+    }
+
+    @Test
+    fun communicationPromptStillRequiresProblemsForLowScoringDimensions() {
+        // With the brevity rule alone the model left 'problems' empty for a rambling answer (2026-12-09).
+        val messages = communication()
+        assertTrue(messages[0].content.contains("at least one entry"))
+        assertTrue(messages.user.contains("list at least one problem"))
+    }
+
+    @Test
     fun rubricDimensionsAndNumberedBandsAreAllListed() {
         val user = communication().user
         assertTrue(user.contains("<rubric id=\"clarity-rubric\" version=\"2.1.0\">"))

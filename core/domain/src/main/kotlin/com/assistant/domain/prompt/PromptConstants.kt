@@ -2,7 +2,7 @@ package com.assistant.domain.prompt
 
 object PromptConstants {
     const val PROMPT_VERSION_CORE = "1.0.0"
-    const val PROMPT_VERSION_COMMUNICATION_EVAL = "1.2.0"
+    const val PROMPT_VERSION_COMMUNICATION_EVAL = "1.3.0"
     const val PROMPT_VERSION_INTERVIEW_QUESTION = "1.1.0"
     const val PROMPT_VERSION_INTERVIEW_HINT = "1.0.0"
     const val PROMPT_VERSION_INTERVIEW_DECIDE = "1.0.0"
@@ -46,6 +46,8 @@ CRITICAL RULES:
 4. SINGLE PASSAGE REWRITE: In 'improved_example', rewrite exactly ONE quoted sentence or passage. Never rewrite the entire answer.
 5. EXERCISE RECOMMENDATION: Select exactly one exercise ID from the supplied exercise list that best addresses the primary problem.
 6. OBJECTIVE LANGUAGE (HARD RULE): Never speculate on the speaker's personality, intelligence, or psychological state (never use words like confident, nervous, anxious, timid, shy, smart, etc.).
+7. BREVITY (the reply has a fixed length budget; a reply that is cut off is discarded): keep every 'evidence' quote to one short phrase or sentence of at most 15 words, give at most two quotes per dimension, never quote the whole transcript, never repeat a quote under several dimensions, and keep every 'rationale' to one sentence.
+8. PROBLEMS: brevity never means skipping problems. If any dimension scores 3 or below, 'problems' must contain at least one entry about it, with a short verbatim quote as evidence. Leave 'problems' empty only when every scored dimension is 4 or 5.
 """.trimIndent()
 
     /**

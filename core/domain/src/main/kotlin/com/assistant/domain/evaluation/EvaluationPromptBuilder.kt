@@ -81,7 +81,10 @@ object EvaluationPromptBuilder {
                 "CRITICAL: 'improved_example.original' must be ONE short sentence or clause copied verbatim from the " +
                 "transcript - the single weakest moment, never the whole transcript and never most of it. If the " +
                 "transcript has many words, picking one short sentence out of it, not rewriting it end to end, is what " +
-                "is required."
+                "is required. " +
+                "CRITICAL: Keep the whole reply short or it is cut off and discarded: each 'evidence' quote at most 15 words, " +
+                "at most two quotes per dimension, never the same quote under several dimensions, one-sentence rationales. " +
+                "CRITICAL: Short does not mean skipping problems: if any dimension scores 3 or below, list at least one problem for it with a short verbatim quote."
         )
 
         return listOf(
