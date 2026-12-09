@@ -88,6 +88,9 @@ class DeviceKnowledgeRepositoryTest {
                 EmbeddedChunk(DocumentChunk("doc-1", 1, null, null, "Load balancers distribute traffic across servers."), floatArrayOf(1f), "m")
             )
         )
+        // Only ready documents are searched.
+        assertTrue(keywordSearch.search("logarithmic search", limit = 10).isEmpty())
+        repository.updateStatus("doc-1", DocumentStatus.READY, null)
 
         val results = keywordSearch.search("logarithmic search", limit = 10)
 

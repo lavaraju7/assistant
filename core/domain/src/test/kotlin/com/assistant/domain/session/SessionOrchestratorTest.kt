@@ -160,6 +160,47 @@ class SessionOrchestratorTest {
     }
 
     @Test
+    fun testRepliesStreamWhenChatRunsThroughARealResidencyManager() = runBlocking {
+        // A real manager runs the model call in its own coroutine context; emitting a token from
+        // inside it must not break the reply flow (found on a tablet, 2026-12-09).
+        val chatModel = InstalledModel(
+            id = "chat-1", role = ModelRole.CHAT, runtime = "litert-lm", displayName = "Chat",
+            fileName = "chat.bin", path = "/models/chat.bin", sizeBytes = 1_000L, sha256 = "x",
+            status = ModelStatus.INSTALLED, license = "test"
+        )
+        val managedChat = object : com.assistant.domain.residency.ManagedEngine {
+            override val role = ModelRole.CHAT
+            override var isLoaded = false
+            override var loadedModel: InstalledModel? = null
+            override suspend fun load(model: InstalledModel): LoadResult {
+                isLoaded = true; loadedModel = model; return LoadResult.Success(model.id)
+            }
+            override suspend fun unload() { isLoaded = false; loadedModel = null }
+        }
+        val manager = com.assistant.domain.residency.ModelResidencyManager(
+            deviceProfile = com.assistant.domain.residency.DeviceProfile(totalRamMb = 8192),
+            modelResolver = object : com.assistant.domain.residency.ModelResolver {
+                override suspend fun getActiveModel(role: ModelRole) = chatModel.takeIf { it.role == role }
+            },
+            engines = mapOf(ModelRole.CHAT to managedChat)
+        )
+        val withManager = SessionOrchestrator(
+            sessionRepository = fakeSessionRepo,
+            profileRepository = fakeProfileRepo,
+            residencyManager = manager,
+            llmEngine = fakeLlmEngine,
+            promptBuilder = PromptBuilder()
+        )
+        val session = withManager.createSession()
+
+        val events = withManager.sendMessage(session, "What is caching?").toList()
+
+        assertEquals(5, events.filterIsInstance<ChatStreamEvent.Token>().size)
+        assertEquals(1, events.filterIsInstance<ChatStreamEvent.Finished>().size)
+        assertTrue(events.none { it is ChatStreamEvent.Error })
+    }
+
+    @Test
     fun testSendMessagePersistsUserTurnAndStreamsReply() = runBlocking {
         val session = orchestrator.createSession()
 

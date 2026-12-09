@@ -261,7 +261,7 @@ class DeviceSpeechEngineTest {
     }
 
     @Test
-    fun testAudioPlayerPlaybackAndCacheCleanup() {
+    fun testAudioPlayerPlaybackWritesNoPlaintextFile() {
         runBlocking {
             val encryptedFile = File(context.cacheDir, "player_test_audio.encwav")
             if (encryptedFile.exists()) encryptedFile.delete()
@@ -289,11 +289,11 @@ class DeviceSpeechEngineTest {
             assertTrue("Duration should be approx 2000 ms", player.state.value.durationMs in 1800L..2200L)
             assertEquals(0L, player.state.value.currentPositionMs)
 
-            // 4. Verify temporary cache file exists in context.cacheDir
+            // 4. Playback decrypts into memory: no plaintext copy on disk
             val cacheFilesBeforeRelease = context.cacheDir.listFiles { _, name ->
                 name.startsWith("playback_temp_") && name.endsWith(".wav")
             }
-            assertTrue("Temporary WAV cache file must exist during playback readiness", !cacheFilesBeforeRelease.isNullOrEmpty())
+            assertTrue("No plaintext WAV may be written for playback", cacheFilesBeforeRelease.isNullOrEmpty())
 
             // 5. Play audio and verify playing state
             player.play()

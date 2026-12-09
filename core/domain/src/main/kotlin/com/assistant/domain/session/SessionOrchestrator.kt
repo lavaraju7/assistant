@@ -18,7 +18,10 @@ import com.assistant.domain.prompt.ProfileSource
 import com.assistant.domain.residency.ModelResidencyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
@@ -146,7 +149,9 @@ class SessionOrchestrator(
         sampling: Sampling,
         maxTokens: Int,
         contextTokens: Int
-    ): Flow<ChatStreamEvent> = flow {
+    ): Flow<ChatStreamEvent> = channelFlow {
+        // channelFlow, not flow: the model call runs under the residency manager's coroutine
+        // context, and a plain flow forbids emitting from another context.
         var activeSummary = session.summary
         val profile = profileRepository?.getProfile()
         val baseProfileSummary = if (profile != null && profile.isOnboarded) {
@@ -208,7 +213,7 @@ class SessionOrchestrator(
             val executionBlock: suspend () -> Unit = {
                 llmEngine.generate(request).collect { token ->
                     accumulator.append(token.text)
-                    emit(ChatStreamEvent.Token(token.text, accumulator.toString()))
+                    send(ChatStreamEvent.Token(token.text, accumulator.toString()))
                 }
             }
 
@@ -230,7 +235,7 @@ class SessionOrchestrator(
                 withContext(NonCancellable) {
                     sessionRepository.saveTurn(partialTurn)
                 }
-                emit(ChatStreamEvent.Cancelled(partialTurn))
+                send(ChatStreamEvent.Cancelled(partialTurn))
             }
             throw e
         } catch (e: CancellationException) {
@@ -251,8 +256,8 @@ class SessionOrchestrator(
                 }
                 partialTurn
             } else null
-            emit(ChatStreamEvent.Error(e.message ?: "Generation error", partial))
-            return@flow
+            send(ChatStreamEvent.Error(e.message ?: "Generation error", partial))
+            return@channelFlow
         }
 
         if (completedNormally && accumulator.isNotEmpty()) {
@@ -268,9 +273,9 @@ class SessionOrchestrator(
             )
             sessionRepository.saveTurn(assistantTurn)
             val citedChunks = retrieval?.chunksBySourceIndex?.filterKeys { it in citationResult.citedSourceIndices } ?: emptyMap()
-            emit(ChatStreamEvent.Finished(assistantTurn, sourceLabel = citationResult.sourceLabel.displayLabel, citedChunks = citedChunks))
+            send(ChatStreamEvent.Finished(assistantTurn, sourceLabel = citationResult.sourceLabel.displayLabel, citedChunks = citedChunks))
         }
-    }
+    }.buffer(Channel.RENDEZVOUS) // no read-ahead: a stop must not outrun the screen
 
     private fun buildRunningSummary(existingSummary: String?, prunedTurns: List<Turn>): String {
         val builder = StringBuilder()

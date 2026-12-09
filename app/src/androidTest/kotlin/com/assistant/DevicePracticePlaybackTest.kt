@@ -85,11 +85,11 @@ class DevicePracticePlaybackTest {
             assertTrue("Duration reported by player should be >= 1000 ms", player.state.value.durationMs >= 1000L)
             assertEquals(0L, player.state.value.currentPositionMs)
 
-            // 5. Verify temporary decrypted WAV exists in cacheDir
+            // 5. Playback decrypts into memory: no plaintext WAV may be written to cacheDir
             val cacheFilesBeforeRelease = context.cacheDir.listFiles { _, name ->
                 name.startsWith("playback_temp_") && name.endsWith(".wav")
             }
-            assertTrue("Temporary decrypted WAV cache file must exist", !cacheFilesBeforeRelease.isNullOrEmpty())
+            assertTrue("No plaintext WAV may be written for playback", cacheFilesBeforeRelease.isNullOrEmpty())
 
             // 6. Play audio
             player.play()
