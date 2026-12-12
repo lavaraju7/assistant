@@ -17,6 +17,7 @@ import com.assistant.domain.llm.EmbeddingEngine
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
+import com.assistant.domain.common.DevicePowerState
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.prompt.PromptBuilder
 import com.assistant.domain.residency.DeviceProfile
@@ -29,6 +30,7 @@ import com.assistant.domain.session.SessionRepository
 import com.assistant.engine.llm.LlamaEmbeddingEngine
 import com.assistant.engine.llm.LiteRtLmEngine
 import com.assistant.engine.speech.asr.SherpaAsrEngine
+import com.assistant.residency.AndroidDevicePowerState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -55,6 +57,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideAppDispatchers(): AppDispatchers = AppDispatchers.platform()
+
+    @Provides
+    @Singleton
+    fun provideDevicePowerState(impl: AndroidDevicePowerState): DevicePowerState = impl
 
     @Provides
     @Singleton

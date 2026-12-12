@@ -5,6 +5,8 @@ import android.content.Context
 import com.assistant.domain.llm.ChatRole
 import com.assistant.domain.llm.EngineState
 import com.assistant.domain.llm.GenerationRequest
+import com.assistant.domain.common.DevicePowerState
+import com.assistant.domain.common.cpuThreadsFor
 import com.assistant.domain.llm.LlmConfig
 import com.assistant.domain.llm.LlmEngine
 import com.assistant.domain.llm.LoadResult
@@ -51,7 +53,8 @@ import javax.inject.Singleton
 @Singleton
 class LiteRtLmEngine @Inject constructor(
     @ApplicationContext private val context: Context,
-    dispatchers: AppDispatchers
+    dispatchers: AppDispatchers,
+    private val power: DevicePowerState = DevicePowerState.Unconstrained
 ) : LlmEngine, ManagedEngine {
 
     override val role: ModelRole
@@ -88,7 +91,7 @@ class LiteRtLmEngine @Inject constructor(
                 val newEngine = Engine(
                     EngineConfig(
                         modelPath = model.path,
-                        backend = Backend.CPU(threadCount = config.threads),
+                        backend = Backend.CPU(threadCount = cpuThreadsFor(config.threads, power)),
                         maxNumTokens = config.contextTokens,
                         cacheDir = context.cacheDir.path
                     )

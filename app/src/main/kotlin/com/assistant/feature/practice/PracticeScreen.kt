@@ -516,16 +516,22 @@ fun PracticeContent(
 
 @Composable
 fun RecordingStatusPill(state: RecordingState) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    // Only the recording dot pulses; an idle screen must not redraw every frame.
+    val pulseAlpha = if (state == RecordingState.RECORDING) {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+        animated
+    } else {
+        1f
+    }
 
     val (bg, textColor, label, dotColor) = when (state) {
         RecordingState.RECORDING -> Quad(

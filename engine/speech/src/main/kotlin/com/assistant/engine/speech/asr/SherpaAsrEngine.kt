@@ -1,6 +1,8 @@
 package com.assistant.engine.speech.asr
 
 import com.assistant.domain.common.AppDispatchers
+import com.assistant.domain.common.DevicePowerState
+import com.assistant.domain.common.cpuThreadsFor
 import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
@@ -25,8 +27,13 @@ import javax.inject.Singleton
 
 @Singleton
 class SherpaAsrEngine @Inject constructor(
-    dispatchers: AppDispatchers
+    dispatchers: AppDispatchers,
+    private val power: DevicePowerState = DevicePowerState.Unconstrained
 ) : AsrEngine, ManagedEngine {
+
+    private companion object {
+        const val ASR_THREADS = 4
+    }
 
     private val dispatcher: CoroutineDispatcher = dispatchers.newNativeEngineDispatcher()
     private val mutex = Mutex()
@@ -90,7 +97,7 @@ class SherpaAsrEngine @Inject constructor(
                     val modelConfig = OfflineModelConfig.builder()
                         .setWhisper(whisperConfig)
                         .setTokens(whisperTokens.absolutePath)
-                        .setNumThreads(4)
+                        .setNumThreads(cpuThreadsFor(ASR_THREADS, power))
                         .build()
 
                     val recConfig = OfflineRecognizerConfig.builder()
@@ -116,7 +123,7 @@ class SherpaAsrEngine @Inject constructor(
                     val modelConfig = OfflineModelConfig.builder()
                         .setTransducer(transducerConfig)
                         .setTokens(whisperTokens.absolutePath)
-                        .setNumThreads(4)
+                        .setNumThreads(cpuThreadsFor(ASR_THREADS, power))
                         .build()
 
                     val recConfig = OfflineRecognizerConfig.builder()
