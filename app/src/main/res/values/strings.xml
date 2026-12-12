@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Assistant</string>
+    <string name="app_name">Vaagmi</string>
     <string name="offline_badge">100% Offline</string>
     <string name="network_isolated">Network Isolated</string>
 

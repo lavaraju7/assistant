@@ -231,6 +231,11 @@ Carried in from Phase 1, to fold into the matching milestone when it is planned:
 - **Back arrow on tab screens (found 2026-12-06):** Progress and Library show a back arrow when opened from the bottom bar; they also open from other screens, which is why they have one. Not fixed.
 - **Portrait layout not checked on device** after the 2026-11-27 layout pass; only landscape (2944x1840) was.
 
+## Recent work (2026-12-12)
+
+- Display name changed from "Assistant" to "Vaagmi" (Sanskrit/Telugu for an eloquent speaker; chosen by the owner 2026-12-12 over Plume) (`app_name` in `strings.xml`, the only place it is defined). The applicationId, package names and Gradle project name are unchanged on purpose: changing the applicationId would make installs of earlier builds a different app. Not built or run on a device; the name shows on the launcher and onboarding title only after the next build. Pending device verification.
+- Brand logo exported to `docs/social/logo.png` (and `.svg`) from the launcher icon, for the app's social media page.
+
 ## Recent work (2026-12-06)
 
 | What | Evidence |
