@@ -167,6 +167,21 @@ Why this order: steps 1 to 9 finish recovery and then make feedback, the screen 
 | X5 | Product measures | Computed and shown on the phone only; nothing leaves it; no analytics library |
 | X6 | Engagement | Weekly summary and milestones after U6; reminders only if you ask for them |
 
+### Engagement proposal (X6, step 31: proposed 2026-12-19, awaiting the owner's yes before any code)
+
+Principle: engagement here means the person can see that practising works, never pressure to come back. Everything is computed on the device from data that already exists; nothing is sent anywhere (Hard Rule 1), and nothing is invented to make a week look good (Hard Rule 6).
+
+**Proposed, in this order:**
+1. **Weekly summary.** One card on Home on the first day of the week the app is opened (dismissible, shown once): the practice days of the last seven days, what was started and finished, and, only when `FourWeekMeasure` has enough evidence, the measured change. With no evidence it says what to repeat to get some. It reuses `HowItsGoing` and `FourWeekMeasure`; no new storage beyond a "last summary shown" date in the profile preferences.
+2. **Milestones, from facts only.** A short, fixed list that can be checked from stored data: first recording, first baseline finished, first exercise repeated, 4 and 12 practice days in a month, a weakness plan item mastered. Each is shown once, in words, with the date. No streak counter that resets, no points, no levels, nothing inferred about the person (Hard Rule 7). The set is data in a catalog, like activities.
+3. **Reminders: not built unless asked for.** A reminder needs a notification schedule (`WorkManager` or exact alarms, a new permission flow, and a background component). The owner's decision X6 was "only if you ask for them". If wanted, the smallest form is one optional daily reminder at a time the user picks, off by default, with the notification permission already handled in U2e.
+
+**Not proposed:** streak loss warnings, leaderboards, badges that expire, anything that compares the person with others, any figure that is not a count or a measured value.
+
+**Cost:** items 1 and 2 are about two tasks each (a pure rule with tests, then a card); neither changes the database schema. Item 3 adds a dependency and a permission and should be its own milestone.
+
+**Left out of "How it is going" on purpose:** the evaluation and setup failure rates the redesign asked for (X5). A failed evaluation stores nothing by design (decision 110), so there is nothing to count; counting them needs a small local counter table, which this plan does not propose without the owner's say.
+
 ### Phase 4 risks
 
 - Gemma 4 E2B on the phone is the limit on evaluation reliability and speed (about 2.4 minutes per evaluation); U2 makes failure recoverable, it does not make the model better.

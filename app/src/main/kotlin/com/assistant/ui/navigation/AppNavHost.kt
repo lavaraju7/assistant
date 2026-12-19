@@ -88,6 +88,7 @@ object Destinations {
     const val STORIES = "stories"
     const val STORY = "story/{storyId}"
     const val LENS = "lens"
+    const val HOW_IT_GOING = "how_it_is_going"
 
     fun storyRoute(storyId: String): String = "story/${android.net.Uri.encode(storyId)}"
     const val AREA_PROGRESS = "area_progress/{area}"
@@ -503,10 +504,19 @@ fun AppNavHost(
             )
         }
 
+        composable(Destinations.HOW_IT_GOING) {
+            val viewModel: com.assistant.feature.howitsgoing.HowItsGoingViewModel = hiltViewModel()
+            com.assistant.feature.howitsgoing.HowItsGoingScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
         composable(Destinations.PROGRESS) {
             val viewModel: ProgressViewModel = hiltViewModel()
             ProgressDashboardScreen(
                 viewModel = viewModel,
+                onOpenHowItsGoing = { navController.open(Destinations.HOW_IT_GOING) },
                 onOpenArea = { area -> navController.open(Destinations.areaProgressRoute(area)) },
                 onOpenPlan = { navController.open(Destinations.PLAN) }
             )

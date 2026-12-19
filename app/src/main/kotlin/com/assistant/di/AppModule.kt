@@ -217,6 +217,15 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideLoadRecentAttemptsUseCase(
+        recordingRepository: com.assistant.domain.speech.RecordingRepository,
+        evaluationRepository: com.assistant.domain.evaluation.EvaluationRepository,
+        sessionRepository: com.assistant.domain.session.SessionRepository
+    ): com.assistant.domain.attempt.LoadRecentAttemptsUseCase =
+        com.assistant.domain.attempt.LoadRecentAttemptsUseCase(recordingRepository, evaluationRepository, sessionRepository)
+
+    @Provides
+    @Singleton
     fun provideLoadStoryTellingsUseCase(
         recordingRepository: com.assistant.domain.speech.RecordingRepository,
         evaluationRepository: com.assistant.domain.evaluation.EvaluationRepository

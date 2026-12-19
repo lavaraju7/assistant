@@ -387,6 +387,37 @@
     </plurals>
     <string name="plan_skip_today">Skip today</string>
     <string name="plan_move_tomorrow">Move to tomorrow</string>
+    <string name="how_open">How it is going</string>
+    <string name="how_title">How it is going</string>
+    <string name="how_intro">The last four weeks, counted on this device. These are counts of what you did, not a score.</string>
+    <string name="how_local_note">Nothing here leaves your device.</string>
+    <string name="how_practice_title">Days you practised</string>
+    <string name="how_practice_none">No practice yet in the last four weeks.</string>
+    <string name="how_week_from">Week from %1$s</string>
+    <plurals name="how_practice_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="how_suggestions_title">Suggestions</string>
+    <string name="how_suggestions_none">You have not started a suggestion from Home or your plan yet.</string>
+    <string name="how_suggestions_counts">You started %1$d suggestions and finished %2$d of them within a day.</string>
+    <string name="how_delivery_title">Your delivery over four weeks</string>
+    <string name="how_delivery_not_enough">Not enough evidence yet</string>
+    <string name="how_delivery_reason_no_repeat">Repeat the same exercise a few times over a few weeks, and this will compare your pace and filler words.</string>
+    <string name="how_delivery_reason_few">You have repeated an exercise, but fewer than four usable times. Four recordings of the same exercise are needed.</string>
+    <string name="how_delivery_reason_close">You have enough recordings, but they are within two weeks of each other. A longer gap is needed for a fair comparison.</string>
+    <string name="how_delivery_measured">%1$s: %2$d recordings over %3$d days. Earlier recordings compared with later ones:</string>
+    <string name="how_delivery_measured_note">These are measured from your recordings, not rated by the AI. Pauses and length are not judged.</string>
+    <string name="how_measure_pace">Pace (words a minute)</string>
+    <string name="how_measure_fillers">Filler words per 100 words</string>
+    <string name="how_change_line">%1$s: %2$s, then %3$s. %4$s</string>
+    <string name="how_verdict_in_range">Within the usual range both times.</string>
+    <string name="how_verdict_toward">Moved towards the range.</string>
+    <string name="how_verdict_away">Moved away from the range.</string>
+    <string name="how_verdict_none">No clear change.</string>
+    <string name="how_weaknesses_title">Weaknesses from your baseline</string>
+    <string name="how_weaknesses_none">Finish the baseline to see these.</string>
+    <string name="how_weaknesses_counts">%1$d resolved, %2$d still open.</string>
     <string name="settings_retention_label">Audio File Retention</string>
     <string name="settings_retention_desc">Control how long encrypted audio recordings remain stored on your device. Transcripts and speech metrics are always kept.</string>
     <string name="settings_retention_forever">Keep forever</string>

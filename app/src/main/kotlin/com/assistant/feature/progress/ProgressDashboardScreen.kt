@@ -74,7 +74,8 @@ fun ProgressDashboardScreen(
     viewModel: ProgressViewModel,
     modifier: Modifier = Modifier,
     onOpenArea: (com.assistant.domain.common.FocusArea) -> Unit = {},
-    onOpenPlan: () -> Unit = {}
+    onOpenPlan: () -> Unit = {},
+    onOpenHowItsGoing: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -132,6 +133,11 @@ fun ProgressDashboardScreen(
             item {
                 androidx.compose.material3.OutlinedButton(onClick = onOpenPlan, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.progress_open_plan))
+                }
+            }
+            item {
+                androidx.compose.material3.OutlinedButton(onClick = onOpenHowItsGoing, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.how_open))
                 }
             }
             insightsItems(uiState.insights)
