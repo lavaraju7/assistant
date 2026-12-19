@@ -141,6 +141,10 @@ fun EvaluationContent(
                     item { FeedbackHeadline(summary) }
                 }
 
+                if (assessment.answerMode == com.assistant.domain.evaluation.AnswerMode.TEXT) {
+                    item { TextAnswerNote() }
+                }
+
                 item {
                     FeedbackDimensionsCard(dimensions = assessment.report.dimensions, notAssessable = assessment.report.notAssessable)
                 }
@@ -870,5 +874,21 @@ private fun FeedbackDimensionsCard(dimensions: List<DimensionScore>, notAssessab
                 }
             }
         }
+    }
+}
+
+/** A chat message is rated on its words only (PLAN.md U2a): the user is told so, not left to guess. */
+@Composable
+private fun TextAnswerNote() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Text(
+            text = stringResource(R.string.evaluation_text_answer_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp)
+        )
     }
 }

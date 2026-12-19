@@ -264,7 +264,7 @@ class EvaluateCommunicationUseCaseTest {
         fakeLlmEngine.outputsQueue.add(validJson)
 
         val completed = withIntake.execute(
-            EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_123", sessionId = "session_1")
+            EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_123", sessionId = "session_1", answerMode = AnswerMode.SPOKEN)
         ).toList().last()
 
         assertTrue(completed is EvaluationProgress.Completed)
@@ -287,7 +287,7 @@ class EvaluateCommunicationUseCaseTest {
         )
         fakeLlmEngine.outputsQueue.add(validJson)
 
-        val completed = withIntake.execute(EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_123")).toList().last()
+        val completed = withIntake.execute(EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_123", answerMode = AnswerMode.SPOKEN)).toList().last()
 
         assertTrue(completed is EvaluationProgress.Completed)
         assertTrue(learning.observations.isEmpty())
@@ -319,7 +319,7 @@ class EvaluateCommunicationUseCaseTest {
         fakeLlmEngine.outputsQueue.add(validJson)
 
         val events = useCase.execute(
-            EvaluationRequest(userAnswer = sampleAnswer)
+            EvaluationRequest(userAnswer = sampleAnswer, answerMode = AnswerMode.SPOKEN)
         ).toList()
 
         // Verify that retry was emitted
@@ -425,7 +425,7 @@ class EvaluateCommunicationUseCaseTest {
         fakeLlmEngine.outputsQueue.add(validJsonShort)
 
         val events = useCase.execute(
-            EvaluationRequest(userAnswer = shortAnswer)
+            EvaluationRequest(userAnswer = shortAnswer, answerMode = AnswerMode.SPOKEN)
         ).toList()
 
         val completed = events.last()
@@ -463,7 +463,8 @@ class EvaluateCommunicationUseCaseTest {
         val events = useCase.execute(
             EvaluationRequest(
                 userAnswer = sampleAnswer,
-                behaviouralFramework = com.assistant.domain.common.BehaviouralFramework.STAR
+                behaviouralFramework = com.assistant.domain.common.BehaviouralFramework.STAR,
+                answerMode = AnswerMode.SPOKEN
             )
         ).toList()
 
@@ -528,5 +529,68 @@ class EvaluateCommunicationUseCaseTest {
         val messages = fakeLlmEngine.receivedRequests.single().messages
         assertEquals(com.assistant.domain.prompt.PromptConstants.COMMUNICATION_EVALUATION_SYSTEM_PROMPT, messages.first().content)
         assertTrue(!messages.last().content.contains("key: story_hook"))
+    }
+
+    /** [validJson] without its articulation entry: what a text answer's report holds (PLAN.md U2a). */
+    private val validTextJson = validJson.replace(
+        Regex("""\{\s*"key": "articulation".*?\},\s*""", RegexOption.DOT_MATCHES_ALL),
+        ""
+    )
+
+    @Test
+    fun aChatMessageIsRatedWithoutDeliveryDimensionsAndMarkedText() = runTest {
+        fakeLlmEngine.outputsQueue.add(validTextJson)
+
+        val events = useCase.execute(EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_1")).toList()
+
+        val record = (events.last() as EvaluationProgress.Completed).record
+        assertEquals(AnswerMode.TEXT, record.answerMode)
+        assertTrue(record.report.dimensions.none { it.key == "articulation" })
+        val request = fakeLlmEngine.receivedRequests.single()
+        val prompt = request.messages.last().content
+        assertTrue(!prompt.contains("key: articulation"))
+        assertTrue(prompt.contains(com.assistant.domain.prompt.PromptConstants.TEXT_ANSWER_NOTE))
+        // The output schema does not let the model rate articulation either.
+        assertTrue(!request.jsonSchema.orEmpty().contains("\"articulation\""))
+    }
+
+    @Test
+    fun aChatMessageReportThatRatesArticulationIsRejected() = runTest {
+        // validJson rates articulation: for a text answer that dimension is not in the rubric.
+        fakeLlmEngine.outputsQueue.add(validJson)
+        fakeLlmEngine.outputsQueue.add(validJson)
+
+        val events = useCase.execute(EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_1")).toList()
+
+        val failed = events.last() as EvaluationProgress.Failed
+        assertTrue(failed.invalidOutput)
+        assertTrue(fakeEvaluationRepository.savedAssessments.isEmpty())
+    }
+
+    @Test
+    fun aRecordingKeepsDeliveryDimensionsAndIsMarkedSpoken() = runTest {
+        fakeLlmEngine.outputsQueue.add(validJson)
+
+        val events = useCase.execute(EvaluationRequest(userAnswer = sampleAnswer, recordingId = "rec_1")).toList()
+
+        val record = (events.last() as EvaluationProgress.Completed).record
+        assertEquals(AnswerMode.SPOKEN, record.answerMode)
+        assertTrue(record.report.dimensions.any { it.key == "articulation" })
+        val prompt = fakeLlmEngine.receivedRequests.single().messages.last().content
+        assertTrue(prompt.contains("key: articulation"))
+        assertTrue(!prompt.contains(com.assistant.domain.prompt.PromptConstants.TEXT_ANSWER_NOTE))
+    }
+
+    @Test
+    fun aDeliveryOnlyRubricCannotRateText() = runTest {
+        val deliveryOnly = BuiltInPacks.COMMUNICATION_MASTERY_PACK.let { pack ->
+            pack.copy(rubrics = listOf(pack.rubrics.first().let { r -> r.copy(dimensions = r.dimensions.filter { it.key == "articulation" }) }))
+        }
+        fakeCoachingPackRepository.activePack = deliveryOnly
+
+        val events = useCase.execute(EvaluationRequest(userAnswer = sampleAnswer, turnId = "turn_1")).toList()
+
+        assertTrue(events.last() is EvaluationProgress.Failed)
+        assertTrue(fakeLlmEngine.receivedRequests.isEmpty())
     }
 }

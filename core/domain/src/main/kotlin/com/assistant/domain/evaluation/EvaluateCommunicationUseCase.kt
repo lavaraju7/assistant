@@ -21,7 +21,9 @@ data class EvaluationRequest(
     /** When set (F7.2, ARCHITECTURE.md section 9), one dimension per framework element is added to the rubric. */
     val behaviouralFramework: BehaviouralFramework? = null,
     /** Which rubric scores the answer: the active pack's, or the story rubric for story recordings (SPEC.md CC7). */
-    val rubricChoice: RubricChoice = RubricChoice.ACTIVE_PACK
+    val rubricChoice: RubricChoice = RubricChoice.ACTIVE_PACK,
+    /** A recording is spoken; anything else, a chat message typed or dictated, is text (PLAN.md U2a). */
+    val answerMode: AnswerMode = if (recordingId.isNullOrBlank()) AnswerMode.TEXT else AnswerMode.SPOKEN
 )
 
 enum class RubricChoice {
@@ -85,7 +87,15 @@ class EvaluateCommunicationUseCase(
         // A story is scored by the built-in Storytelling pack's rubric, which is StoryRubric.
         val pack = if (isStory) BuiltInPacks.STORYTELLING_PACK else coachingPackRepository.getActivePack().first() ?: builtIn
         val baseRubric = if (isStory) StoryRubric.RUBRIC else pack.rubrics.firstOrNull() ?: builtIn.rubrics.first()
-        val rubric = BehaviouralFrameworkRubric.extend(baseRubric, request.behaviouralFramework)
+        val rubric = DeliveryDimensions.rubricFor(
+            BehaviouralFrameworkRubric.extend(baseRubric, request.behaviouralFramework),
+            request.answerMode
+        )
+        if (rubric.dimensions.isEmpty()) {
+            // A rubric of delivery dimensions only has nothing to rate in text.
+            emit(EvaluationProgress.Failed("This rubric rates only delivery, which a text answer does not show"))
+            return@flow
+        }
         // A pack without exercises still gets recommendations: the built-in pack's (S8).
         val exercises = pack.exercises.ifEmpty { builtIn.exercises }
 
@@ -95,6 +105,7 @@ class EvaluateCommunicationUseCase(
             rubric = rubric,
             exercises = exercises,
             speechFacts = request.speechFacts,
+            answerMode = request.answerMode,
             systemPrompt = if (isStory) PromptConstants.STORY_EVALUATION_SYSTEM_PROMPT else PromptConstants.COMMUNICATION_EVALUATION_SYSTEM_PROMPT
         )
 
@@ -111,6 +122,7 @@ class EvaluateCommunicationUseCase(
                     messages = messages,
                     answer = request.userAnswer,
                     asrConfidenceLow = request.asrConfidenceLow,
+                    answerMode = request.answerMode,
                     turnId = request.turnId,
                     recordingId = request.recordingId,
                     sessionId = request.sessionId,

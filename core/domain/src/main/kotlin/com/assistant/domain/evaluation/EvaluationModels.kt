@@ -120,6 +120,7 @@ enum class AssessmentKind {
  * @property confidence Code-derived confidence level (LOW or MEDIUM in Phase 1).
  * @property report Validated typed evaluation report.
  * @property createdAtMs Timestamp of creation in epoch milliseconds.
+ * @property answerMode Whether the answer was a recording or text only.
  */
 @Serializable
 data class AssessmentRecord(
@@ -136,7 +137,9 @@ data class AssessmentRecord(
     val evidence: List<String>,
     val confidence: AssessmentConfidence,
     val report: EvaluationReport,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    /** A recording or text only (PLAN.md U2a); a text answer has no delivery dimensions. */
+    val answerMode: AnswerMode = AnswerMode.SPOKEN
 )
 
 /**

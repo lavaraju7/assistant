@@ -7,7 +7,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 ## Current state
 
 - **Phase:** Phases 0 to 3 are built, plus a mic in every text field. Phase 4 (UX foundation, from the owner's UX audit and redesign documents) is approved: the owner accepted X1 to X6 as written on 2026-12-19, so U2 and U3 come first. U0 part 1 (screens without models) was done the same day on the tablet.
-- **Last full build:** `./gradlew build` passed 2026-12-19 after the screen fixes (540 domain, 90 data, 200 app, 12 speech unit tests, none failing; lint, release assemble and the offline guard included).
+- **Last full build:** `./gradlew build` passed 2026-12-19 after U2a (549 domain, 90 data, 201 app, 12 speech unit tests, none failing; lint, release assemble, the offline guard and the device-test sources compiled).
 - **Device:** the tablet XT2571-1 is connected again (2026-12-19). The release build is installed with no models; only the screens were walked (U0 part 1, below). Nothing that needs a model or a voice has been run. Before that, the last device run was the Lenovo-built tablet XT2571-1 (Android 16), before Phase 3; its last run (2026-12-09) passed data 37/37, LLM engine 1/1, speech 6/6 and app 43 of 45, with the communication golden set at 15 of 20 (75%) within one band against a gate of 60%. The Motorola Edge 60 Pro was retired as the test device on 2026-12-08.
 - **Models:** Gemma 4 E2B (chat, LiteRT-LM CPU), Whisper Base English, Silero VAD, BGE Small En v1.5 (embeddings, llama.cpp), English MFA forced aligner (optional). Catalog in `core/data/src/main/assets/model_catalog.json`.
 - **Version:** 0.1.2. A debug-key-signed release APK of 0.1.0 was published as a GitHub release on 2026-12-08.
@@ -28,6 +28,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | P3.4 weakness plans and the daily loop | 2026-12-19 | Unit tests, build |
 | P3.5 Home and Progress redesign (no owner mockups) | 2026-12-19 | Unit tests, build |
 | Dictation: a mic beside every text field (SPEC CC12, decision 107) | 2026-12-19 | `DictationTextTest` 7, `DictationControllerTest` 7, build |
+| U2a typed answers rated on their words only: a chat message is evaluated without delivery dimensions, the prompt says it was written (communication prompt 1.4.0), the assessment is marked text and the Evaluation screen says how you sound was not rated; old typed assessments no longer show an articulation rating (decision 108) | 2026-12-19 | `DeliveryDimensionsTest` 5, four new `EvaluateCommunicationUseCaseTest` cases, one new `EvaluationViewModelTest` case, build |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -79,7 +80,7 @@ Still-open items from Phase 3 (first guesses and gaps, not bugs):
 - **P3.1 leftovers (2026-12-19).** (1) The report limits (5 fillers per 100 words, 170 and 105 wpm, band 3.5) are first guesses, not checked on real recordings (decision 93). (2) The baseline is not compared with an earlier one yet; that is P3.4 and P3.5. (3) The baseline needs the speech models (Whisper, VAD) and, for the AI opinion, the chat model; without the chat model only the measured list can appear. (4) Each AI review takes about 2.4 minutes on the Motorola, so the AI list can take 12 minutes or more for five answers. (5) A user can finish onboarding without answering the language question, so the native-language lens (P3.3) must handle "unanswered". (6) The first-language list is fixed at 20 languages plus "Not listed"; profiles exist only for Telugu, Hindi and Tamil (P3.3). (7) "Start a new baseline" begins a repeat; while it is under way the task list shows the repeat and the report keeps showing the last finished round.
 - **Dictation (2026-12-19).** Not live: Whisper transcribes after the recording stops. A dictation is capped at two minutes. Names are often misheard. In chat, dictating makes the chat model reload for the next reply.
 - **Home and Progress (P3.5).** Home shows at most three plan items (the Plan screen shows all); the Baseline-to-now card is on Overview only.
-- **Typed answers are rated on articulation (found 2026-12-06, open).** A typed chat answer is scored on a delivery dimension as if it were spoken. Planned fix: U2 in PLAN.md.
+- **Typed answers were rated on articulation (found 2026-12-06, fixed 2026-12-19 by U2a).** Left over: skill observations of articulation already stored from typed answers before the fix still count towards the articulation skill; they were not deleted.
 - **Spoken-answer evaluation is unreliable with Gemma 4 E2B (found 2026-12-06, partly fixed by decision 37).** Bad quotes are now dropped and a twice-failed output is a typed failure, but runaway output that breaks the JSON is not helped, and a first attempt failing is common; each attempt takes about 2.5 minutes. Planned: U2.
 - **Behaviour changes from the 2026-12-08 code-quality pass, for the owner to confirm.** (1) A chat smoke test loads the model with the default `LlmConfig` (8192 context) through the residency manager, and it stays loaded until the idle timeout. (2) An interrupted document import resumes from the last batch of 16 passages. (3) Live recording frames are dropped, oldest first, if the screen falls 30 s behind; the saved file still has every sample. (4) List dates follow the device locale.
 
@@ -136,5 +137,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. **U2, honest scoring and recoverable evaluation** (PLAN.md Phase 4), first task: typed answers are scored only on text dimensions and labelled typed (U2a), with JVM tests.
+1. **U2b, one staged processing view** (PLAN.md Phase 4 U2): saving, transcribing, metrics, evaluating and preparing feedback shown as stages, with the measured metrics shown as soon as they exist. Domain state machine with JVM tests first.
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.

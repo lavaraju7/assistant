@@ -46,7 +46,7 @@ class EvaluationPromptBuilderTest {
     fun communicationPromptLimitsEvidenceLengthSoTheReplyFitsItsTokenBudget() {
         // Found on a tablet 2026-12-09: whole-answer quotes under most dimensions pushed the reply
         // past the token cap and the cut-off JSON failed validation.
-        assertEquals("1.3.0", PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL)
+        assertEquals("1.4.0", PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL)
         val messages = communication()
         assertTrue(messages[0].content.contains("at most 15 words"))
         assertTrue(messages[0].content.contains("at most two quotes per dimension"))

@@ -31,6 +31,7 @@ object EvaluationPromptBuilder {
         rubric: Rubric,
         exercises: List<PackExercise>,
         speechFacts: SpeechFactsContext? = null,
+        answerMode: AnswerMode = AnswerMode.SPOKEN,
         systemPrompt: String = PromptConstants.COMMUNICATION_EVALUATION_SYSTEM_PROMPT
     ): List<ChatMessage> {
         val userPromptBuilder = StringBuilder()
@@ -59,6 +60,10 @@ object EvaluationPromptBuilder {
             userPromptBuilder.append("- Pauses detected: ${speechFacts.pauseCount}\n")
             userPromptBuilder.append("- Filler words: ${speechFacts.fillerCount}\n")
             userPromptBuilder.append("</speech_facts>\n\n")
+        }
+
+        if (answerMode == AnswerMode.TEXT) {
+            userPromptBuilder.append("<answer_mode>\n${PromptConstants.TEXT_ANSWER_NOTE}\n</answer_mode>\n\n")
         }
 
         if (!questionOrPrompt.isNullOrBlank()) {

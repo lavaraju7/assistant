@@ -20,6 +20,7 @@ import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
 import com.assistant.domain.evaluation.EvaluationProgress
 import com.assistant.domain.evaluation.EvaluationRepository
+import com.assistant.domain.evaluation.AnswerMode
 import com.assistant.domain.evaluation.EvaluationRequest
 import com.assistant.domain.evaluation.GoldenAnswer
 import com.assistant.domain.evaluation.GoldenSet
@@ -150,6 +151,8 @@ class DeviceEvaluationBenchmarkTest {
 
         val ramblingEvents = evaluateUseCase.execute(
             EvaluationRequest(
+                // Golden answers are transcripts of speech (PLAN.md U2a).
+                answerMode = AnswerMode.SPOKEN,
                 userAnswer = ramblingAnswer.transcript,
                 questionOrPrompt = ramblingAnswer.question,
                 speechFacts = SpeechFactsContext(wpm = 110.0, pauseCount = 8, fillerCount = 6)
@@ -207,6 +210,8 @@ class DeviceEvaluationBenchmarkTest {
 
         val clearEvents = evaluateUseCase.execute(
             EvaluationRequest(
+                // Golden answers are transcripts of speech (PLAN.md U2a).
+                answerMode = AnswerMode.SPOKEN,
                 userAnswer = clearAnswer.transcript,
                 questionOrPrompt = clearAnswer.question,
                 speechFacts = SpeechFactsContext(wpm = 135.0, pauseCount = 3, fillerCount = 0)
@@ -257,6 +262,8 @@ class DeviceEvaluationBenchmarkTest {
 
             val events = evaluateUseCase.execute(
                 EvaluationRequest(
+                    // Golden answers are transcripts of speech (PLAN.md U2a).
+                    answerMode = AnswerMode.SPOKEN,
                     userAnswer = answer.transcript,
                     questionOrPrompt = answer.question,
                     speechFacts = null
@@ -298,6 +305,8 @@ class DeviceEvaluationBenchmarkTest {
             )
             val events = loggingUseCase.execute(
                 EvaluationRequest(
+                    // Golden answers are transcripts of speech (PLAN.md U2a).
+                    answerMode = AnswerMode.SPOKEN,
                     userAnswer = answer.transcript,
                     questionOrPrompt = answer.question,
                     speechFacts = SpeechFactsContext(wpm = 135.0, pauseCount = 3, fillerCount = 0)
@@ -336,6 +345,8 @@ class DeviceEvaluationBenchmarkTest {
             for (answer in GoldenSet.ANSWERS) {
                 val events = evaluateUseCase.execute(
                     EvaluationRequest(
+                        // Golden answers are transcripts of speech (PLAN.md U2a).
+                        answerMode = AnswerMode.SPOKEN,
                         userAnswer = answer.transcript,
                         questionOrPrompt = answer.question,
                         speechFacts = null

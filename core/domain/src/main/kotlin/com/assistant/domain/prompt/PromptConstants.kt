@@ -2,7 +2,13 @@ package com.assistant.domain.prompt
 
 object PromptConstants {
     const val PROMPT_VERSION_CORE = "1.1.0"
-    const val PROMPT_VERSION_COMMUNICATION_EVAL = "1.3.0"
+    /** 1.4.0: a text answer carries [TEXT_ANSWER_NOTE] and has no delivery dimensions (PLAN.md U2a). */
+    const val PROMPT_VERSION_COMMUNICATION_EVAL = "1.4.0"
+
+    /** Added to the evaluation prompt when the answer is a chat message rather than a recording. */
+    const val TEXT_ANSWER_NOTE =
+        "This answer was written as a chat message, not spoken. Judge only the words. " +
+            "Say nothing about voice, pronunciation, pace, pauses or filler sounds, in any field."
 
     val COMMUNICATION_EVALUATION_SYSTEM_PROMPT = """
 You are an expert communication coach evaluating verbal speech transcripts.

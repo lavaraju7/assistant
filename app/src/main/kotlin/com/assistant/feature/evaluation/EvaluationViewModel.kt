@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.evaluation.CoachingPackRepository
+import com.assistant.domain.evaluation.DeliveryDimensions
 import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
 import com.assistant.domain.evaluation.EvaluationProgress
 import com.assistant.domain.evaluation.EvaluationRepository
@@ -93,7 +94,7 @@ class EvaluationViewModel @Inject constructor(
                 val exercise = recommendedExerciseFor(existing)
                 _uiState.update {
                     it.copy(
-                        assessment = existing,
+                        assessment = DeliveryDimensions.forDisplay(existing),
                         recommendedExercise = exercise,
                         isLoading = false
                     )
@@ -189,7 +190,7 @@ class EvaluationViewModel @Inject constructor(
                         val exercise = recommendedExerciseFor(progress.record)
                         _uiState.update {
                             it.copy(
-                                assessment = progress.record,
+                                assessment = DeliveryDimensions.forDisplay(progress.record),
                                 recommendedExercise = exercise,
                                 isLoading = false,
                                 status = null

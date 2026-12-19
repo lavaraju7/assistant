@@ -40,6 +40,7 @@ internal class StructuredEvaluationRunner(
         val messages: List<ChatMessage>,
         val answer: String,
         val asrConfidenceLow: Boolean,
+        val answerMode: AnswerMode,
         val turnId: String?,
         val recordingId: String?,
         val sessionId: String?,
@@ -156,7 +157,8 @@ internal class StructuredEvaluationRunner(
                 totalDimensionsCount = allowedDimensionKeys.size
             ),
             report = report,
-            createdAtMs = System.currentTimeMillis()
+            createdAtMs = System.currentTimeMillis(),
+            answerMode = spec.answerMode
         )
 
         val saved = evaluationRepository.saveAssessment(record, spec.recordingId, spec.sessionId)

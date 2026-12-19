@@ -196,6 +196,9 @@ class EvaluationViewModelTest {
         }
     """.trimIndent()
 
+    /** [sampleJson] for a chat message: a text answer has no articulation dimension (PLAN.md U2a). */
+    private val sampleTextJson = sampleJson.replace(", \"articulation\"", "")
+
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
@@ -287,6 +290,39 @@ class EvaluationViewModelTest {
     )
 
     @Test
+    fun aSavedTextAssessmentIsShownWithoutAnArticulationRating() = runTest(testDispatcher) {
+        // Saved before U2a: a chat message rated on articulation as if it had been spoken.
+        fakeEvaluationRepo.saved.add(
+            AssessmentRecord(
+                id = "assess_text",
+                turnId = "turn_001",
+                kind = AssessmentKind.COMMUNICATION,
+                rubricId = "rubric-communication-f4",
+                rubricVersion = "1.0.0",
+                packId = "pack-communication-mastery",
+                packVersion = "1.0.0",
+                promptVersion = "1.3.0",
+                modelId = "m",
+                samplingParameters = "{}",
+                evidence = emptyList(),
+                confidence = AssessmentConfidence.MEDIUM,
+                report = EvaluationReport(
+                    dimensions = listOf(DimensionScore("articulation", 2), DimensionScore("clarity", 4))
+                ),
+                createdAtMs = 1000L,
+                answerMode = com.assistant.domain.evaluation.AnswerMode.TEXT
+            )
+        )
+
+        val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to "turn_001")), answerSessions())
+        advanceUntilIdle()
+
+        val shown = viewModel.uiState.value.assessment!!
+        assertEquals(com.assistant.domain.evaluation.AnswerMode.TEXT, shown.answerMode)
+        assertEquals(listOf("clarity"), shown.report.dimensions.map { it.key })
+    }
+
+    @Test
     fun anEvaluationWithNeitherTurnNorRecordingHasNothingToEvaluate() = runTest(testDispatcher) {
         val viewModel = evaluate(SavedStateHandle(), FakeSessionRepository())
         advanceUntilIdle()
@@ -305,7 +341,7 @@ class EvaluationViewModelTest {
 
     @Test
     fun testChatTurnEvaluationIsFiledUnderTheTurnsSession() = runTest(testDispatcher) {
-        fakeLlmEngine.output = sampleJson
+        fakeLlmEngine.output = sampleTextJson
         val turn = com.assistant.domain.session.Turn(
             id = "turn_9", sessionId = "chat_session_1", turnIndex = 0,
             role = com.assistant.domain.session.TurnRole.USER, text = sampleAnswer
@@ -366,7 +402,7 @@ class EvaluationViewModelTest {
 
     @Test
     fun testAutoStartEvaluationWhenAnswerProvided() = runTest(testDispatcher) {
-        fakeLlmEngine.output = sampleJson
+        fakeLlmEngine.output = sampleTextJson
 
         val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to ANSWER_TURN_ID)), answerSessions())
 

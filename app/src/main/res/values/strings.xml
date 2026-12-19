@@ -427,6 +427,7 @@
     <!-- Communication Evaluation (M5 Tasks 3 & 4) -->
     <string name="evaluation_title">Communication Feedback</string>
     <string name="evaluation_ai_opinion_badge">AI Opinion</string>
+    <string name="evaluation_text_answer_note">Rated from the words of your message only. How you sound was not rated: record an answer for that.</string>
     <string name="evaluation_provenance_title">Evaluation Provenance (E15)</string>
     <string name="evaluation_model_label">Model: %s</string>
     <string name="evaluation_rubric_label">Rubric: %1$s (v%2$s)</string>

@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import com.assistant.data.db.dao.AssessmentDao
 import com.assistant.data.db.entity.AssessmentEntity
 import com.assistant.domain.common.DomainResult
+import com.assistant.domain.evaluation.AnswerMode
 import com.assistant.domain.evaluation.AssessmentConfidence
 import com.assistant.domain.evaluation.AssessmentKind
 import com.assistant.domain.evaluation.AssessmentRecord
@@ -136,7 +137,9 @@ class EvaluationRepositoryImpl @Inject constructor(
             evidence = parsedEvidence,
             confidence = parsedConfidence,
             report = parsedReport,
-            createdAtMs = createdAt
+            createdAtMs = createdAt,
+            // Only a recording carries a voice; a chat turn's assessment is of text (PLAN.md U2a).
+            answerMode = if (recordingId.isNullOrBlank()) AnswerMode.TEXT else AnswerMode.SPOKEN
         )
     }
 }
