@@ -65,7 +65,8 @@ import com.assistant.ui.components.readableContentWidth
 @Composable
 fun EvaluationScreen(
     viewModel: EvaluationViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onPractise: (exerciseId: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -75,7 +76,8 @@ fun EvaluationScreen(
         onStartEvaluation = { viewModel.startEvaluation() },
         onCancelEvaluation = { viewModel.cancelEvaluation() },
         onRetryEvaluation = { viewModel.retryEvaluation() },
-        onFeedback = viewModel::submitFeedback
+        onFeedback = viewModel::submitFeedback,
+        onPractise = onPractise
     )
 }
 
@@ -87,7 +89,8 @@ fun EvaluationContent(
     onStartEvaluation: () -> Unit,
     onCancelEvaluation: () -> Unit,
     onRetryEvaluation: () -> Unit,
-    onFeedback: (EvidenceQuality) -> Unit = {}
+    onFeedback: (EvidenceQuality) -> Unit = {},
+    onPractise: (exerciseId: String) -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -138,8 +141,21 @@ fun EvaluationContent(
 
             // 3. Evaluation Content
             uiState.assessment?.let { assessment ->
-                com.assistant.domain.evaluation.FeedbackSummaries.of(assessment.report)?.let { summary ->
+                val takeaway = com.assistant.domain.evaluation.Takeaways.of(assessment.report)
+                takeaway.summary?.let { summary ->
                     item { FeedbackHeadline(summary) }
+                }
+                if (takeaway.strengths.isNotEmpty() || takeaway.priority != null ||
+                    uiState.recommendedExercise != null || uiState.practiseAgainExerciseId != null
+                ) {
+                    item {
+                        TakeawayCard(
+                            takeaway = takeaway,
+                            nextExercise = uiState.recommendedExercise,
+                            practiseAgainExerciseId = uiState.practiseAgainExerciseId,
+                            onPractise = onPractise
+                        )
+                    }
                 }
 
                 if (assessment.answerMode == com.assistant.domain.evaluation.AnswerMode.TEXT) {
@@ -171,12 +187,6 @@ fun EvaluationContent(
                 assessment.report.improvedExample?.let { improvedExample ->
                     item {
                         ImprovedExampleCard(example = improvedExample)
-                    }
-                }
-
-                uiState.recommendedExercise?.let { exercise ->
-                    item {
-                        RecommendedExerciseCard(exercise = exercise)
                     }
                 }
 
@@ -558,60 +568,102 @@ private fun ImprovedExampleCard(example: ImprovedExample) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The takeaway (PLAN.md U3b): up to two strengths, one priority, the next exercise and a way to
+ * try the same exercise again. Picked by [com.assistant.domain.evaluation.Takeaways] from the
+ * validated report, and labelled as the AI's opinion; the rest of the report follows below.
+ */
 @Composable
-private fun RecommendedExerciseCard(exercise: PackExercise) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer
-        )
-    ) {
+private fun TakeawayCard(
+    takeaway: com.assistant.domain.evaluation.Takeaway,
+    nextExercise: PackExercise?,
+    practiseAgainExerciseId: String?,
+    onPractise: (String) -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.evaluation_exercise_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-
-            Text(
-                text = exercise.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-
-            Text(
-                text = stringResource(R.string.evaluation_exercise_duration, exercise.durationSec),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                exercise.targetSkills.forEach { skill ->
-                    SuggestionChip(
-                        onClick = {},
-                        label = { Text(skill.replace("_", " ")) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.takeaway_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                SuggestionChip(
+                    onClick = {},
+                    label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
+                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                )
+            }
+            takeaway.strengths.forEach { item ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = stringResource(R.string.takeaway_strength),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(text = item.point, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            takeaway.priority?.let { problem ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.takeaway_priority),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Text(text = problem.point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = stringResource(R.string.evaluation_suggestion_label, problem.suggestion),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            OutlinedCard {
-                Text(
-                    text = exercise.prompt,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(12.dp)
-                )
+            nextExercise?.let { exercise ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.takeaway_next),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = exercise.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = stringResource(R.string.evaluation_exercise_duration, exercise.durationSec),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = exercise.prompt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Button(
+                            onClick = { onPractise(exercise.id) },
+                            modifier = Modifier.align(Alignment.End)
+                        ) { Text(stringResource(R.string.takeaway_start)) }
+                    }
+                }
+            }
+            practiseAgainExerciseId?.let { id ->
+                OutlinedButton(onClick = { onPractise(id) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.takeaway_practise_again))
+                }
             }
         }
     }

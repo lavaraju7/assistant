@@ -323,6 +323,37 @@ class EvaluationViewModelTest {
         assertEquals(listOf("clarity"), shown.report.dimensions.map { it.key })
     }
 
+    private fun savedRecordingAssessment() = AssessmentRecord(
+        id = "assess_again", turnId = "turn_x", kind = AssessmentKind.COMMUNICATION,
+        rubricId = "rubric-communication-f4", rubricVersion = "1.0.0",
+        packId = "pack-communication-mastery", packVersion = "1.0.0", promptVersion = "1.4.0",
+        modelId = "m", samplingParameters = "{}", evidence = emptyList(),
+        confidence = AssessmentConfidence.MEDIUM,
+        report = EvaluationReport(dimensions = listOf(DimensionScore("clarity", 4))),
+        createdAtMs = 1000L
+    )
+
+    @Test
+    fun aPracticeRecordingCanBePractisedAgainOnTheSameExercise() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        val sessions = FakeSessionRepository(
+            sessions = listOf(
+                com.assistant.domain.practice.PracticeSessions.create("rec_001", "ex-concise-pitch", 0L, 1L)
+            )
+        )
+        val viewModel = evaluate(SavedStateHandle(mapOf("recordingId" to "rec_001")), sessions)
+        advanceUntilIdle()
+        assertEquals("ex-concise-pitch", viewModel.uiState.value.practiseAgainExerciseId)
+    }
+
+    @Test
+    fun aChatAnswerHasNoExerciseToPractiseAgain() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to "turn_x")), answerSessions())
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.practiseAgainExerciseId)
+    }
+
     @Test
     fun anEvaluationWithNeitherTurnNorRecordingHasNothingToEvaluate() = runTest(testDispatcher) {
         val viewModel = evaluate(SavedStateHandle(), FakeSessionRepository())

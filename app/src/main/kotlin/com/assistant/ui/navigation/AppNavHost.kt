@@ -392,7 +392,8 @@ fun AppNavHost(
             val viewModel: EvaluationViewModel = hiltViewModel()
             EvaluationScreen(
                 viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onPractise = { exerciseId -> navController.navigate(Destinations.practiceRoute(exerciseId)) }
             )
         }
 

@@ -675,6 +675,16 @@
     <string name="analytics_pace_consistent">Consistent pace (CV: %1$s)</string>
     <string name="analytics_pace_moderate">Moderate pace variation (CV: %1$s)</string>
     <string name="analytics_pace_variable">Variable pace (CV: %1$s)</string>
+    <!-- Takeaway first (PLAN.md U3b) -->
+    <string name="takeaway_title">Your takeaway</string>
+    <string name="takeaway_strength">Strength</string>
+    <string name="takeaway_priority">Work on this first</string>
+    <string name="takeaway_next">Try next</string>
+    <string name="takeaway_start">Start this exercise</string>
+    <string name="takeaway_practise_again">Practise this exercise again</string>
+    <!-- Shared panels (PLAN.md U3a) -->
+    <string name="section_expanded">expanded</string>
+    <string name="section_collapsed">collapsed</string>
     <!-- Recording notification (PLAN.md U2e-3) -->
     <string name="recording_channel_name">Recording</string>
     <string name="recording_notification_title">Vaagmi is recording</string>

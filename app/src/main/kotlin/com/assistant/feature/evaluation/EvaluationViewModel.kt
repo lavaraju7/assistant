@@ -48,6 +48,8 @@ data class EvaluationUiState(
     val turnId: String? = null,
     val activePackName: String = "",
     val recommendedExercise: PackExercise? = null,
+    /** The exercise this recording was made for, so the user can try it again (PLAN.md U3b); null for chat. */
+    val practiseAgainExerciseId: String? = null,
     val feedbackQuality: EvidenceQuality = EvidenceQuality.UNRATED
 )
 
@@ -94,10 +96,12 @@ class EvaluationViewModel @Inject constructor(
 
             if (existing != null) {
                 val exercise = recommendedExerciseFor(existing)
+                val practiseAgainId = practiseAgainExerciseId()
                 _uiState.update {
                     it.copy(
                         assessment = DeliveryDimensions.forDisplay(existing),
                         recommendedExercise = exercise,
+                        practiseAgainExerciseId = practiseAgainId,
                         isLoading = false
                     )
                 }
@@ -179,10 +183,12 @@ class EvaluationViewModel @Inject constructor(
                     is EvaluationProgress.Saving -> advance(ProcessingStage.SAVING_FEEDBACK)
                     is EvaluationProgress.Completed -> {
                         val exercise = recommendedExerciseFor(progress.record)
+                        val practiseAgainId = practiseAgainExerciseId()
                         _uiState.update {
                             it.copy(
                                 assessment = DeliveryDimensions.forDisplay(progress.record),
                                 recommendedExercise = exercise,
+                                practiseAgainExerciseId = practiseAgainId,
                                 isLoading = false,
                                 stages = it.stages?.complete()
                             )
@@ -238,6 +244,15 @@ class EvaluationViewModel @Inject constructor(
         if (recordingId.isNullOrBlank()) return RubricChoice.ACTIVE_PACK
         val exerciseId = sessionRepository?.getSession(PracticeSessions.sessionIdFor(recordingId))?.mode
         return if (StoryExercises.usesStoryRubric(exerciseId)) RubricChoice.STORY else RubricChoice.ACTIVE_PACK
+    }
+
+    /**
+     * The exercise a practice recording was made for, or null for a chat answer or a recording
+     * with no practice session. A baseline task, story telling or read-aloud check opens in Practice too.
+     */
+    private suspend fun practiseAgainExerciseId(): String? {
+        val id = recordingId?.takeIf { it.isNotBlank() } ?: return null
+        return sessionRepository?.getSession(PracticeSessions.sessionIdFor(id))?.mode?.takeIf { it.isNotBlank() }
     }
 
     /** The recommended exercise from the pack that scored [record], which for a story is not the active pack. */
