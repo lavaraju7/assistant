@@ -24,6 +24,7 @@ object ProfilePreferences {
     const val RECORDING_CONSENT = "recordingConsent"
     const val COMMUNICATION_PROFILE = "communicationProfile"
     const val ONBOARDING_STEP = "onboardingStep"
+    const val THEME = "theme"
 
     const val DEFAULT_TEMPERATURE = 0.7f
     const val DEFAULT_CONTEXT_LENGTH = 4096
@@ -83,6 +84,15 @@ object ProfilePreferences {
      * The onboarding step the user had reached (PLAN.md U1a), 1 when none was saved or the value is
      * not a positive number. The caller keeps it within the steps that exist.
      */
+    /** The light or dark choice (PLAN.md U5b). Missing or unknown reads as following the system. */
+    fun themeChoice(preferencesJson: String): ThemeChoice {
+        val name = parse(preferencesJson)[THEME]?.primitiveOrNull()?.contentOrNull
+        return ThemeChoice.entries.firstOrNull { it.name == name } ?: ThemeChoice.SYSTEM
+    }
+
+    fun withThemeChoice(preferencesJson: String, choice: ThemeChoice): String =
+        write(parse(preferencesJson) + (THEME to JsonPrimitive(choice.name)))
+
     fun onboardingStep(preferencesJson: String): Int =
         (parse(preferencesJson)[ONBOARDING_STEP]?.primitiveOrNull()?.intOrNull ?: 1).coerceAtLeast(1)
 

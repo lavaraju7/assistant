@@ -47,4 +47,19 @@ class ProfilePreferencesTest {
         assertEquals(1, ProfilePreferences.onboardingStep(ProfilePreferences.withOnboardingStep("{}", -3)))
         assertEquals(1, ProfilePreferences.onboardingStep("{\"onboardingStep\":0}"))
     }
+
+    @Test
+    fun theThemeFollowsTheSystemUntilChosenAndKeepsOtherPreferences() {
+        assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("{}"))
+        assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("not json"))
+        val json = ProfilePreferences.withThemeChoice(ProfilePreferences.withRecordingConsent("{}", true), ThemeChoice.DARK)
+        assertEquals(ThemeChoice.DARK, ProfilePreferences.themeChoice(json))
+        assertEquals(true, ProfilePreferences.hasRecordingConsent(json))
+        assertEquals(ThemeChoice.LIGHT, ProfilePreferences.themeChoice(ProfilePreferences.withThemeChoice(json, ThemeChoice.LIGHT)))
+    }
+
+    @Test
+    fun anUnknownThemeNameReadsAsTheSystem() {
+        assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("{\"theme\":\"SEPIA\"}"))
+    }
 }

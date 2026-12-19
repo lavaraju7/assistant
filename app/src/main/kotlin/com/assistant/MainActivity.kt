@@ -4,6 +4,12 @@ import kotlinx.coroutines.CancellationException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.assistant.domain.profile.ThemeChoice
+import com.assistant.ui.theme.ThemeViewModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -17,6 +23,8 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    private val themeViewModel: ThemeViewModel by viewModels()
 
     @Inject
     lateinit var recordingRepository: RecordingRepository
@@ -36,7 +44,14 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            AssistantTheme {
+            val choice by themeViewModel.choice.collectAsStateWithLifecycle()
+            AssistantTheme(
+                darkTheme = when (choice) {
+                    ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+                    ThemeChoice.LIGHT -> false
+                    ThemeChoice.DARK -> true
+                }
+            ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     AppNavHost()
                 }

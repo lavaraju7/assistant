@@ -117,6 +117,22 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theThemeChoiceIsLoadedAndKeptAtOnce() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository(savedProfile())
+        val vm = viewModel(profiles).also { advanceUntilIdle() }
+        assertEquals(com.assistant.domain.profile.ThemeChoice.SYSTEM, vm.uiState.value.themeChoice)
+
+        vm.onThemeChosen(com.assistant.domain.profile.ThemeChoice.DARK)
+        advanceUntilIdle()
+
+        assertEquals(com.assistant.domain.profile.ThemeChoice.DARK, vm.uiState.value.themeChoice)
+        val stored = profiles.profile.value!!
+        assertEquals(com.assistant.domain.profile.ThemeChoice.DARK, ProfilePreferences.themeChoice(stored.preferencesJson))
+        assertTrue(ProfilePreferences.hasRecordingConsent(stored.preferencesJson))
+        assertEquals(com.assistant.domain.profile.ThemeChoice.DARK, viewModel(profiles).also { advanceUntilIdle() }.uiState.value.themeChoice)
+    }
+
+    @Test
     fun speechSettingsAreShownAndChangesAreForwarded() = runTest(dispatcher) {
         val vm = viewModel(FakeProfileRepository(savedProfile())).also { advanceUntilIdle() }
 

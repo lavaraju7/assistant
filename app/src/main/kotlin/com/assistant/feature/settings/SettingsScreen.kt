@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import com.assistant.domain.profile.ThemeChoice
 import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.ui.components.readableContentWidth
 
@@ -104,6 +105,7 @@ fun SettingsScreen(
         onGoalsChanged = viewModel::onGoalsChanged,
         onTemperatureChanged = viewModel::onTemperatureChanged,
         onContextLengthChanged = viewModel::onContextLengthChanged,
+        onThemeChosen = viewModel::onThemeChosen,
         onSetAudioRetentionPolicy = viewModel::setAudioRetentionPolicy,
         onSetLiveCoachLevel = viewModel::setLiveCoachLevel,
         onSetLiveCoachVibration = viewModel::setLiveCoachVibration,
@@ -135,6 +137,7 @@ fun SettingsContent(
     onGoalsChanged: (String) -> Unit,
     onTemperatureChanged: (Float) -> Unit,
     onContextLengthChanged: (Int) -> Unit,
+    onThemeChosen: (ThemeChoice) -> Unit = {},
     onSetAudioRetentionPolicy: (AudioRetentionPolicy) -> Unit = {},
     onSetLiveCoachLevel: (LiveCoachLevel) -> Unit = {},
     onSetLiveCoachVibration: (Boolean) -> Unit = {},
@@ -537,6 +540,35 @@ fun SettingsContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.btn_clear_data))
+            }
+
+            SettingsGroupTitle(stringResource(R.string.settings_group_appearance))
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_theme_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_theme_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ThemeChoice.SYSTEM to R.string.settings_theme_system,
+                            ThemeChoice.LIGHT to R.string.settings_theme_light,
+                            ThemeChoice.DARK to R.string.settings_theme_dark
+                        ).forEach { (choice, label) ->
+                            FilterChip(
+                                selected = uiState.themeChoice == choice,
+                                onClick = { onThemeChosen(choice) },
+                                label = { Text(stringResource(label)) }
+                            )
+                        }
+                    }
+                }
             }
 
             SettingsGroupTitle(stringResource(R.string.settings_group_advanced))

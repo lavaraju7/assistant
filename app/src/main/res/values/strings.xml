@@ -293,6 +293,12 @@
     <string name="settings_group_profile">My profile</string>
     <string name="settings_group_models">Models and storage</string>
     <string name="settings_group_privacy">Privacy</string>
+    <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_desc">Text always follows the font size set on your device.</string>
+    <string name="settings_theme_system">Same as device</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_group_advanced">Advanced</string>
     <string name="settings_btn_priorities">What I am learning, and for how long</string>
     <string name="privacy_architecture_title">Zero-Network Confinement</string>

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.profile.PersonalDataManager
+import com.assistant.domain.profile.ThemeChoice
 import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.speech.AudioRetentionPolicy
@@ -31,6 +32,7 @@ data class SettingsUiState(
     val audioRetentionPolicy: AudioRetentionPolicy = AudioRetentionPolicy.KEEP_FOREVER,
     val liveCoachLevel: LiveCoachLevel = LiveCoachLevel.GENTLE,
     val liveCoachVibration: Boolean = false,
+    val themeChoice: ThemeChoice = ThemeChoice.SYSTEM,
     val isSaved: Boolean = false,
     val isExporting: Boolean = false,
     val exportStatusMessage: UiText? = null,
@@ -57,7 +59,8 @@ class SettingsViewModel @Inject constructor(
                         name = profile.name,
                         goals = profile.goals,
                         temperature = settings.temperature,
-                        contextLength = settings.contextLength
+                        contextLength = settings.contextLength,
+                        themeChoice = ProfilePreferences.themeChoice(profile.preferencesJson)
                     )
                 }
             }
@@ -141,6 +144,19 @@ class SettingsViewModel @Inject constructor(
     fun resetFillerLexicon() {
         viewModelScope.launch {
             speechSettingsRepository.resetFillerLexicon()
+        }
+    }
+
+    /** The theme is kept as soon as it is chosen, and the activity restyles from the stored value. */
+    fun onThemeChosen(choice: ThemeChoice) {
+        _uiState.update { it.copy(themeChoice = choice) }
+        viewModelScope.launch {
+            profileRepository.updateProfile { current ->
+                current.copy(
+                    preferencesJson = ProfilePreferences.withThemeChoice(current.preferencesJson, choice),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
         }
     }
 
