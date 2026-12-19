@@ -43,6 +43,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U1c setup screen: onboarding's last step now has `SetupPanel` in place of the text-only model note: the recommended set with its total size, one Install (Wi-Fi only unless turned off, nothing starts until tapped), each model's steps (download, check) with progress, retry and cancel, an error panel with the bytes missing and what still works when space is short, and a model the phone's memory cannot run is not downloaded. A killed app now resumes a multi-file download: parts the system still knows are followed, lost parts are started again | 2026-12-19 | `SetupViewModelTest` (11), `ModelInstallerTest` (+3 for resume, 1 replaced); lint; fresh install, interrupted download, failed checksum and storage-full behaviour on a device pending |
 | U1d microphone and speech test: the setup step has a "Test your microphone" card (after the speech model is installed) that uses the same dictation mic as every field: say a sentence, see the words, nothing saved; a denied permission opens the same Settings dialog, a silent or busy microphone gets the plain message already written | 2026-12-19 | `SetupViewModelTest` (+1); lint; permission denied and no-microphone cases on a device pending |
 | U1e first practice: setup now ends by choosing a first step (the starting check, the shortest built-in exercise, or Home) and Home's "a model is missing" button opens a new Set up models screen (the same panel as onboarding, with a link to Model Manager) | 2026-12-19 | `FirstPracticeTest` (5), `AfterSetupRouteTest` (4); lint; the flow on a device pending |
+| U4a exercise labels: every activity has a situation (presentation, workplace discussion, casual conversation, storytelling) and a difficulty (starter, standard, stretch) in `PracticeActivityCatalog`; the catalog refuses to load an unlabelled drill; the drafted difficulty list is in PROGRESS.md for review (Y5) | 2026-12-19 | `ActivityLabelsTest` (4) |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -56,6 +57,10 @@ Everything below was unit-tested only. Settling it is milestone U0 in PLAN.md.
 - **Fixed in code 2026-12-06 after the Motorola run, still to re-check:** landscape navigation rail and shorter headers on a phone (the tablet does not trigger the rail); (no back arrow on the Progress and Library tabs, and the Home status-bar scrim, were seen working on the tablet 2026-12-19); chat Markdown and simple math symbols; the History status chip swallowing taps; plural forms ("1 models installed"); evaluation status lines from string resources. Portrait: Home seen correct on the tablet 2026-12-19; other screens not yet.
 - **Models:** download recovery (an unrecorded model file is recovered when Models opens; a model whose test load kills the app shows as failed).
 - **Owner review needed before release:** the text of the three language profiles, `core/data/src/main/assets/lens/*.json`, written from cited sources and nearly identical because the research covers Indian English as a whole.
+
+## Difficulty levels for the owner to review (Y5, drafted 2026-12-19)
+
+Assigned by me from each exercise's length and demands; change them in `drillLabels` in `PracticeActivityCatalog`. Starter: explain a concept in 60 seconds, speak without filler words, slow down, keep the pace up, speak in complete sentences, open a story, set the scene. Standard: deep dive in 2 minutes, a story from work or life, summarise a complex idea, structured explanation, practise transitions, slow down the turn, end on the point, AI conversation. Stretch: explain a trade-off, the same story in half the time. Situations: presentation (explain 60 s, deep dive, slow pace, transitions), workplace discussion (summarise, trade-off, structured explanation), casual conversation (no fillers, keep the pace, full sentences, AI conversation), storytelling (the story drills and a story from work or life).
 
 ## U0 device walk-through, part 1 (2026-12-19)
 
@@ -154,5 +159,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U4a, exercise labels (PLAN.md step 16): each activity gets a situation and a difficulty as data in the catalog; a test checks every activity is labelled.
+1. U4b, exercise card (PLAN.md step 17): one shared card showing title, skill, minutes, difficulty, outcome and new / due for revision / done / last practised, from attempts and review cards.
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.

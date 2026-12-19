@@ -11,6 +11,24 @@ enum class ActivityType {
 }
 
 /**
+ * The kind of speaking an activity prepares for (PLAN.md U4a, decision X4). It is a label for
+ * choosing, not a score or a judgement of the user.
+ */
+enum class Situation {
+    PRESENTATION,
+    WORKPLACE_DISCUSSION,
+    CASUAL_CONVERSATION,
+    STORYTELLING
+}
+
+/**
+ * How demanding an activity is (PLAN.md U4a, decision Y5): starter, standard or stretch. Assigned
+ * by hand in [PracticeActivityCatalog] from the length and demands of each exercise, so it is the
+ * catalog's opinion of the exercise and says nothing about the user.
+ */
+enum class Difficulty { STARTER, STANDARD, STRETCH }
+
+/**
  * Something the user can be sent to practise from Home (M10 Task 3, SPEC.md H2–H3).
  *
  * @property area the focus area the activity belongs to (SPEC.md CC1).
@@ -18,6 +36,8 @@ enum class ActivityType {
  *   speech metric keys).
  * @property objectives the learning objectives this activity serves; used by ranking for the
  *   focus match.
+ * @property situation the kind of speaking it prepares for.
+ * @property difficulty how demanding it is.
  * @property estimatedMinutes speaking time plus time to read the feedback.
  * @property requiredModelRoles roles that must be installed for the activity to run at all.
  *   A role satisfied by a fallback (chat) is handled by [isAvailableWith].
@@ -29,6 +49,8 @@ data class PracticeActivity(
     val area: FocusArea,
     val targetSkills: List<String>,
     val objectives: Set<LearningObjective>,
+    val situation: Situation,
+    val difficulty: Difficulty,
     val estimatedMinutes: Int,
     val requiredModelRoles: Set<ModelRole>,
     val exerciseId: String? = null,
@@ -65,9 +87,31 @@ object PracticeActivityCatalog {
         "full_sentences" to (FocusArea.LANGUAGE to setOf(LearningObjective.SOUND_NATURAL))
     ) + PracticeExercise.STORY_DRILLS.associate { it.id to (FocusArea.STORYTELLING to setOf(LearningObjective.TELL_STORIES)) }
 
+    /** Situation and difficulty of every built-in drill: one place, so a new drill cannot go unlabelled. */
+    private val drillLabels: Map<String, Pair<Situation, Difficulty>> = mapOf(
+        "explain_60s" to (Situation.PRESENTATION to Difficulty.STARTER),
+        "explain_120s" to (Situation.PRESENTATION to Difficulty.STANDARD),
+        "star_story" to (Situation.STORYTELLING to Difficulty.STANDARD),
+        "summarize_idea" to (Situation.WORKPLACE_DISCUSSION to Difficulty.STANDARD),
+        "explain_tradeoff" to (Situation.WORKPLACE_DISCUSSION to Difficulty.STRETCH),
+        "no_fillers" to (Situation.CASUAL_CONVERSATION to Difficulty.STARTER),
+        "pace_slow" to (Situation.PRESENTATION to Difficulty.STARTER),
+        "pace_steady" to (Situation.CASUAL_CONVERSATION to Difficulty.STARTER),
+        "structured_explanation" to (Situation.WORKPLACE_DISCUSSION to Difficulty.STANDARD),
+        "practise_transitions" to (Situation.PRESENTATION to Difficulty.STANDARD),
+        "full_sentences" to (Situation.CASUAL_CONVERSATION to Difficulty.STARTER),
+        "story_opening" to (Situation.STORYTELLING to Difficulty.STARTER),
+        "story_scene" to (Situation.STORYTELLING to Difficulty.STARTER),
+        "story_turn" to (Situation.STORYTELLING to Difficulty.STANDARD),
+        "story_point" to (Situation.STORYTELLING to Difficulty.STANDARD),
+        "story_half_time" to (Situation.STORYTELLING to Difficulty.STRETCH)
+    )
+
     private val drills: List<PracticeActivity> = PracticeExercise.BUILT_IN_EXERCISES.map { exercise ->
         val (area, objectives) = drillPlacement[exercise.id]
             ?: error("Built-in exercise ${exercise.id} has no focus area in PracticeActivityCatalog")
+        val (situation, difficulty) = drillLabels[exercise.id]
+            ?: error("Built-in exercise ${exercise.id} has no situation or difficulty in PracticeActivityCatalog")
         val speakingMinutes = ((exercise.targetDurationSec ?: 60) + 59) / 60
         PracticeActivity(
             id = "drill:${exercise.id}",
@@ -76,6 +120,8 @@ object PracticeActivityCatalog {
             area = area,
             targetSkills = exercise.targetSkills,
             objectives = objectives,
+            situation = situation,
+            difficulty = difficulty,
             estimatedMinutes = speakingMinutes + DRILL_FEEDBACK_MINUTES,
             requiredModelRoles = emptySet(),
             exerciseId = exercise.id
@@ -89,6 +135,8 @@ object PracticeActivityCatalog {
         area = FocusArea.LANGUAGE,
         targetSkills = listOf("sentence_construction", "vocabulary", "grammar"),
         objectives = setOf(LearningObjective.SOUND_NATURAL),
+        situation = Situation.CASUAL_CONVERSATION,
+        difficulty = Difficulty.STANDARD,
         estimatedMinutes = CONVERSATION_MINUTES,
         requiredModelRoles = setOf(ModelRole.CHAT)
     )
