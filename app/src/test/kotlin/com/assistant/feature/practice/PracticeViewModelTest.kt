@@ -452,6 +452,12 @@ class PracticeViewModelTest {
         val state = viewModel.uiState.value
         assertFalse(state.isAnalyzing)
         assertEquals(navigatedRecordingId, state.analyzedRecordingId)
+        // Every analysis step finished; word timing, without its model, was skipped (PLAN.md U2b).
+        assertEquals(true, state.analysisStages?.isFinished)
+        assertEquals(
+            com.assistant.domain.common.StageStatus.SKIPPED,
+            state.analysisStages?.statusOf(com.assistant.domain.common.ProcessingStage.TIMING_WORDS)
+        )
 
         // Verify saved in repository
         val saved = fakeRecRepo.getRecording(navigatedRecordingId!!)
@@ -459,6 +465,30 @@ class PracticeViewModelTest {
         val report = fakeRecRepo.getSpeechReport(navigatedRecordingId!!)
         assertNotNull(report)
         assertTrue((report?.pace?.value?.overallWpm ?: 0.0) >= 0.0)
+    }
+
+    @Test
+    fun aFailedAnalysisShowsWhichStepFailed() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+        java.io.File(viewModel.uiState.value.lastRecordingUri!!).delete()
+
+        var navigated = false
+        viewModel.analyzeRecording { navigated = true }
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(navigated)
+        assertFalse(state.isAnalyzing)
+        assertNotNull(state.errorMessage)
+        assertEquals(com.assistant.domain.common.ProcessingStage.READING_AUDIO, state.analysisStages?.failedStage)
     }
 
     @Test

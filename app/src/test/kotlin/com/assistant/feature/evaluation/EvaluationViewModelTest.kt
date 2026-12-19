@@ -414,6 +414,12 @@ class EvaluationViewModelTest {
         assertEquals(1, state.assessment?.report?.dimensions?.size)
         assertEquals(4, state.assessment?.report?.dimensions?.first()?.band)
         assertNull(state.errorMessage)
+        // Every AI feedback step was done, including saving.
+        assertEquals(true, state.stages?.isFinished)
+        assertEquals(
+            com.assistant.domain.common.StageStatus.DONE,
+            state.stages?.statusOf(com.assistant.domain.common.ProcessingStage.SAVING_FEEDBACK)
+        )
     }
 
     @Test
@@ -431,7 +437,9 @@ class EvaluationViewModelTest {
         assertNotNull(state.errorMessage)
         // Output that fails validation twice is a typed failure, so the screen shows plain text.
         org.junit.Assert.assertTrue(state.errorIsInvalidOutput)
-        assertNull(state.status)
+        // The screen names the step that failed: the second check of the AI's output (PLAN.md U2b).
+        assertEquals(com.assistant.domain.common.ProcessingStage.CHECKING_FEEDBACK, state.stages?.failedStage)
+        assertEquals(2, state.stages?.attempt)
     }
 
     @Test

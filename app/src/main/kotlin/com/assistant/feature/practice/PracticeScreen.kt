@@ -502,12 +502,22 @@ fun PracticeContent(
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(uiState.analysisProgress?.asString() ?: stringResource(R.string.practice_analyzing))
+                                Text(stringResource(R.string.practice_analyzing))
                             } else {
                                 Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(stringResource(R.string.analytics_btn_view_analytics))
                             }
+                        }
+
+                        // Each step while it runs, and which one failed afterwards (PLAN.md U2b).
+                        val stages = uiState.analysisStages
+                        if (stages != null && (uiState.isAnalyzing || stages.failedStage != null)) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            com.assistant.ui.components.ProcessingStagesCard(
+                                title = stringResource(R.string.stage_speech_title),
+                                progress = stages
+                            )
                         }
                     }
                 }

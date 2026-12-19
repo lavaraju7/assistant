@@ -5,6 +5,8 @@ import com.assistant.ui.UiText
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.assistant.domain.common.ProcessingProgress
+import com.assistant.domain.common.ProcessingStage
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.evaluation.DeliveryDimensions
@@ -35,8 +37,8 @@ import javax.inject.Inject
 data class EvaluationUiState(
     val assessment: AssessmentRecord? = null,
     val isLoading: Boolean = false,
-    /** What the evaluation is doing now; the screen turns it into resource text. */
-    val status: EvaluationStatus? = null,
+    /** The AI feedback steps (PLAN.md U2b): kept after a failure so the screen can say which step failed. */
+    val stages: ProcessingProgress? = null,
     val tokensGenerated: Int = 0,
     val errorMessage: UiText? = null,
     /** The AI's output failed checks twice: the screen shows a plain message, not [errorMessage]. */
@@ -132,7 +134,7 @@ class EvaluationViewModel @Inject constructor(
                     isLoading = true,
                     errorMessage = null,
                     errorIsInvalidOutput = false,
-                    status = EvaluationStatus.STARTING,
+                    stages = ProcessingProgress.of(ProcessingProgress.AI_FEEDBACK),
                     tokensGenerated = 0
                 )
             }
@@ -162,30 +164,19 @@ class EvaluationViewModel @Inject constructor(
 
             evaluateCommunicationUseCase.execute(request).collect { progress ->
                 when (progress) {
-                    is EvaluationProgress.Starting -> {
-                        _uiState.update { it.copy(status = EvaluationStatus.STARTING) }
-                    }
-                    is EvaluationProgress.LoadingModel -> {
-                        _uiState.update { it.copy(status = EvaluationStatus.LOADING_MODEL) }
-                    }
+                    is EvaluationProgress.Starting -> Unit
+                    is EvaluationProgress.LoadingModel -> advance(ProcessingStage.LOADING_MODEL)
                     is EvaluationProgress.Evaluating -> {
-                        _uiState.update {
-                            it.copy(
-                                tokensGenerated = progress.tokensGenerated,
-                                status = if (it.status == EvaluationStatus.RETRYING) EvaluationStatus.RETRYING else EvaluationStatus.GENERATING
-                            )
-                        }
+                        advance(ProcessingStage.WRITING_FEEDBACK)
+                        _uiState.update { it.copy(tokensGenerated = progress.tokensGenerated) }
                     }
-                    is EvaluationProgress.Validating -> {
-                        _uiState.update { it.copy(status = EvaluationStatus.CHECKING) }
-                    }
+                    is EvaluationProgress.Validating -> advance(ProcessingStage.CHECKING_FEEDBACK)
+                    // The output failed its checks: it is written again, a second attempt.
                     is EvaluationProgress.Retrying -> {
-                        _uiState.update {
-                            it.copy(
-                                status = EvaluationStatus.RETRYING
-                            )
-                        }
+                        advance(ProcessingStage.WRITING_FEEDBACK)
+                        _uiState.update { it.copy(tokensGenerated = 0) }
                     }
+                    is EvaluationProgress.Saving -> advance(ProcessingStage.SAVING_FEEDBACK)
                     is EvaluationProgress.Completed -> {
                         val exercise = recommendedExerciseFor(progress.record)
                         _uiState.update {
@@ -193,7 +184,7 @@ class EvaluationViewModel @Inject constructor(
                                 assessment = DeliveryDimensions.forDisplay(progress.record),
                                 recommendedExercise = exercise,
                                 isLoading = false,
-                                status = null
+                                stages = it.stages?.complete()
                             )
                         }
                     }
@@ -203,7 +194,7 @@ class EvaluationViewModel @Inject constructor(
                                 isLoading = false,
                                 errorMessage = progress.error?.let(UiText::Plain),
                                 errorIsInvalidOutput = progress.invalidOutput,
-                                status = null
+                                stages = it.stages?.fail()
                             )
                         }
                     }
@@ -212,12 +203,16 @@ class EvaluationViewModel @Inject constructor(
         }
     }
 
+    private fun advance(stage: ProcessingStage) {
+        _uiState.update { it.copy(stages = it.stages?.start(stage)) }
+    }
+
     fun cancelEvaluation() {
         evaluationJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoading = false,
-                status = null
+                stages = null
             )
         }
     }
@@ -269,9 +264,3 @@ class EvaluationViewModel @Inject constructor(
         return null
     }
 }
-
-/**
- * Evaluation stages shown to the user. RETRYING stays set while the second attempt generates,
- * so the user keeps seeing why it takes longer.
- */
-enum class EvaluationStatus { STARTING, LOADING_MODEL, GENERATING, CHECKING, RETRYING }

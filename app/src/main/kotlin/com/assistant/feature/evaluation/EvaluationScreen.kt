@@ -107,20 +107,16 @@ fun EvaluationContent(
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Loading / Evaluating Progress Card
-            if (uiState.isLoading) {
+            // 1. The AI feedback steps while they run, and which one failed afterwards (PLAN.md U2b).
+            val stages = uiState.stages
+            if (stages != null && (uiState.isLoading || stages.failedStage != null)) {
                 item {
-                    EvaluationProgressCard(
-                        statusMessage = when (uiState.status) {
-                            EvaluationStatus.STARTING -> stringResource(R.string.evaluation_status_starting)
-                            EvaluationStatus.LOADING_MODEL -> stringResource(R.string.evaluation_status_loading)
-                            EvaluationStatus.GENERATING -> stringResource(R.string.evaluation_status_generating, uiState.tokensGenerated)
-                            EvaluationStatus.CHECKING -> stringResource(R.string.evaluation_status_checking)
-                            EvaluationStatus.RETRYING -> stringResource(R.string.evaluation_retrying_plain)
-                            null -> stringResource(R.string.evaluation_evaluating_status)
-                        },
-                        tokensGenerated = uiState.tokensGenerated,
-                        onCancel = onCancelEvaluation
+                    com.assistant.ui.components.ProcessingStagesCard(
+                        title = stringResource(R.string.stage_feedback_title),
+                        progress = stages,
+                        detail = uiState.tokensGenerated.takeIf { it > 0 && stages.current == com.assistant.domain.common.ProcessingStage.WRITING_FEEDBACK }
+                            ?.let { stringResource(R.string.stage_feedback_progress, it) },
+                        onCancel = onCancelEvaluation.takeIf { uiState.isLoading }
                     )
                 }
             }
@@ -204,61 +200,6 @@ fun EvaluationContent(
 
             item {
                 Spacer(modifier = Modifier.height(24.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun EvaluationProgressCard(
-    statusMessage: String,
-    tokensGenerated: Int,
-    onCancel: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = stringResource(R.string.evaluation_btn_evaluating),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-
-            Text(
-                text = statusMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text(stringResource(R.string.btn_cancel))
             }
         }
     }

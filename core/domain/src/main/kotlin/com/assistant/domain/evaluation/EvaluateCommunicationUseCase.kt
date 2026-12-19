@@ -38,6 +38,8 @@ sealed interface EvaluationProgress {
     data class LoadingModel(val modelId: String) : EvaluationProgress
     data class Evaluating(val tokensGenerated: Int) : EvaluationProgress
     data object Validating : EvaluationProgress
+    /** The checked report is being stored and passed to the skills (PLAN.md U2b). */
+    data object Saving : EvaluationProgress
     data class Retrying(val reason: String) : EvaluationProgress
     data class Completed(val record: AssessmentRecord) : EvaluationProgress
     /** [invalidOutput]: the model's output failed validation twice; nothing about the user is wrong. */

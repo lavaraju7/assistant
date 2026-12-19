@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.domain.common.ProcessingProgress
 import com.assistant.R
 import com.assistant.ui.UiText
 import com.assistant.domain.speech.live.InputLevel
@@ -85,7 +86,8 @@ data class PracticeUiState(
     val lastRecordingDurationMs: Long = 0L,
     val playbackState: PlaybackState = PlaybackState(),
     val isAnalyzing: Boolean = false,
-    val analysisProgress: UiText? = null,
+    /** The speech analysis steps (PLAN.md U2b); kept after a failure to show which step failed. */
+    val analysisStages: ProcessingProgress? = null,
     val analyzedRecordingId: String? = null,
     val errorMessage: UiText? = null,
     /** The live nudge on screen now (P2.3), cleared after [PracticeViewModel.NUDGE_VISIBLE_MS]. */
@@ -298,6 +300,7 @@ class PracticeViewModel @Inject constructor(
                 recordingState = RecordingState.RECORDING,
                 elapsedSeconds = 0L,
                 analyzedRecordingId = null,
+                analysisStages = null,
                 isAnalyzing = false,
                 errorMessage = null
             )
@@ -450,7 +453,7 @@ class PracticeViewModel @Inject constructor(
         var claimed = false
         _uiState.update {
             claimed = !it.isAnalyzing
-            if (claimed) it.copy(isAnalyzing = true, analysisProgress = UiText.of(R.string.speech_step_reading)) else it
+            if (claimed) it.copy(isAnalyzing = true, errorMessage = null, analysisStages = ProcessingProgress.of(ProcessingProgress.SPEECH_ANALYSIS)) else it
         }
         if (!claimed) return
 
@@ -463,7 +466,7 @@ class PracticeViewModel @Inject constructor(
                     uri = uri,
                     durationMs = durationMs,
                     liveNudges = nudges,
-                    onProgress = { step -> _uiState.update { it.copy(analysisProgress = step) } }
+                    onStage = { stage -> _uiState.update { it.copy(analysisStages = it.analysisStages?.start(stage)) } }
                 ) { recordingId, createdAt, totalDurationMs ->
                     // A completed PRACTICE session so this recording's assessments can feed skills (M10 Task 3a).
                     sessionRepository?.let { sessions ->
@@ -495,7 +498,7 @@ class PracticeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isAnalyzing = false,
-                        analysisProgress = null,
+                        analysisStages = it.analysisStages?.complete(),
                         analyzedRecordingId = recordingId
                     )
                 }
@@ -505,14 +508,14 @@ class PracticeViewModel @Inject constructor(
                     if (!isCleared) onNavigateToAnalytics(recordingId)
                 }
             } catch (e: SpeechAnalysisPipeline.RecordingMissing) {
-                _uiState.update { it.copy(isAnalyzing = false, errorMessage = e.message?.let(UiText::Plain)) }
+                _uiState.update { it.copy(isAnalyzing = false, analysisStages = it.analysisStages?.fail(), errorMessage = e.message?.let(UiText::Plain)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isAnalyzing = false,
-                        analysisProgress = null,
+                        analysisStages = it.analysisStages?.fail(),
                         errorMessage = UiText.of(R.string.practice_analysis_failed, e.message.orEmpty())
                     )
                 }
@@ -535,6 +538,7 @@ class PracticeViewModel @Inject constructor(
                 lastRecordingUri = null,
                 lastRecordingDurationMs = 0L,
                 analyzedRecordingId = null,
+                analysisStages = null,
                 isAnalyzing = false,
                 errorMessage = null
             )

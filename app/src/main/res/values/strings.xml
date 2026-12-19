@@ -449,18 +449,9 @@
     <string name="evaluation_not_assessable_title">Not Assessable</string>
     <string name="evaluation_not_assessable_desc">The response provided insufficient material to evaluate:</string>
     <string name="evaluation_btn_start">Evaluate Communication</string>
-    <string name="evaluation_btn_evaluating">Evaluating...</string>
     <string name="evaluation_btn_retry">Retry Evaluation</string>
-    <string name="evaluation_status_starting">Getting ready…</string>
-    <string name="evaluation_status_loading">Loading the AI model…</string>
-    <string name="evaluation_status_generating">Writing feedback (%1$d words and symbols so far)…</string>
-    <string name="evaluation_status_checking">Checking the feedback against your answer…</string>
     <string name="evaluation_unavailable_title">Evaluation unavailable</string>
     <string name="evaluation_invalid_output">The AI\'s feedback did not pass the app\'s checks twice, so nothing was saved. This is a limit of the on-device model, not a problem with your answer. You can try again.</string>
-    <string name="evaluation_retrying_plain">The first AI feedback did not pass the app\'s checks. Trying once more…</string>
-    <string name="evaluation_evaluating_status">Evaluating response against communication rubric...</string>
-    <string name="evaluation_validating_status">Verifying verbatim evidence and schema adherence...</string>
-    <string name="evaluation_retrying_status">Output failed validation; retrying with corrective prompt...</string>
     <string name="conversation_action_evaluate">Evaluate this message</string>
 
     <!-- Coaching Packs (M7 Task 8) -->
@@ -681,12 +672,26 @@
     <string name="analytics_pace_consistent">Consistent pace (CV: %1$s)</string>
     <string name="analytics_pace_moderate">Moderate pace variation (CV: %1$s)</string>
     <string name="analytics_pace_variable">Variable pace (CV: %1$s)</string>
-    <string name="speech_step_reading">Reading audio…</string>
-    <string name="speech_step_segments">Detecting speech segments…</string>
-    <string name="speech_step_transcribing">Transcribing audio…</string>
-    <string name="speech_step_timing">Timing words…</string>
-    <string name="speech_step_metrics">Calculating speech metrics…</string>
-    <string name="speech_step_saving">Saving report…</string>
+    <!-- Processing steps (PLAN.md U2b) -->
+    <string name="stage_speech_title">Analysing your recording</string>
+    <string name="stage_feedback_title">AI feedback</string>
+    <string name="stage_reading_audio">Opening the saved recording</string>
+    <string name="stage_finding_speech">Finding where you spoke</string>
+    <string name="stage_transcribing">Writing down your words</string>
+    <string name="stage_timing_words">Timing each word</string>
+    <string name="stage_measuring">Measuring pace, pauses and fillers</string>
+    <string name="stage_saving_report">Saving the report</string>
+    <string name="stage_loading_model">Loading the AI model</string>
+    <string name="stage_writing_feedback">Writing feedback</string>
+    <string name="stage_checking_feedback">Checking the feedback against your words</string>
+    <string name="stage_saving_feedback">Saving the feedback</string>
+    <string name="stage_status_waiting">waiting</string>
+    <string name="stage_status_running">in progress</string>
+    <string name="stage_status_done">done</string>
+    <string name="stage_status_skipped">Not needed this time</string>
+    <string name="stage_status_failed">This step failed</string>
+    <string name="stage_second_attempt">The first feedback did not pass the app\'s checks, so it is being written once more. This can take as long again.</string>
+    <string name="stage_feedback_progress">%1$d words and symbols so far</string>
 
     <!-- Focus areas (SPEC.md CC1) -->
     <string name="area_clarity_structure">Clarity and structure</string>

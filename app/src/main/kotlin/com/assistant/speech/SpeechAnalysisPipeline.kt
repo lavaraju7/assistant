@@ -1,7 +1,6 @@
 package com.assistant.speech
 
-import com.assistant.R
-import com.assistant.ui.UiText
+import com.assistant.domain.common.ProcessingStage
 import com.assistant.domain.speech.SpeechAudio
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.ModelRepository
@@ -60,10 +59,10 @@ class SpeechAnalysisPipeline @Inject constructor(
         uri: String,
         durationMs: Long,
         liveNudges: List<LiveNudge>,
-        onProgress: (UiText) -> Unit,
+        onStage: (ProcessingStage) -> Unit,
         sessionIdFor: suspend (recordingId: String, createdAt: Long, totalDurationMs: Long) -> String?
     ): Result {
-        onProgress(UiText.of(R.string.speech_step_reading))
+        onStage(ProcessingStage.READING_AUDIO)
         val file = File(uri)
         if (!file.exists()) throw RecordingMissing()
 
@@ -71,7 +70,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         val pcm = audioCipher.decryptToShortArray(file)
         val totalDurationMs = if (durationMs > 0) durationMs else SpeechAudio.durationMs(pcm.size.toLong())
 
-        onProgress(UiText.of(R.string.speech_step_segments))
+        onStage(ProcessingStage.FINDING_SPEECH)
 
         // 2. VAD Segmentation
         val frameSize = 512
@@ -91,16 +90,19 @@ class SpeechAnalysisPipeline @Inject constructor(
         val segments = mutableListOf<SpeechSegment>()
         vadEngine.segments(framesFlow).collect { seg -> segments.add(seg) }
 
-        onProgress(UiText.of(R.string.speech_step_transcribing))
-
         // 3. ASR Transcription
         // Uses the installed speech recognition model (catalog role ASR). With none
-        // installed the transcript stays empty and only the acoustic metrics are shown.
+        // installed the transcript stays empty, only the acoustic metrics are shown, and the
+        // transcribing step is shown as skipped.
         if (!asrEngine.isLoaded) {
             modelRepository.getInstalledModelsByRole(ModelRole.ASR)
                 .firstOrNull { it.status == ModelStatus.INSTALLED }
-                ?.let { asrEngine.load(it) }
+                ?.let {
+                    onStage(ProcessingStage.TRANSCRIBING)
+                    asrEngine.load(it)
+                }
         }
+        if (asrEngine.isLoaded) onStage(ProcessingStage.TRANSCRIBING)
 
         // One call per chunk of speech, at most 28 s each, at its real offset (decision 38):
         // Whisper covers 30 s per call, so one call for the whole recording lost words.
@@ -131,7 +133,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         var phones = emptyList<AlignedInterval>()
         var timedWords = chunkResults.flatMap { it.second.words }
         if (alignmentEngine != null && alignerModel != null && timedWords.isNotEmpty()) {
-            onProgress(UiText.of(R.string.speech_step_timing))
+            onStage(ProcessingStage.TIMING_WORDS)
             asrEngine.unload()
             if (alignmentEngine.load(alignerModel) is LoadResult.Success) {
                 try {
@@ -150,7 +152,7 @@ class SpeechAnalysisPipeline @Inject constructor(
         val asrResult = AsrResult(text = recognisedText, words = timedWords)
         val timingMeasured = (alignedShare ?: 0.0) >= TranscriptAligner.MEASURED_SHARE
 
-        onProgress(UiText.of(R.string.speech_step_metrics))
+        onStage(ProcessingStage.MEASURING)
 
         // 4. Compute metrics
         val fillerLexicon = speechSettingsRepository.getFillerLexicon()
@@ -170,7 +172,7 @@ class SpeechAnalysisPipeline @Inject constructor(
             rhythm = RhythmMetrics.from(phones, alignedShare)
         )
 
-        onProgress(UiText.of(R.string.speech_step_saving))
+        onStage(ProcessingStage.SAVING_REPORT)
 
         // 5. Apply retention policy and persist
         val retentionPolicy = speechSettingsRepository.getAudioRetentionPolicy()

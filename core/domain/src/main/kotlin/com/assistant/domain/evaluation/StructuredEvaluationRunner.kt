@@ -138,6 +138,7 @@ internal class StructuredEvaluationRunner(
             }
         }
 
+        emit(EvaluationProgress.Saving)
         val record = AssessmentRecord(
             id = UUID.randomUUID().toString(),
             turnId = spec.turnId ?: "",

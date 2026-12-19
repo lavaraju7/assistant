@@ -1,7 +1,6 @@
 package com.assistant.speech
 
-import com.assistant.R
-import com.assistant.ui.UiText
+import com.assistant.domain.common.ProcessingStage
 import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.InstalledModel
 import com.assistant.domain.model.ModelRole
@@ -61,8 +60,8 @@ class SpeechAnalysisPipelineTest {
     private fun pipeline(aligner: ForcedAlignmentEngine? = null) =
         SpeechAnalysisPipeline(cipher, WholeClipVad(), FakeAsrEngine(words, events), models, recordings, settings, aligner)
 
-    private suspend fun SpeechAnalysisPipeline.run(uri: String, progress: MutableList<UiText> = mutableListOf(), sessionId: String? = null) =
-        analyse(uri, durationMs = 0, liveNudges = emptyList(), onProgress = { progress += it }) { _, _, _ -> sessionId }
+    private suspend fun SpeechAnalysisPipeline.run(uri: String, progress: MutableList<ProcessingStage> = mutableListOf(), sessionId: String? = null) =
+        analyse(uri, durationMs = 0, liveNudges = emptyList(), onStage = { progress += it }) { _, _, _ -> sessionId }
 
     @Test
     fun aMissingRecordingIsATypedError() = runTest {
@@ -75,7 +74,7 @@ class SpeechAnalysisPipelineTest {
     @Test
     fun withASpeechModelTheTranscriptAndReportAreSavedWithTheSession() = runTest {
         models.models.value = listOf(installedModel(ModelRole.ASR, id = "asr-small"))
-        val progress = mutableListOf<UiText>()
+        val progress = mutableListOf<ProcessingStage>()
 
         val result = pipeline().run(recording(), progress, sessionId = "session-1")
 
@@ -86,16 +85,20 @@ class SpeechAnalysisPipelineTest {
         assertEquals("asr-small", saved.asrModelId)
         assertEquals("session-1", saved.sessionId)
         assertEquals(1000L, saved.recording.durationMs)
+        // No speech-timing model: that step is never started, so the screen shows it skipped.
         assertEquals(
-            listOf(R.string.speech_step_reading, R.string.speech_step_segments, R.string.speech_step_transcribing, R.string.speech_step_metrics, R.string.speech_step_saving)
-                .map { UiText.of(it) },
-            progress
+            listOf(ProcessingStage.READING_AUDIO, ProcessingStage.FINDING_SPEECH, ProcessingStage.TRANSCRIBING, ProcessingStage.MEASURING, ProcessingStage.SAVING_REPORT),
+            progress.distinct()
         )
     }
 
     @Test
     fun withoutASpeechModelOnlyAcousticMetricsAreSavedUnderNoModelId() = runTest {
-        val result = pipeline().run(recording())
+        val progress = mutableListOf<ProcessingStage>()
+        val result = pipeline().run(recording(), progress)
+
+        // Nothing transcribed, so the transcribing step is shown skipped, not done (PLAN.md U2b).
+        assertTrue(ProcessingStage.TRANSCRIBING !in progress)
 
         assertEquals("", result.transcript)
         val saved = recordings.saved.single()
@@ -108,9 +111,11 @@ class SpeechAnalysisPipelineTest {
     fun wordTimingRecordsTheSpeechModelThatTranscribedNotAFixedName() = runTest {
         models.models.value = listOf(installedModel(ModelRole.ASR, id = "asr-large"), installedModel(ModelRole.ASR_ALIGNER))
 
-        val result = pipeline(FakeAligner()).run(recording())
+        val progress = mutableListOf<ProcessingStage>()
+        val result = pipeline(FakeAligner()).run(recording(), progress)
 
         assertEquals(listOf("asr.load", "asr.unload", "aligner.load", "aligner.unload"), events)
+        assertTrue(ProcessingStage.TIMING_WORDS in progress)
         val saved = recordings.saved.single()
         assertEquals("asr-large", saved.asrModelId)
         assertEquals(listOf(150L, 550L), saved.words.map { it.startMs })
