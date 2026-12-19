@@ -959,4 +959,14 @@
     <string name="prog_base_row">Baseline %1$s · now %2$s · %3$s</string>
     <string name="prog_base_row_nodata">Baseline %1$s · now: not enough data · %2$s</string>
     <string name="prog_base_done">Done: held on separate days</string>
+
+    <!-- Dictation (CC12) -->
+    <string name="dictation_start">Speak instead of typing</string>
+    <string name="dictation_stop">Stop and add what I said</string>
+    <string name="dictation_error_title">Dictation</string>
+    <string name="dictation_error_no_model">Speech recognition is not installed. Install a speech model in Model Manager to speak instead of typing.</string>
+    <string name="dictation_error_nothing_heard">I did not hear anything. Try again, a little closer to the microphone.</string>
+    <string name="dictation_error_recorder">The microphone is in use by another recording. Finish that first.</string>
+    <string name="dictation_error_failed">Your speech could not be turned into text. Try again, or type it.</string>
+    <string name="dictation_permission_desc">Speaking instead of typing needs microphone access. The audio is turned into text on this device and deleted at once.</string>
 </resources>

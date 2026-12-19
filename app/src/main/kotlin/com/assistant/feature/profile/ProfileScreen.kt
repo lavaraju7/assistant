@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -375,6 +376,7 @@ private fun GoalsCard(
                     value = currentGoals,
                     onValueChange = { currentGoals = it },
                     label = { Text(stringResource(R.string.profile_primary_goals)) },
+                    trailingIcon = { DictationMic("profile_goals", currentGoals, { currentGoals = it }) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -631,6 +633,7 @@ private fun AddMemoryItemDialog(
                     value = content,
                     onValueChange = { content = it },
                     label = { Text(stringResource(R.string.profile_memory_content)) },
+                    trailingIcon = { DictationMic("profile_memory_new", content, { content = it }) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -667,6 +670,7 @@ private fun EditMemoryItemDialog(
                 value = content,
                 onValueChange = { content = it },
                 label = { Text(stringResource(R.string.profile_content)) },
+                trailingIcon = { DictationMic("profile_memory_edit", content, { content = it }) },
                 modifier = Modifier.fillMaxWidth()
             )
         },

@@ -42,6 +42,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import com.assistant.domain.speech.DictationFit
+import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -166,6 +168,9 @@ fun KnowledgeLibraryScreen(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::updateSearchQuery,
                 label = { Text(stringResource(R.string.library_search_by_title_or_category)) },
+                trailingIcon = {
+                    DictationMic("library_search", uiState.searchQuery, viewModel::updateSearchQuery, fit = DictationFit.LINE)
+                },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))

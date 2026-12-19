@@ -26,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.assistant.domain.speech.DictationFit
+import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -226,6 +228,7 @@ private fun ProfileStep(
             value = name,
             onValueChange = onNameChanged,
             label = { Text(stringResource(R.string.onboarding_name_label)) },
+            trailingIcon = { DictationMic("onboarding_name", name, onNameChanged, fit = DictationFit.LINE) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -234,6 +237,7 @@ private fun ProfileStep(
             value = goals,
             onValueChange = onGoalsChanged,
             label = { Text(stringResource(R.string.onboarding_goals_label)) },
+            trailingIcon = { DictationMic("onboarding_goals", goals, onGoalsChanged) },
             modifier = Modifier.fillMaxWidth(),
             minLines = 3,
             maxLines = 5

@@ -11,6 +11,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.assistant.domain.speech.DictationFit
+import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -57,6 +59,9 @@ fun StoryEditorDialog(
                     value = editor.title,
                     onValueChange = { value -> onChange { it.copy(title = value) } },
                     label = { Text(stringResource(R.string.story_editor_title)) },
+                    trailingIcon = {
+                        DictationMic("story_title", editor.title, { value -> onChange { it.copy(title = value) } }, fit = DictationFit.LINE)
+                    },
                     singleLine = true,
                     isError = editor.errors.any { it == StoryInputError.TITLE_MISSING || it == StoryInputError.TITLE_TOO_LONG },
                     supportingText = {
@@ -82,6 +87,9 @@ fun StoryEditorDialog(
                     value = editor.notes,
                     onValueChange = { value -> onChange { it.copy(notes = value) } },
                     label = { Text(stringResource(R.string.story_editor_notes)) },
+                    trailingIcon = {
+                        DictationMic("story_notes", editor.notes, { value -> onChange { it.copy(notes = value) } })
+                    },
                     isError = StoryInputError.NOTES_TOO_LONG in editor.errors,
                     supportingText = {
                         Text(

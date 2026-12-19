@@ -921,6 +921,15 @@ Built as listed (HP1–HP6 accepted as recommended, with no owner mockups), with
 - **Practice tab and Recommended drills** needed no change (HP6).
 - Layout and spacing were not seen on a phone; they follow the existing card style.
 
+### Dictation in every field (CC12, 2026-12-19)
+
+Owner request after P3.5: "for everything in our app we should have mic option not typing". Owner chose a mic beside every field with the keyboard still working (the alternatives were mic only, and mic for long text only). Built as one task: `DictationText` (domain, pure), `DictationController`, `DictationViewModel` and `DictationMic`, then the mic added to all 12 text fields. Points to know:
+
+- **Not live.** Whisper transcribes after the recording stops, so the flow is tap, speak, tap; the words appear when it finishes (a few seconds for a short note).
+- **In Chat the speech model and the chat model take turns** (decision 107), so the first message after dictating reloads the chat model, which takes a moment.
+- **Names are the weak spot**: a recogniser guesses unusual names, so the field stays editable.
+- Not seen on a phone: where the mic sits inside each field, and the listening timer.
+
 ### Acceptance (P3.0)
 
 - No source, resource, pack, test or document refers to interviews except the history note in PROGRESS and ARCHITECTURE decisions.

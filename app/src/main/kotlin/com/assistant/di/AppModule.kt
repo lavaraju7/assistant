@@ -46,6 +46,7 @@ object AppModule {
 
     /** Name of the app-wide scope for work that must outlive the screen that started it (F18). */
     const val APPLICATION_SCOPE = "applicationScope"
+    const val DICTATION_DIR = "dictationDir"
 
     /**
      * Work started here keeps running when its screen closes, but not when the process dies. It is
@@ -65,6 +66,12 @@ object AppModule {
     @Named(APPLICATION_SCOPE)
     fun provideApplicationScope(dispatchers: AppDispatchers): CoroutineScope =
         CoroutineScope(SupervisorJob() + dispatchers.default)
+
+    /** Where a dictation's temporary audio lives until it is transcribed; never part of a backup. */
+    @Provides
+    @Singleton
+    @Named(DICTATION_DIR)
+    fun provideDictationDirectory(@ApplicationContext context: Context): File = File(context.cacheDir, "dictation")
 
     @Provides
     @Singleton

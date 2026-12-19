@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -576,6 +577,9 @@ fun ConversationInputBar(
                 value = text,
                 onValueChange = onTextChanged,
                 placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
+                trailingIcon = {
+                    DictationMic(owner = "chat_message", text = text, onTextChange = onTextChanged, enabled = hasModel && !isGenerating)
+                },
                 enabled = hasModel && !isGenerating,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),

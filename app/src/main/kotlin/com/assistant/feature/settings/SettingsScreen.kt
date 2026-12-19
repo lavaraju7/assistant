@@ -51,6 +51,8 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import com.assistant.domain.speech.DictationFit
+import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -184,6 +186,7 @@ fun SettingsContent(
                         value = uiState.name,
                         onValueChange = onNameChanged,
                         label = { Text(stringResource(R.string.onboarding_name_label)) },
+                        trailingIcon = { DictationMic("settings_name", uiState.name, onNameChanged, fit = DictationFit.LINE) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -191,6 +194,7 @@ fun SettingsContent(
                         value = uiState.goals,
                         onValueChange = onGoalsChanged,
                         label = { Text(stringResource(R.string.onboarding_goals_label)) },
+                        trailingIcon = { DictationMic("settings_goals", uiState.goals, onGoalsChanged) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         maxLines = 4
@@ -655,6 +659,7 @@ fun AddFillerWordDialog(
                     value = text,
                     onValueChange = { text = it },
                     label = { Text(stringResource(R.string.settings_filler_input_label)) },
+                    trailingIcon = { DictationMic("settings_filler", text, { text = it }, fit = DictationFit.LINE) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
