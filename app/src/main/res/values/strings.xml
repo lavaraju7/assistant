@@ -147,7 +147,6 @@
     <string name="feedback_verdict_developing">A developing answer. %1$s was its strongest part; the notes below show what to work on.</string>
     <string name="feedback_verdict_early">An early attempt. %1$s was its strongest part; the notes below show what to work on first.</string>
     <string name="feedback_based_on">Average of %1$d AI-rated dimensions for this answer</string>
-    <string name="feedback_details_title">Detailed feedback</string>
     <string name="feedback_tap_hint">Tap a dimension to see why it got its rating.</string>
     <string name="models_banner_ready">System ready</string>
     <plurals name="models_banner_ready_loaded">
@@ -682,6 +681,17 @@
     <string name="takeaway_next">Try next</string>
     <string name="takeaway_start">Start this exercise</string>
     <string name="takeaway_practise_again">Practise this exercise again</string>
+    <!-- Details by area (PLAN.md U3c) -->
+    <string name="area_other">Other ratings</string>
+    <string name="evaluation_measured_title">Measured from your recording</string>
+    <string name="evaluation_measured_pace">Pace: %1$d words a minute</string>
+    <string name="evaluation_measured_pauses">Pauses: %1$d</string>
+    <string name="evaluation_measured_fillers">Filler words: %1$d</string>
+    <string name="evaluation_no_ai_delivery">The AI did not rate delivery for this answer; the numbers above are measured, not an opinion.</string>
+    <plurals name="evaluation_points_count">
+        <item quantity="one">%1$d point</item>
+        <item quantity="other">%1$d points</item>
+    </plurals>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>

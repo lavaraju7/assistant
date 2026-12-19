@@ -346,6 +346,48 @@ class EvaluationViewModelTest {
         assertEquals("ex-concise-pitch", viewModel.uiState.value.practiseAgainExerciseId)
     }
 
+    private fun speechReport() = com.assistant.domain.speech.metrics.SpeechReport(
+        pace = com.assistant.domain.speech.metrics.Measured(
+            com.assistant.domain.speech.metrics.PaceMetrics(60.0, 55.0, 120, 138.0, 148.0, emptyList(), 0.1, 128.0, 148.0, 5.0),
+            com.assistant.domain.speech.metrics.MetricConfidence.HIGH
+        ),
+        pauses = com.assistant.domain.speech.metrics.Measured(
+            com.assistant.domain.speech.metrics.PauseMetrics(5, 400.0, 900, 5.0, 0.1, 3, 2, 0, emptyList()),
+            com.assistant.domain.speech.metrics.MetricConfidence.HIGH
+        ),
+        fluency = com.assistant.domain.speech.metrics.Measured(
+            com.assistant.domain.speech.metrics.FluencyMetrics(7, 0, 0, 0, 2.0, 2.0, emptyList()),
+            com.assistant.domain.speech.metrics.MetricConfidence.HIGH
+        ),
+        acoustics = com.assistant.domain.speech.metrics.Measured(
+            com.assistant.domain.speech.metrics.AcousticMetrics(
+                null, com.assistant.domain.speech.metrics.LoudnessMetrics(-20.0, 3.0, -35.0, -12.0), 200.0, 0.3, emptyList()
+            ),
+            com.assistant.domain.speech.metrics.MetricConfidence.HIGH
+        ),
+        observations = emptyList(), positives = emptyList(), improvementAreas = emptyList()
+    )
+
+    @Test
+    fun aRecordingShowsItsMeasuredValuesApartFromTheAiRatings() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        fakeRecordingRepo.report = speechReport()
+        val viewModel = evaluate(SavedStateHandle(mapOf("recordingId" to "rec_001")), FakeSessionRepository())
+        advanceUntilIdle()
+        val measured = viewModel.uiState.value.measured!!
+        assertEquals(138, measured.wpm.toInt())
+        assertEquals(5, measured.pauseCount)
+        assertEquals(7, measured.fillerCount)
+    }
+
+    @Test
+    fun aChatAnswerHasNoMeasuredValues() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to "turn_x")), answerSessions())
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.measured)
+    }
+
     @Test
     fun aChatAnswerHasNoExerciseToPractiseAgain() = runTest(testDispatcher) {
         fakeEvaluationRepo.saved.add(savedRecordingAssessment())

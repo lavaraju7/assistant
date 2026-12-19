@@ -50,6 +50,8 @@ data class EvaluationUiState(
     val recommendedExercise: PackExercise? = null,
     /** The exercise this recording was made for, so the user can try it again (PLAN.md U3b); null for chat. */
     val practiseAgainExerciseId: String? = null,
+    /** What was measured from the recording (pace, pauses, fillers); null for a chat answer. Kept apart from the AI ratings. */
+    val measured: SpeechFactsContext? = null,
     val feedbackQuality: EvidenceQuality = EvidenceQuality.UNRATED
 )
 
@@ -85,7 +87,10 @@ class EvaluationViewModel @Inject constructor(
         viewModelScope.launch {
             val activePack = coachingPackRepository.getActivePack().first()
             val packName = activePack?.name ?: "Communication Mastery"
-            _uiState.update { it.copy(activePackName = packName) }
+            val measured = recordingId?.takeIf { it.isNotBlank() }
+                ?.let { recordingRepository.getSpeechReport(it) }
+                ?.let(SpeechFactsContext::from)
+            _uiState.update { it.copy(activePackName = packName, measured = measured) }
 
             // 1. Check if assessment is already persisted
             val existing = when {

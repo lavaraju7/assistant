@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +61,9 @@ import com.assistant.domain.evaluation.PackExercise
 import com.assistant.domain.evaluation.ProblemItem
 import com.assistant.domain.evaluation.StrengthItem
 import com.assistant.domain.learning.EvidenceQuality
+import com.assistant.ui.components.ExpandableSection
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.titleRes
 
 @Composable
 fun EvaluationScreen(
@@ -162,8 +165,27 @@ fun EvaluationContent(
                     item { TextAnswerNote() }
                 }
 
-                item {
-                    FeedbackDimensionsCard(dimensions = assessment.report.dimensions, notAssessable = assessment.report.notAssessable)
+                // Details by area (PLAN.md U3c): folded away so the takeaway stays first.
+                val groups = com.assistant.domain.evaluation.DimensionAreas.group(
+                    assessment.report.dimensions.filter { it.key !in assessment.report.notAssessable }
+                )
+                val spokenMeasures = uiState.measured.takeIf { assessment.answerMode == com.assistant.domain.evaluation.AnswerMode.SPOKEN }
+                val deliveryArea = com.assistant.domain.common.FocusArea.DELIVERY
+                val byArea = groups.byArea.toMap()
+                val areas = com.assistant.domain.common.FocusArea.entries
+                    .filter { it in byArea || (it == deliveryArea && spokenMeasures != null) }
+                    .map { it to byArea[it].orEmpty() }
+                items(areas, key = { "area-${it.first.name}" }) { (area, dims) ->
+                    AreaSection(
+                        title = stringResource(area.titleRes),
+                        dimensions = dims,
+                        measured = spokenMeasures.takeIf { area == deliveryArea }
+                    )
+                }
+                if (groups.other.isNotEmpty()) {
+                    item(key = "area-other") {
+                        AreaSection(title = stringResource(R.string.area_other), dimensions = groups.other, measured = null)
+                    }
                 }
 
                 if (assessment.report.notAssessable.isNotEmpty()) {
@@ -381,21 +403,12 @@ private fun NotAssessableCard(keys: List<String>) {
 
 @Composable
 private fun StrengthsCard(strengths: List<StrengthItem>) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
+    ExpandableSection(
+        title = stringResource(R.string.evaluation_strengths_title),
+        summary = pluralStringResource(R.plurals.evaluation_points_count, strengths.size, strengths.size),
+        badge = { AiOpinionBadge() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.evaluation_strengths_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             strengths.forEach { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -408,11 +421,7 @@ private fun StrengthsCard(strengths: List<StrengthItem>) {
                         modifier = Modifier.size(20.dp)
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = item.point,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text(text = item.point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         if (item.evidence.isNotBlank()) {
                             Text(
                                 text = "\"${item.evidence}\"",
@@ -430,43 +439,23 @@ private fun StrengthsCard(strengths: List<StrengthItem>) {
 
 @Composable
 private fun ProblemsCard(problems: List<ProblemItem>) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
+    ExpandableSection(
+        title = stringResource(R.string.evaluation_problems_title),
+        summary = pluralStringResource(R.plurals.evaluation_points_count, problems.size, problems.size),
+        badge = { AiOpinionBadge() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.evaluation_problems_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             problems.forEach { prob ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(20.dp)
                         )
-                        Text(
-                            text = prob.point,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text(text = prob.point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
-
                     if (prob.evidence.isNotBlank()) {
                         Text(
                             text = "\"${prob.evidence}\"",
@@ -476,14 +465,12 @@ private fun ProblemsCard(problems: List<ProblemItem>) {
                             modifier = Modifier.padding(start = 28.dp)
                         )
                     }
-
                     Text(
                         text = stringResource(R.string.evaluation_impact_label, prob.impact),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 28.dp)
                     )
-
                     Text(
                         text = stringResource(R.string.evaluation_suggestion_label, prob.suggestion),
                         style = MaterialTheme.typography.bodySmall,
@@ -499,20 +486,11 @@ private fun ProblemsCard(problems: List<ProblemItem>) {
 
 @Composable
 private fun ImprovedExampleCard(example: ImprovedExample) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
+    ExpandableSection(
+        title = stringResource(R.string.evaluation_improved_example_title),
+        badge = { AiOpinionBadge() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.evaluation_improved_example_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             Text(
                 text = stringResource(R.string.evaluation_targeted_rewrite_of_a_single),
@@ -815,41 +793,66 @@ private fun FeedbackHeadline(summary: com.assistant.domain.evaluation.FeedbackSu
     }
 }
 
+/** The "AI opinion" label: ratings and notes from the model are marked wherever they appear. */
+@Composable
+private fun AiOpinionBadge() {
+    SuggestionChip(
+        onClick = {},
+        label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
+        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    )
+}
+
 /**
- * One band bar per scored dimension, labelled as AI opinion. Tapping a row shows the model's
- * rationale and the quoted evidence it was checked against.
+ * One area of the report (PLAN.md U3c): a band bar per AI-rated dimension, labelled as AI opinion.
+ * Tapping a row shows the model's rationale and the quoted evidence it was checked against. For
+ * delivery, [measured] values come from the recording and are shown first and apart from the AI
+ * ratings (Hard Rule 5).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedbackDimensionsCard(dimensions: List<DimensionScore>, notAssessable: List<String>) {
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
-    val scored = dimensions.filter { it.key !in notAssessable }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+private fun AreaSection(
+    title: String,
+    dimensions: List<DimensionScore>,
+    measured: com.assistant.domain.evaluation.SpeechFactsContext?
+) {
+    var opened by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
+    ExpandableSection(
+        title = title,
+        summary = dimensions.takeIf { it.isNotEmpty() }?.joinToString(", ") { dimensionName(it.key) },
+        badge = if (dimensions.isNotEmpty()) ({ AiOpinionBadge() }) else null
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (measured != null) {
                 Text(
-                    text = stringResource(R.string.feedback_details_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                    text = stringResource(R.string.evaluation_measured_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
                 )
-                SuggestionChip(
-                    onClick = {},
-                    label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
-                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                Text(text = stringResource(R.string.evaluation_measured_pace, measured.wpm.toInt()), style = MaterialTheme.typography.bodyMedium)
+                Text(text = stringResource(R.string.evaluation_measured_pauses, measured.pauseCount), style = MaterialTheme.typography.bodyMedium)
+                Text(text = stringResource(R.string.evaluation_measured_fillers, measured.fillerCount), style = MaterialTheme.typography.bodyMedium)
+                if (dimensions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.evaluation_no_ai_delivery),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (dimensions.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.feedback_tap_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = stringResource(R.string.feedback_tap_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            scored.forEach { dim ->
-                val isOpen = dim.key in expanded
+            dimensions.forEach { dim ->
+                val isOpen = dim.key in opened
                 com.assistant.ui.components.BandBar(
                     label = dimensionName(dim.key),
                     level = dim.band.toDouble(),
-                    onClick = { expanded = if (isOpen) expanded - dim.key else expanded + dim.key }
+                    onClick = { opened = if (isOpen) opened - dim.key else opened + dim.key }
                 )
                 if (isOpen) {
                     Column(
