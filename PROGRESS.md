@@ -46,6 +46,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U4a exercise labels: every activity has a situation (presentation, workplace discussion, casual conversation, storytelling) and a difficulty (starter, standard, stretch) in `PracticeActivityCatalog`; the catalog refuses to load an unlabelled drill; the drafted difficulty list is in PROGRESS.md for review (Y5) | 2026-12-19 | `ActivityLabelsTest` (4) |
 | U4b exercise card: `ActivityProgressRules` works out new, due for revision (a review card for one of its skills is due) or done, and when it was last done, from attempts, review cards and chat sessions; one shared `ExerciseCard` shows title, what it is for, area, minutes, difficulty, situation, status in words and the days since, and Recommended drills now uses it | 2026-12-19 | `ActivityProgressTest` (7), `RecommendationsViewModelTest` (+1); lint |
 | U4c catalogue filters: `ActivityFilter` (area, situation, difficulty, length, recommended for me, due for revision) combine in a pure rule; the screen shows the result count, a Clear filters action and an empty state with a way out; the recording service only asks for the microphone service type on Android 11+ (lint) | 2026-12-19 | `ActivityFilterTest` (8), `RecommendationsViewModelTest` (+3); lint |
+| U4d navigation and layout: the side rail is chosen by window width (600 dp and up) instead of height under 480 dp, so tablets get it too; every plain `navigate` now opens a screen once (`launchSingleTop`), so a double tap no longer stacks a duplicate | 2026-12-19 | `NavigationLayoutTest` (5); lint. Pending device verification: portrait and landscape on phone and tablet, large font, double tap, Back from nested screens |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -161,5 +162,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U4d, navigation and layout (PLAN.md step 19): landscape rail by window width, back from nested screens, repeated taps open a screen once.
+1. U5a, settings by intent (PLAN.md step 20).
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.

@@ -24,6 +24,7 @@ import com.assistant.domain.session.SessionType
 import com.assistant.feature.practicehub.PracticeHubScreen
 import com.assistant.feature.practicehub.PracticeHubViewModel
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -171,6 +172,14 @@ fun NavHostController.navigateToTab(route: String) {
     }
 }
 
+/**
+ * Opens a screen on top of the current one, once. A second tap on the same control while the
+ * screen is still opening would otherwise stack a duplicate that Back has to step through.
+ */
+fun NavHostController.open(route: String) {
+    navigate(route) { launchSingleTop = true }
+}
+
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
@@ -183,9 +192,9 @@ fun AppNavHost(
     val onboarded by onboarding.uiState.collectAsStateWithLifecycle()
     val showBar = currentRoute in Destinations.TOP_LEVEL && onboarded.isComplete
 
-    // Short windows (a phone in landscape) get a side rail instead of a bottom bar, so the bar
-    // does not take a quarter of the height (found on device, M11 Task 11).
-    val useRail = showBar && com.assistant.ui.components.isCompactHeight()
+    // Wide windows (a tablet, or a phone in landscape) get a side rail instead of a bottom bar,
+    // so the bar does not take a quarter of the height (found on device, M11 Task 11).
+    val useRail = showBar && NavigationLayout.useRail(LocalConfiguration.current.screenWidthDp)
 
     androidx.compose.foundation.layout.Row(modifier) {
     if (useRail) AppNavigationRail(currentRoute) { navController.navigateToTab(it) }
@@ -231,17 +240,17 @@ fun AppNavHost(
                 HomeScreen(
                     viewModel = homeViewModel,
                     // The missing-model line opens setup, which installs what is missing (PLAN.md U1e).
-                    onNavigateToModels = { navController.navigate(Destinations.SETUP) },
-                    onNavigateToSettings = { navController.navigate(Destinations.SETTINGS) },
-                    onNavigateToProfile = { navController.navigate(Destinations.PROFILE) },
+                    onNavigateToModels = { navController.open(Destinations.SETUP) },
+                    onNavigateToSettings = { navController.open(Destinations.SETTINGS) },
+                    onNavigateToProfile = { navController.open(Destinations.PROFILE) },
                     onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
-                    onOpenPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
-                    onOpenPlan = { navController.navigate(Destinations.PLAN) },
-                    onOpenBaseline = { navController.navigate(Destinations.BASELINE) },
-                    onOpenStories = { navController.navigate(Destinations.STORIES) },
-                    onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
-                    onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session)) },
-                    onAnalyseInterruptedTake = { name -> navController.navigate(Destinations.interruptedTakeRoute(name)) }
+                    onOpenPriorities = { navController.open(Destinations.LEARNING_PRIORITIES) },
+                    onOpenPlan = { navController.open(Destinations.PLAN) },
+                    onOpenBaseline = { navController.open(Destinations.BASELINE) },
+                    onOpenStories = { navController.open(Destinations.STORIES) },
+                    onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) },
+                    onContinueSession = { session -> navController.open(Destinations.sessionRoute(session)) },
+                    onAnalyseInterruptedTake = { name -> navController.open(Destinations.interruptedTakeRoute(name)) }
                 )
             }
         }
@@ -282,7 +291,7 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToAnalytics = { recordingId ->
-                    navController.navigate(Destinations.analyticsRoute(recordingId))
+                    navController.open(Destinations.analyticsRoute(recordingId))
                 }
             )
         }
@@ -292,8 +301,8 @@ fun AppNavHost(
             com.assistant.feature.plan.PlanScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
-                onOpenBaseline = { navController.navigate(Destinations.BASELINE) }
+                onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) },
+                onOpenBaseline = { navController.open(Destinations.BASELINE) }
             )
         }
 
@@ -302,7 +311,7 @@ fun AppNavHost(
             RecommendationsScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) }
+                onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) }
             )
         }
 
@@ -320,9 +329,9 @@ fun AppNavHost(
             ConversationScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToModels = { navController.navigate(Destinations.MODELS) },
+                onNavigateToModels = { navController.open(Destinations.MODELS) },
                 onNavigateToEvaluation = { turnId ->
-                    navController.navigate(Destinations.evaluationRoute(turnId = turnId))
+                    navController.open(Destinations.evaluationRoute(turnId = turnId))
                 }
             )
         }
@@ -330,7 +339,7 @@ fun AppNavHost(
         composable(Destinations.SETUP) {
             com.assistant.feature.setup.SetupScreen(
                 onNavigateBack = { navController.popBackStack() },
-                onOpenModelManager = { navController.navigate(Destinations.MODELS) }
+                onOpenModelManager = { navController.open(Destinations.MODELS) }
             )
         }
 
@@ -347,10 +356,10 @@ fun AppNavHost(
             SettingsScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToModels = { navController.navigate(Destinations.MODELS) },
-                onNavigateToRecordings = { navController.navigate(Destinations.RECORDINGS) },
-                onNavigateToPacks = { navController.navigate(Destinations.PACKS) },
-                onNavigateToProfile = { navController.navigate(Destinations.PROFILE) },
+                onNavigateToModels = { navController.open(Destinations.MODELS) },
+                onNavigateToRecordings = { navController.open(Destinations.RECORDINGS) },
+                onNavigateToPacks = { navController.open(Destinations.PACKS) },
+                onNavigateToProfile = { navController.open(Destinations.PROFILE) },
                 onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
                 onResetCompleted = {
                     navController.navigate(Destinations.ONBOARDING) {
@@ -366,7 +375,7 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenFeedback = { recordingId ->
-                    navController.navigate(Destinations.evaluationRoute(recordingId = recordingId))
+                    navController.open(Destinations.evaluationRoute(recordingId = recordingId))
                 }
             )
         }
@@ -380,9 +389,9 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToEvaluation = { recordingId ->
-                    navController.navigate(Destinations.evaluationRoute(recordingId = recordingId))
+                    navController.open(Destinations.evaluationRoute(recordingId = recordingId))
                 },
-                onOpenReplay = { recordingId -> navController.navigate(Destinations.replayRoute(recordingId)) }
+                onOpenReplay = { recordingId -> navController.open(Destinations.replayRoute(recordingId)) }
             )
         }
 
@@ -416,7 +425,7 @@ fun AppNavHost(
             EvaluationScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onPractise = { exerciseId -> navController.navigate(Destinations.practiceRoute(exerciseId)) }
+                onPractise = { exerciseId -> navController.open(Destinations.practiceRoute(exerciseId)) }
             )
         }
 
@@ -450,9 +459,9 @@ fun AppNavHost(
                 onSetShowClearAllDialog = viewModel::setShowClearAllDialog,
                 onClearAllMemory = viewModel::clearAllPersonalMemory,
                 onClearErrorMessage = viewModel::clearErrorMessage,
-                onOpenLearningPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
-                onOpenCommunicationProfile = { navController.navigate(Destinations.COMMUNICATION_PROFILE) },
-                onOpenLens = { navController.navigate(Destinations.LENS) }
+                onOpenLearningPriorities = { navController.open(Destinations.LEARNING_PRIORITIES) },
+                onOpenCommunicationProfile = { navController.open(Destinations.COMMUNICATION_PROFILE) },
+                onOpenLens = { navController.open(Destinations.LENS) }
             )
         }
 
@@ -461,7 +470,7 @@ fun AppNavHost(
             com.assistant.feature.lens.LensScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onPractise = { exerciseId -> navController.navigate(Destinations.practiceRoute(exerciseId)) }
+                onPractise = { exerciseId -> navController.open(Destinations.practiceRoute(exerciseId)) }
             )
         }
 
@@ -478,8 +487,8 @@ fun AppNavHost(
             com.assistant.feature.baseline.BaselineScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStartTask = { taskId -> navController.navigate(Destinations.practiceRoute(taskId)) },
-                onOpenEvaluation = { recordingId -> navController.navigate(Destinations.evaluationRoute(recordingId = recordingId)) }
+                onStartTask = { taskId -> navController.open(Destinations.practiceRoute(taskId)) },
+                onOpenEvaluation = { recordingId -> navController.open(Destinations.evaluationRoute(recordingId = recordingId)) }
             )
         }
 
@@ -495,8 +504,8 @@ fun AppNavHost(
             val viewModel: ProgressViewModel = hiltViewModel()
             ProgressDashboardScreen(
                 viewModel = viewModel,
-                onOpenArea = { area -> navController.navigate(Destinations.areaProgressRoute(area)) },
-                onOpenPlan = { navController.navigate(Destinations.PLAN) }
+                onOpenArea = { area -> navController.open(Destinations.areaProgressRoute(area)) },
+                onOpenPlan = { navController.open(Destinations.PLAN) }
             )
         }
 
@@ -529,7 +538,7 @@ fun AppNavHost(
             com.assistant.feature.story.StoryBankScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onOpenStory = { storyId -> navController.navigate(Destinations.storyRoute(storyId)) }
+                onOpenStory = { storyId -> navController.open(Destinations.storyRoute(storyId)) }
             )
         }
 
@@ -541,9 +550,9 @@ fun AppNavHost(
             com.assistant.feature.story.StoryScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onPractise = { exerciseId, storyId -> navController.navigate(Destinations.practiceRoute(exerciseId, storyId)) },
-                onOpenAnalytics = { recordingId -> navController.navigate(Destinations.analyticsRoute(recordingId)) },
-                onOpenEvaluation = { recordingId -> navController.navigate(Destinations.evaluationRoute(recordingId = recordingId)) }
+                onPractise = { exerciseId, storyId -> navController.open(Destinations.practiceRoute(exerciseId, storyId)) },
+                onOpenAnalytics = { recordingId -> navController.open(Destinations.analyticsRoute(recordingId)) },
+                onOpenEvaluation = { recordingId -> navController.open(Destinations.evaluationRoute(recordingId = recordingId)) }
             )
         }
 
@@ -551,13 +560,13 @@ fun AppNavHost(
             val viewModel: PracticeHubViewModel = hiltViewModel()
             PracticeHubScreen(
                 viewModel = viewModel,
-                onOpenChat = { navController.navigate(Destinations.chatRoute()) },
-                onOpenSpeakingPractice = { navController.navigate(Destinations.practiceRoute(null)) },
-                onOpenDrills = { navController.navigate(Destinations.RECOMMENDATIONS) },
-                onOpenBaseline = { navController.navigate(Destinations.BASELINE) },
-                onOpenStories = { navController.navigate(Destinations.STORIES) },
-                onOpenLens = { navController.navigate(Destinations.LENS) },
-                onOpenHistory = { navController.navigate(Destinations.HISTORY) }
+                onOpenChat = { navController.open(Destinations.chatRoute()) },
+                onOpenSpeakingPractice = { navController.open(Destinations.practiceRoute(null)) },
+                onOpenDrills = { navController.open(Destinations.RECOMMENDATIONS) },
+                onOpenBaseline = { navController.open(Destinations.BASELINE) },
+                onOpenStories = { navController.open(Destinations.STORIES) },
+                onOpenLens = { navController.open(Destinations.LENS) },
+                onOpenHistory = { navController.open(Destinations.HISTORY) }
             )
         }
 
@@ -567,10 +576,10 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onSessionClick = { session ->
-                    navController.navigate(Destinations.sessionRoute(session))
+                    navController.open(Destinations.sessionRoute(session))
                 },
                 onOpenFeedback = { recordingId ->
-                    navController.navigate(Destinations.evaluationRoute(recordingId = recordingId))
+                    navController.open(Destinations.evaluationRoute(recordingId = recordingId))
                 }
             )
         }
