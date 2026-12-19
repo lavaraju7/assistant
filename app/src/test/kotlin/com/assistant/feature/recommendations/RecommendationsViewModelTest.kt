@@ -115,6 +115,28 @@ class RecommendationsViewModelTest {
     }
 
     @Test
+    fun everyRowSaysWhetherItIsNewDueOrDoneAndWhenItWasLastDone() = runTest(testDispatcher) {
+        withHistory()
+        learningRepository.reviewCardsState.value = listOf(
+            ReviewCard(id = "card-1", skillId = "conciseness", box = 1, nextReviewDue = now - 86_400_000L)
+        )
+        viewModel = create()
+        advanceUntilIdle()
+
+        val rows = viewModel.uiState.value.allRows.associateBy { it.recommendation.activity.id }
+        assertEquals(com.assistant.domain.learning.ActivityStatus.NEW, rows.getValue("drill:pace_slow").progress.status)
+        val noFillers = rows.getValue("drill:no_fillers").progress
+        assertEquals(com.assistant.domain.learning.ActivityStatus.DONE, noFillers.status)
+        assertEquals(1, noFillers.daysSince(viewModel.uiState.value.nowMs))
+        // A due card for one of its skills marks a done drill as due for revision.
+        val due = viewModel.uiState.value.allRows.filter {
+            it.progress.status == com.assistant.domain.learning.ActivityStatus.DUE_FOR_REVISION
+        }
+        assertTrue(due.isNotEmpty())
+        assertTrue(due.all { it.recommendation.activity.targetSkills.contains("conciseness") })
+    }
+
+    @Test
     fun testDueReviewLeadsAndShowsUnderRevision() = runTest(testDispatcher) {
         withHistory()
         learningRepository.reviewCardsState.value = listOf(

@@ -760,6 +760,23 @@
     <string name="setup_screen_title">Set up models</string>
     <string name="setup_choose_models">Choose models myself</string>
     <string name="setup_screen_intro">Vaagmi runs on this phone. Install the recommended models once, over Wi-Fi; after that nothing you say or type leaves the phone.</string>
+    <!-- Exercise labels and card (PLAN.md U4a, U4b) -->
+    <string name="situation_presentation">Presentation</string>
+    <string name="situation_workplace">Workplace discussion</string>
+    <string name="situation_casual">Casual conversation</string>
+    <string name="situation_storytelling">Storytelling</string>
+    <string name="difficulty_starter">Starter</string>
+    <string name="difficulty_standard">Standard</string>
+    <string name="difficulty_stretch">Stretch</string>
+    <string name="activity_status_new">New</string>
+    <string name="activity_status_due">Due for revision</string>
+    <string name="activity_status_done">Done before</string>
+    <string name="exercise_card_meta">%1$s · %2$d min · %3$s · %4$s</string>
+    <string name="exercise_card_today">Last practised today</string>
+    <plurals name="exercise_card_days_ago">
+        <item quantity="one">Last practised %1$d day ago</item>
+        <item quantity="other">Last practised %1$d days ago</item>
+    </plurals>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>

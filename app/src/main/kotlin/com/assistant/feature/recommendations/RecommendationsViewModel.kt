@@ -2,7 +2,10 @@ package com.assistant.feature.recommendations
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.assistant.domain.learning.ActivityProgress
+import com.assistant.domain.learning.ActivityProgressRules
 import com.assistant.domain.learning.ActivityRanker
+import com.assistant.domain.learning.ActivityStatus
 import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
@@ -37,7 +40,12 @@ enum class DrillFilter(val area: FocusArea?) {
 }
 
 /** One row: the ranked activity and the model roles it is missing, if any. */
-data class DrillRow(val recommendation: ActivityRecommendation, val missingRoles: Set<ModelRole>) {
+data class DrillRow(
+    val recommendation: ActivityRecommendation,
+    val missingRoles: Set<ModelRole>,
+    /** New, due for revision or done, and when it was last done (PLAN.md U4b). */
+    val progress: ActivityProgress = ActivityProgress(ActivityStatus.NEW, null)
+) {
     val canStart: Boolean get() = missingRoles.isEmpty()
 }
 
@@ -45,6 +53,8 @@ data class RecommendationsUiState(
     val filter: DrillFilter = DrillFilter.ALL,
     /** All rows, best first; the first is what Home recommends for the same data. */
     val allRows: List<DrillRow> = emptyList(),
+    /** The time the statuses were worked out at. */
+    val nowMs: Long = 0L,
     val isLoading: Boolean = true
 ) {
     val rows: List<DrillRow>
@@ -105,7 +115,14 @@ class RecommendationsViewModel @Inject constructor(
                 val top = (ActivityRanker.recommend(input) as? RecommendationResult.Recommended)?.recommendation
                 val ordered = listOfNotNull(top) + ActivityRanker.rank(input).filter { it.activity.id != top?.activity?.id }
                 _uiState.value.copy(
-                    allRows = ordered.map { DrillRow(it, it.activity.missingRoles(installed)) },
+                    allRows = ordered.map {
+                        DrillRow(
+                            it,
+                            it.activity.missingRoles(installed),
+                            ActivityProgressRules.of(it.activity, attempts, cards, sessions, input.nowMs)
+                        )
+                    },
+                    nowMs = input.nowMs,
                     isLoading = false
                 )
             }.collect { _uiState.value = it }

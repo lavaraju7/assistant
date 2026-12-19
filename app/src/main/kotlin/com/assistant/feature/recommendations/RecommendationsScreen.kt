@@ -105,6 +105,7 @@ fun RecommendationsScreen(
                 DrillCard(
                     row = row,
                     isTopPick = row === state.allRows.firstOrNull(),
+                    nowMs = state.nowMs,
                     onStart = { onStartActivity(row.recommendation.activity) }
                 )
             }
@@ -114,39 +115,24 @@ fun RecommendationsScreen(
 }
 
 @Composable
-private fun DrillCard(row: DrillRow, isTopPick: Boolean, onStart: () -> Unit) {
+private fun DrillCard(row: DrillRow, isTopPick: Boolean, nowMs: Long, onStart: () -> Unit) {
     val rec = row.recommendation
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(rec.activity.icon(), contentDescription = null, tint = PinkAccent, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(rec.activity.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    stringResource(R.string.drills_row_meta, stringResource(rec.area.titleRes), rec.estimatedMinutes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isTopPick) PillChip(stringResource(R.string.drills_top_pick), containerColor = PinkAccent.copy(alpha = 0.2f), contentColor = PinkAccent)
-                    PillChip(stringResource(rec.reason.tagRes()))
-                }
-                Text(reasonText(rec.reason), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!row.canStart) {
-                    Text(stringResource(R.string.drills_needs_model), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error)
-                }
-            }
-            IconButton(
-                onClick = onStart,
-                enabled = row.canStart,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (row.canStart) PinkAccent else MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.drills_start), tint = Color.White)
-            }
+    com.assistant.ui.components.ExerciseCard(
+        activity = rec.activity,
+        area = rec.area,
+        minutes = rec.estimatedMinutes,
+        progress = row.progress,
+        nowMs = nowMs,
+        canStart = row.canStart,
+        onStart = onStart
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (isTopPick) PillChip(stringResource(R.string.drills_top_pick), containerColor = PinkAccent.copy(alpha = 0.2f), contentColor = PinkAccent)
+            PillChip(stringResource(rec.reason.tagRes()))
+        }
+        Text(reasonText(rec.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!row.canStart) {
+            Text(stringResource(R.string.drills_needs_model), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }

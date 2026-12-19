@@ -36,6 +36,7 @@ enum class Difficulty { STARTER, STANDARD, STRETCH }
  *   speech metric keys).
  * @property objectives the learning objectives this activity serves; used by ranking for the
  *   focus match.
+ * @property description one line on what the activity is for, shown on its card.
  * @property situation the kind of speaking it prepares for.
  * @property difficulty how demanding it is.
  * @property estimatedMinutes speaking time plus time to read the feedback.
@@ -49,6 +50,7 @@ data class PracticeActivity(
     val area: FocusArea,
     val targetSkills: List<String>,
     val objectives: Set<LearningObjective>,
+    val description: String,
     val situation: Situation,
     val difficulty: Difficulty,
     val estimatedMinutes: Int,
@@ -120,6 +122,7 @@ object PracticeActivityCatalog {
             area = area,
             targetSkills = exercise.targetSkills,
             objectives = objectives,
+            description = exercise.description,
             situation = situation,
             difficulty = difficulty,
             estimatedMinutes = speakingMinutes + DRILL_FEEDBACK_MINUTES,
@@ -135,6 +138,7 @@ object PracticeActivityCatalog {
         area = FocusArea.LANGUAGE,
         targetSkills = listOf("sentence_construction", "vocabulary", "grammar"),
         objectives = setOf(LearningObjective.SOUND_NATURAL),
+        description = "Talk with the AI in everyday English and get feedback on your sentences.",
         situation = Situation.CASUAL_CONVERSATION,
         difficulty = Difficulty.STANDARD,
         estimatedMinutes = CONVERSATION_MINUTES,
