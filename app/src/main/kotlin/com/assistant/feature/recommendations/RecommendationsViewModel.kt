@@ -2,10 +2,14 @@ package com.assistant.feature.recommendations
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.assistant.domain.learning.ActivityFilter
 import com.assistant.domain.learning.ActivityProgress
 import com.assistant.domain.learning.ActivityProgressRules
 import com.assistant.domain.learning.ActivityRanker
 import com.assistant.domain.learning.ActivityStatus
+import com.assistant.domain.learning.DurationBand
+import com.assistant.domain.practice.Difficulty
+import com.assistant.domain.practice.Situation
 import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
@@ -26,18 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-/** Filters on Recommended drills (SPEC.md S5, CC1): all, one focus area, or revision (a review card is due for it). */
-enum class DrillFilter(val area: FocusArea?) {
-    ALL(null),
-    CLARITY_STRUCTURE(FocusArea.CLARITY_STRUCTURE),
-    STORYTELLING(FocusArea.STORYTELLING),
-    DELIVERY(FocusArea.DELIVERY),
-    LANGUAGE(FocusArea.LANGUAGE),
-    REVISION(null)
-}
 
 /** One row: the ranked activity and the model roles it is missing, if any. */
 data class DrillRow(
@@ -50,21 +45,21 @@ data class DrillRow(
 }
 
 data class RecommendationsUiState(
-    val filter: DrillFilter = DrillFilter.ALL,
+    val filter: ActivityFilter = ActivityFilter(),
     /** All rows, best first; the first is what Home recommends for the same data. */
     val allRows: List<DrillRow> = emptyList(),
     /** The time the statuses were worked out at. */
     val nowMs: Long = 0L,
     val isLoading: Boolean = true
 ) {
+    /** The rows the filters leave, in the same order. */
     val rows: List<DrillRow>
         get() = allRows.filter {
-            when (filter) {
-                DrillFilter.ALL -> true
-                DrillFilter.REVISION -> it.recommendation.reason is RecommendationReason.ReviewDue
-                else -> it.recommendation.area == filter.area
-            }
+            filter.matches(it.recommendation.activity, it.recommendation.area, it.recommendation.estimatedMinutes, it.recommendation.reason)
         }
+
+    /** How many exercises the filters leave, shown beside them. */
+    val resultCount: Int get() = rows.size
 }
 
 /**
@@ -125,11 +120,26 @@ class RecommendationsViewModel @Inject constructor(
                     nowMs = input.nowMs,
                     isLoading = false
                 )
-            }.collect { _uiState.value = it }
+            }.collect { loaded -> _uiState.update { loaded.copy(filter = it.filter) } }
         }
     }
 
-    fun selectFilter(filter: DrillFilter) {
-        _uiState.value = _uiState.value.copy(filter = filter)
+    /** Each setter turns its filter off when it is given the value already set. Filters combine. */
+    fun toggleArea(area: FocusArea) = update { it.copy(area = if (it.area == area) null else area) }
+
+    fun toggleSituation(situation: Situation) = update { it.copy(situation = if (it.situation == situation) null else situation) }
+
+    fun toggleDifficulty(difficulty: Difficulty) = update { it.copy(difficulty = if (it.difficulty == difficulty) null else difficulty) }
+
+    fun toggleDuration(duration: DurationBand) = update { it.copy(duration = if (it.duration == duration) null else duration) }
+
+    fun toggleRecommendedOnly() = update { it.copy(recommendedOnly = !it.recommendedOnly) }
+
+    fun toggleDueOnly() = update { it.copy(dueOnly = !it.dueOnly) }
+
+    fun clearFilters() = update { it.cleared() }
+
+    private fun update(change: (ActivityFilter) -> ActivityFilter) {
+        _uiState.update { it.copy(filter = change(it.filter)) }
     }
 }

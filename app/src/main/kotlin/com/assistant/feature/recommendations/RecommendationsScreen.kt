@@ -44,6 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
 import com.assistant.domain.common.FocusArea
+import com.assistant.domain.learning.DurationBand
+import com.assistant.domain.practice.Difficulty
+import com.assistant.domain.practice.Situation
+import com.assistant.ui.labelRes
+import androidx.compose.ui.res.pluralStringResource
 import com.assistant.ui.titleRes
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.practice.ActivityType
@@ -85,20 +90,16 @@ fun RecommendationsScreen(
         ) {
             item {
                 Spacer(Modifier.height(12.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(DrillFilter.entries) { filter ->
-                        FilterChip(
-                            selected = state.filter == filter,
-                            onClick = { viewModel.selectFilter(filter) },
-                            label = { Text(stringResource(filter.labelRes())) }
-                        )
-                    }
-                }
+                FilterSection(state = state, viewModel = viewModel)
             }
             if (state.rows.isEmpty()) {
                 item {
-                    Text(stringResource(R.string.drills_empty), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.assistant.ui.components.EmptyStatePanel(
+                        title = stringResource(R.string.drills_empty_title),
+                        body = stringResource(R.string.drills_empty),
+                        actionLabel = stringResource(R.string.drills_clear_filters).takeIf { state.filter.isActive },
+                        onAction = viewModel::clearFilters
+                    )
                 }
             }
             items(state.rows, key = { it.recommendation.activity.id }) { row ->
@@ -137,13 +138,71 @@ private fun DrillCard(row: DrillRow, isTopPick: Boolean, nowMs: Long, onStart: (
     }
 }
 
-private fun DrillFilter.labelRes(): Int = when (this) {
-    DrillFilter.ALL -> R.string.drills_filter_all
-    DrillFilter.CLARITY_STRUCTURE -> FocusArea.CLARITY_STRUCTURE.titleRes
-    DrillFilter.STORYTELLING -> FocusArea.STORYTELLING.titleRes
-    DrillFilter.DELIVERY -> FocusArea.DELIVERY.titleRes
-    DrillFilter.LANGUAGE -> FocusArea.LANGUAGE.titleRes
-    DrillFilter.REVISION -> R.string.drills_filter_revision
+/**
+ * The filters (PLAN.md U4c): area, situation, difficulty, length, and two about the user. They
+ * combine; the count says how many exercises are left and "Clear filters" shows them all again.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSection(state: RecommendationsUiState, viewModel: RecommendationsViewModel) {
+    val filter = state.filter
+    com.assistant.ui.components.ExpandableSection(
+        title = stringResource(R.string.drills_filters_title),
+        summary = pluralStringResource(R.plurals.drills_result_count, state.resultCount, state.resultCount),
+        initiallyExpanded = filter.isActive
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterGroup(R.string.drills_group_area) {
+                FocusArea.entries.forEach { FilterChip(filter.area == it, { _ -> viewModel.toggleArea(it) }, stringResource(it.titleRes)) }
+            }
+            FilterGroup(R.string.drills_group_situation) {
+                Situation.entries.forEach { FilterChip(filter.situation == it, { _ -> viewModel.toggleSituation(it) }, stringResource(it.labelRes)) }
+            }
+            FilterGroup(R.string.drills_group_difficulty) {
+                Difficulty.entries.forEach { FilterChip(filter.difficulty == it, { _ -> viewModel.toggleDifficulty(it) }, stringResource(it.labelRes)) }
+            }
+            FilterGroup(R.string.drills_group_length) {
+                DurationBand.entries.forEach { FilterChip(filter.duration == it, { _ -> viewModel.toggleDuration(it) }, stringResource(it.labelRes())) }
+            }
+            FilterGroup(R.string.drills_group_for_me) {
+                FilterChip(filter.recommendedOnly, { _ -> viewModel.toggleRecommendedOnly() }, stringResource(R.string.drills_filter_for_me))
+                FilterChip(filter.dueOnly, { _ -> viewModel.toggleDueOnly() }, stringResource(R.string.drills_filter_revision))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    pluralStringResource(R.plurals.drills_result_count, state.resultCount, state.resultCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                if (filter.isActive) {
+                    androidx.compose.material3.TextButton(onClick = viewModel::clearFilters) { Text(stringResource(R.string.drills_clear_filters)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(@androidx.annotation.StringRes label: Int, chips: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) { chips() }
+    }
+}
+
+@Composable
+private fun FilterChip(selected: Boolean, onClick: (Boolean) -> Unit, label: String) {
+    FilterChip(selected = selected, onClick = { onClick(!selected) }, label = { Text(label) })
+}
+
+private fun DurationBand.labelRes(): Int = when (this) {
+    DurationBand.SHORT -> R.string.drills_length_short
+    DurationBand.MEDIUM -> R.string.drills_length_medium
+    DurationBand.LONG -> R.string.drills_length_long
 }
 
 private fun RecommendationReason.tagRes(): Int = when (this) {

@@ -149,7 +149,7 @@ class RecommendationsViewModelTest {
         assertTrue(top.activity.targetSkills.contains("conciseness"))
         assertTrue(top.reason is com.assistant.domain.learning.RecommendationReason.ReviewDue)
 
-        viewModel.selectFilter(DrillFilter.REVISION)
+        viewModel.toggleDueOnly()
         val revision = viewModel.uiState.value.rows
         assertTrue(revision.isNotEmpty())
         assertTrue(revision.all { it.recommendation.reason is com.assistant.domain.learning.RecommendationReason.ReviewDue })
@@ -177,11 +177,65 @@ class RecommendationsViewModelTest {
         viewModel = create()
         advanceUntilIdle()
 
-        for (filter in DrillFilter.entries.filter { it.area != null }) {
-            viewModel.selectFilter(filter)
-            assertTrue(filter.name, viewModel.uiState.value.rows.isNotEmpty())
-            assertTrue(filter.name, viewModel.uiState.value.rows.all { it.recommendation.area == filter.area })
+        for (area in com.assistant.domain.common.FocusArea.entries) {
+            viewModel.clearFilters()
+            viewModel.toggleArea(area)
+            assertTrue(area.name, viewModel.uiState.value.rows.isNotEmpty())
+            assertTrue(area.name, viewModel.uiState.value.rows.all { it.recommendation.area == area })
         }
+    }
+
+    @Test
+    fun filtersCombineAndTheCountFollowsThem() = runTest(testDispatcher) {
+        withHistory()
+        viewModel = create()
+        advanceUntilIdle()
+        val all = viewModel.uiState.value.resultCount
+        assertEquals(viewModel.uiState.value.allRows.size, all)
+
+        viewModel.toggleSituation(com.assistant.domain.practice.Situation.PRESENTATION)
+        val presentation = viewModel.uiState.value.resultCount
+        assertTrue(presentation in 1 until all)
+
+        viewModel.toggleDifficulty(com.assistant.domain.practice.Difficulty.STARTER)
+        val both = viewModel.uiState.value
+        assertTrue(both.resultCount in 1..presentation)
+        assertTrue(both.rows.all {
+            it.recommendation.activity.situation == com.assistant.domain.practice.Situation.PRESENTATION &&
+                it.recommendation.activity.difficulty == com.assistant.domain.practice.Difficulty.STARTER
+        })
+    }
+
+    @Test
+    fun choosingAFilterAgainTurnsItOffAndClearShowsEverything() = runTest(testDispatcher) {
+        withHistory()
+        viewModel = create()
+        advanceUntilIdle()
+        val all = viewModel.uiState.value.resultCount
+
+        viewModel.toggleDifficulty(com.assistant.domain.practice.Difficulty.STRETCH)
+        assertTrue(viewModel.uiState.value.filter.isActive)
+        viewModel.toggleDifficulty(com.assistant.domain.practice.Difficulty.STRETCH)
+        assertFalse(viewModel.uiState.value.filter.isActive)
+        assertEquals(all, viewModel.uiState.value.resultCount)
+
+        viewModel.toggleArea(com.assistant.domain.common.FocusArea.DELIVERY)
+        viewModel.toggleDuration(com.assistant.domain.learning.DurationBand.LONG)
+        viewModel.toggleRecommendedOnly()
+        viewModel.clearFilters()
+        assertFalse(viewModel.uiState.value.filter.isActive)
+        assertEquals(all, viewModel.uiState.value.resultCount)
+    }
+
+    @Test
+    fun filtersThatMatchNothingLeaveAnEmptyListNotAnError() = runTest(testDispatcher) {
+        withHistory()
+        viewModel = create()
+        advanceUntilIdle()
+        viewModel.toggleArea(com.assistant.domain.common.FocusArea.DELIVERY)
+        viewModel.toggleSituation(com.assistant.domain.practice.Situation.STORYTELLING)
+        assertEquals(0, viewModel.uiState.value.resultCount)
+        assertTrue(viewModel.uiState.value.rows.isEmpty())
     }
 
     @Test

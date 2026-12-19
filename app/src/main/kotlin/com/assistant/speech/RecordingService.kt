@@ -60,7 +60,7 @@ class RecordingService : Service() {
             .addAction(0, getString(if (paused) R.string.practice_btn_resume else R.string.practice_btn_pause), tap(if (paused) ACTION_TAP_RESUME else ACTION_TAP_PAUSE))
             .addAction(0, getString(R.string.practice_btn_stop), tap(ACTION_TAP_STOP))
             .build()
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 

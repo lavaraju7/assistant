@@ -127,7 +127,6 @@
         <item quantity="other">%1$d sessions practised</item>
     </plurals>
     <string name="track_no_skills">No ratings yet. Practise in this focus area to see your skills here.</string>
-    <string name="drills_filter_all">All</string>
     <string name="drills_filter_revision">Revision</string>
     <string name="drills_row_meta">%1$s · %2$d min</string>
     <string name="drills_tag_review">Revision due</string>
@@ -141,7 +140,7 @@
     <string name="drills_tag_start">Starting point</string>
     <string name="drills_needs_model">Needs a chat model</string>
     <string name="drills_start">Start</string>
-    <string name="drills_empty">Nothing matches this filter yet.</string>
+    <string name="drills_empty">Nothing matches these filters. Turn one off, or clear them all.</string>
     <string name="drills_top_pick">Today\'s pick</string>
     <string name="feedback_ai_rating">AI rating</string>
     <string name="feedback_verdict_strong">A strong answer. %1$s stood out.</string>
@@ -776,6 +775,23 @@
     <plurals name="exercise_card_days_ago">
         <item quantity="one">Last practised %1$d day ago</item>
         <item quantity="other">Last practised %1$d days ago</item>
+    </plurals>
+    <!-- Exercise filters (PLAN.md U4c) -->
+    <string name="drills_filters_title">Filters</string>
+    <string name="drills_group_area">Skill area</string>
+    <string name="drills_group_situation">Situation</string>
+    <string name="drills_group_difficulty">Difficulty</string>
+    <string name="drills_group_length">Length</string>
+    <string name="drills_group_for_me">For me</string>
+    <string name="drills_filter_for_me">Recommended for me</string>
+    <string name="drills_length_short">Up to 5 min</string>
+    <string name="drills_length_medium">6 to 10 min</string>
+    <string name="drills_length_long">More than 10 min</string>
+    <string name="drills_clear_filters">Clear filters</string>
+    <string name="drills_empty_title">No exercises match</string>
+    <plurals name="drills_result_count">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
     </plurals>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>

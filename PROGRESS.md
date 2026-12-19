@@ -45,6 +45,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U1e first practice: setup now ends by choosing a first step (the starting check, the shortest built-in exercise, or Home) and Home's "a model is missing" button opens a new Set up models screen (the same panel as onboarding, with a link to Model Manager) | 2026-12-19 | `FirstPracticeTest` (5), `AfterSetupRouteTest` (4); lint; the flow on a device pending |
 | U4a exercise labels: every activity has a situation (presentation, workplace discussion, casual conversation, storytelling) and a difficulty (starter, standard, stretch) in `PracticeActivityCatalog`; the catalog refuses to load an unlabelled drill; the drafted difficulty list is in PROGRESS.md for review (Y5) | 2026-12-19 | `ActivityLabelsTest` (4) |
 | U4b exercise card: `ActivityProgressRules` works out new, due for revision (a review card for one of its skills is due) or done, and when it was last done, from attempts, review cards and chat sessions; one shared `ExerciseCard` shows title, what it is for, area, minutes, difficulty, situation, status in words and the days since, and Recommended drills now uses it | 2026-12-19 | `ActivityProgressTest` (7), `RecommendationsViewModelTest` (+1); lint |
+| U4c catalogue filters: `ActivityFilter` (area, situation, difficulty, length, recommended for me, due for revision) combine in a pure rule; the screen shows the result count, a Clear filters action and an empty state with a way out; the recording service only asks for the microphone service type on Android 11+ (lint) | 2026-12-19 | `ActivityFilterTest` (8), `RecommendationsViewModelTest` (+3); lint |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -160,5 +161,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U4c, catalogue filters (PLAN.md step 18): area, situation, duration, difficulty and recommended-for-me combine and clear, with the result count.
+1. U4d, navigation and layout (PLAN.md step 19): landscape rail by window width, back from nested screens, repeated taps open a screen once.
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.
