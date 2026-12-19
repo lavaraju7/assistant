@@ -7,74 +7,84 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Plum brand: deep plum ground, pink as the action colour, peach as the warm second accent.
- * Primaries are darkened in light mode and lightened in dark mode so text on them stays legible.
+ * The Vaagmi palette: warm, quiet, and honest about evidence (docs/ux/DESIGN-SPEC.md section 2,
+ * decision 122). Coral is the primary action and the AI-opinion accent; teal is measured values
+ * and progress. Every text pair is pinned in ContrastTest.
  */
-private val Plum = Color(0xFF3B1740)
-private val Pink = Color(0xFFE0569B)
-private val Peach = Color(0xFFFFB49A)
-
 internal val LightColors = lightColorScheme(
-    primary = Color(0xFF9C2F6B),
+    primary = Color(0xFFB8432C),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFD9E6),
-    onPrimaryContainer = Color(0xFF3E0025),
-    secondary = Color(0xFFA4482F),
+    primaryContainer = Color(0xFFFBE6DF),
+    onPrimaryContainer = Color(0xFF8F3220),
+    secondary = Color(0xFF2B7570),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDBCF),
-    onSecondaryContainer = Color(0xFF3A0B00),
-    tertiary = Plum,
+    secondaryContainer = Color(0xFFE0EFEC),
+    onSecondaryContainer = Color(0xFF1E5753),
+    tertiary = Color(0xFF1E5753),
     onTertiary = Color.White,
-    background = Color(0xFFFBF1EF),
-    onBackground = Color(0xFF221822),
+    tertiaryContainer = Color(0xFFE0EFEC),
+    onTertiaryContainer = Color(0xFF1E5753),
+    background = Color(0xFFFAF7F2),
+    onBackground = Color(0xFF1F1D1B),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF221822),
-    surfaceVariant = Color(0xFFF2E2E6),
-    onSurfaceVariant = Color(0xFF574350),
+    onSurface = Color(0xFF1F1D1B),
+    surfaceVariant = Color(0xFFF1ECE4),
+    onSurfaceVariant = Color(0xFF5E5850),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFDF5F3),
-    surfaceContainer = Color(0xFFF8EBEC),
-    surfaceContainerHigh = Color(0xFFF3E4E7),
-    surfaceContainerHighest = Color(0xFFEEDDE2),
-    outline = Color(0xFF8A7282),
+    surfaceContainerLow = Color(0xFFF4EFE7),
+    surfaceContainer = Color(0xFFF1ECE4),
+    surfaceContainerHigh = Color(0xFFEBE5DC),
+    surfaceContainerHighest = Color(0xFFE5DED3),
+    inverseSurface = Color(0xFF1F1D1B),
+    inverseOnSurface = Color(0xFFFAF7F2),
+    inversePrimary = Color(0xFFF0957E),
+    outline = Color(0xFF8C8479),
+    outlineVariant = Color(0xFFE8E1D7),
 )
 
 internal val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFB0CF),
-    onPrimary = Color(0xFF4A0E2E),
-    primaryContainer = Color(0xFF6E1F4C),
-    onPrimaryContainer = Color(0xFFFFD9E6),
-    secondary = Peach,
-    onSecondary = Color(0xFF4A1B0C),
-    secondaryContainer = Color(0xFF6B2D1A),
-    onSecondaryContainer = Color(0xFFFFDBCF),
-    tertiary = Pink,
-    // White on this pink is 3.5 to 1; dark plum is above 5 to 1 (ContrastTest).
-    onTertiary = Color(0xFF3E0025),
-    background = Color(0xFF1A0F1C),
-    onBackground = Color(0xFFF1DEE6),
-    surface = Color(0xFF1F1321),
-    onSurface = Color(0xFFF1DEE6),
-    surfaceVariant = Color(0xFF3A2A3D),
-    onSurfaceVariant = Color(0xFFD8C0CD),
-    surfaceContainerLowest = Color(0xFF150B17),
-    surfaceContainerLow = Color(0xFF221525),
-    surfaceContainer = Color(0xFF28192B),
-    surfaceContainerHigh = Color(0xFF312234),
-    surfaceContainerHighest = Color(0xFF3C2C3F),
-    outline = Color(0xFFA08A98),
+    primary = Color(0xFFF0957E),
+    onPrimary = Color(0xFF2A0E06),
+    primaryContainer = Color(0xFF4A241B),
+    onPrimaryContainer = Color(0xFFFFC9BA),
+    secondary = Color(0xFF7FC7BF),
+    onSecondary = Color(0xFF0E2E2B),
+    secondaryContainer = Color(0xFF173C39),
+    onSecondaryContainer = Color(0xFFB5E3DD),
+    tertiary = Color(0xFFB5E3DD),
+    onTertiary = Color(0xFF0E2E2B),
+    tertiaryContainer = Color(0xFF173C39),
+    onTertiaryContainer = Color(0xFFB5E3DD),
+    background = Color(0xFF1A1816),
+    onBackground = Color(0xFFF3EEE7),
+    surface = Color(0xFF23201D),
+    onSurface = Color(0xFFF3EEE7),
+    surfaceVariant = Color(0xFF2E2A26),
+    onSurfaceVariant = Color(0xFFBDB4A9),
+    surfaceContainerLowest = Color(0xFF151311),
+    surfaceContainerLow = Color(0xFF201D1A),
+    surfaceContainer = Color(0xFF2E2A26),
+    surfaceContainerHigh = Color(0xFF36312C),
+    surfaceContainerHighest = Color(0xFF3F3934),
+    inverseSurface = Color(0xFFF3EEE7),
+    inverseOnSurface = Color(0xFF1A1816),
+    inversePrimary = Color(0xFFB8432C),
+    outline = Color(0xFF8A8177),
+    outlineVariant = Color(0xFF3A3530),
 )
 
+/** Card 20 dp, inner panel and button 12 dp, small tag 8 dp (DESIGN-SPEC.md 2.4). */
 private val AssistantShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(VaagmiTokens.CardRadius),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
@@ -83,5 +93,7 @@ fun AssistantTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkColors else LightColors
-    MaterialTheme(colorScheme = colors, shapes = AssistantShapes, content = content)
+    CompositionLocalProvider(LocalVaagmiColors provides if (darkTheme) DarkVaagmiColors else LightVaagmiColors) {
+        MaterialTheme(colorScheme = colors, typography = VaagmiTypography, shapes = AssistantShapes, content = content)
+    }
 }

@@ -138,7 +138,8 @@ fun EmptyStatePanel(
     body: String,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    whatYouWillSee: List<String> = emptyList()
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(24.dp),
@@ -147,6 +148,17 @@ fun EmptyStatePanel(
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (whatYouWillSee.isNotEmpty()) {
+            // An empty screen says what will appear here, so absence reads as "not yet", not "broken".
+            Text(
+                androidx.compose.ui.res.stringResource(com.assistant.R.string.ds_what_you_will_see),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            whatYouWillSee.forEach { item ->
+                Text("• $item", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+        }
         if (actionLabel != null && onAction != null) {
             OutlinedButton(onClick = onAction) { Text(actionLabel) }
         }

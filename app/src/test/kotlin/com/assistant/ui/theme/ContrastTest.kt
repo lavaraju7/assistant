@@ -69,6 +69,54 @@ class ContrastTest {
             .map { (label, p) -> "$name: $label is %.2f to 1".format(ratio(p.first, p.second)) }
     }
 
+    /**
+     * Every pair of DESIGN-SPEC.md 2.2: text at 4.5 to 1; field outlines, measured markers and
+     * disabled labels at 3 to 1.
+     */
+    private fun specFailures(name: String, c: ColorScheme, v: VaagmiColors): List<String> {
+        val text = mapOf(
+            "ink on paper" to (c.onBackground to c.background),
+            "ink on card" to (c.onSurface to c.surface),
+            "ink on neutral" to (c.onSurface to c.surfaceContainer),
+            "ink on coral soft" to (c.onSurface to c.primaryContainer),
+            "ink on teal soft" to (c.onSurface to c.secondaryContainer),
+            "ink on rail" to (c.onSurface to v.rail),
+            "stone on paper" to (c.onSurfaceVariant to c.background),
+            "stone on card" to (c.onSurfaceVariant to c.surface),
+            "stone on neutral" to (c.onSurfaceVariant to c.surfaceContainer),
+            "stone on rail" to (c.onSurfaceVariant to v.rail),
+            "stone on coral soft" to (c.onSurfaceVariant to c.primaryContainer),
+            "stone on teal soft" to (c.onSurfaceVariant to c.secondaryContainer),
+            "on coral on coral" to (c.onPrimary to c.primary),
+            "on coral on coral pressed" to (c.onPrimary to v.primaryPressed),
+            "on teal on teal" to (c.onSecondary to c.secondary),
+            "coral on card" to (c.primary to c.surface),
+            "coral on paper" to (c.primary to c.background),
+            "on coral soft on coral soft" to (c.onPrimaryContainer to c.primaryContainer),
+            "teal on card" to (c.secondary to c.surface),
+            "teal on paper" to (c.secondary to c.background),
+            "on teal soft on teal soft" to (c.onSecondaryContainer to c.secondaryContainer),
+            "text on the takeaway panel" to (c.inverseOnSurface to c.inverseSurface),
+            "label on the takeaway panel" to (v.onInverseLabel to c.inverseSurface)
+        )
+        val graphics = mapOf(
+            "disabled on card" to (v.disabledText to c.surface),
+            "disabled on paper" to (v.disabledText to c.background),
+            "field outline on card" to (c.outline to c.surface),
+            "measured marker on its track" to (c.secondary to c.surfaceContainer)
+        )
+        fun fail(pairs: Map<String, Pair<Color, Color>>, min: Double) =
+            pairs.filter { (_, p) -> ratio(p.first, p.second) < min }
+                .map { (label, p) -> "$name: $label is %.2f to 1, needs %.1f".format(ratio(p.first, p.second), min) }
+        return fail(text, 4.5) + fail(graphics, 3.0)
+    }
+
+    @Test
+    fun everyDesignSpecPairReachesItsContrastInBothThemes() {
+        val bad = specFailures("light", LightColors, LightVaagmiColors) + specFailures("dark", DarkColors, DarkVaagmiColors)
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
     @Test
     fun statusColoursAreReadableOnTheirThemesSurfaces() {
         val bad = statusFailures("light", LightStatus, LightColors.surface) +

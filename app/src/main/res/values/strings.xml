@@ -172,8 +172,9 @@
     <!-- Bottom bar and Practice hub (M10 Task 9, decision 28) -->
     <string name="nav_home">Home</string>
     <string name="nav_practice">Practice</string>
-    <string name="nav_progress">Progress</string>
-    <string name="nav_library">Library</string>
+    <string name="nav_learn">Learn</string>
+    <string name="nav_improve">Improve</string>
+    <string name="nav_profile_control">Profile and settings</string>
     <string name="hub_title">Explore practice modes</string>
     <string name="analytics_timing_estimated">Word times are estimated: words are spread evenly over each stretch of speech.</string>
     <string name="analytics_timing_aligned">Word times measured by the speech-timing model for %1$d%% of words; the rest are estimated.</string>
@@ -1229,4 +1230,50 @@
     <string name="dictation_error_recorder">The microphone is in use by another recording. Finish that first.</string>
     <string name="dictation_error_failed">Your speech could not be turned into text. Try again, or type it.</string>
     <string name="dictation_permission_desc">Speaking instead of typing needs microphone access. The audio is turned into text on this device and deleted at once.</string>
+    <!-- Design-system components (docs/ux/DESIGN-SPEC.md section 4, PLAN.md V1) -->
+    <string name="ds_evidence_measured_high">From the audio · high confidence</string>
+    <string name="ds_evidence_measured_medium">From the audio · medium confidence</string>
+    <string name="ds_evidence_measured_low">From the audio · low confidence</string>
+    <string name="ds_evidence_ai">On this device · can be wrong</string>
+    <string name="ds_evidence_ai_partial">On this device · partial review · can be wrong</string>
+    <string name="ds_kind_recommended">Recommended</string>
+    <string name="ds_kind_revision_due">Revision due</string>
+    <plurals name="ds_kind_revision_due_days">
+        <item quantity="one">Revision due · %d day</item>
+        <item quantity="other">Revision due · %d days</item>
+    </plurals>
+    <string name="ds_kind_optional">Optional</string>
+    <string name="ds_kind_baseline">Baseline</string>
+    <string name="ds_change_not_comparable">Not comparable: %s</string>
+    <string name="ds_models_all_ready">All models ready</string>
+    <string name="ds_models_speech_ready">Speech ready</string>
+    <string name="ds_models_speech_missing">Speech needs a model</string>
+    <string name="ds_models_ai_missing">AI feedback needs a model</string>
+    <string name="ds_models_ai_loading">AI model loading</string>
+    <string name="ds_models_set_up">Set up</string>
+    <string name="ds_steps_progress">Task %1$d of %2$d, %3$s</string>
+    <string name="ds_step_done">done</string>
+    <string name="ds_step_current">current</string>
+    <string name="ds_step_to_do">to do</string>
+    <string name="ds_period_week">7 days</string>
+    <string name="ds_period_month">30 days</string>
+    <string name="ds_period_all">All time</string>
+    <string name="ds_period_label">Period</string>
+    <string name="ds_trend_too_few">%d recordings are needed for a trend</string>
+    <string name="ds_show_in_transcript">Show in transcript</string>
+    <string name="ds_mic_listening">Microphone is listening</string>
+    <string name="ds_dismiss">Dismiss</string>
+    <string name="ds_rec_ready">Ready</string>
+    <string name="ds_rec_recording">Recording</string>
+    <string name="ds_rec_paused">Paused, not recording</string>
+    <string name="ds_rec_stopping">Saving…</string>
+    <string name="ds_rec_stopped">Saved</string>
+    <string name="ds_rec_start">Start recording</string>
+    <string name="ds_rec_stop">Stop and save</string>
+    <string name="ds_rec_pause">Pause</string>
+    <string name="ds_rec_resume">Resume recording</string>
+    <string name="ds_wave_live">Sound level over the last few seconds</string>
+    <string name="ds_wave_paused">Sound level, frozen while paused</string>
+    <string name="ds_target_label">Target %s</string>
+    <string name="ds_what_you_will_see">What you will see</string>
 </resources>

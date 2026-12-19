@@ -4,10 +4,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryBooks
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
+import com.assistant.ui.theme.VaagmiTokens
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -95,8 +99,8 @@ object Destinations {
 
     fun areaProgressRoute(area: com.assistant.domain.common.FocusArea): String = "area_progress/${area.name}"
 
-    /** The four bottom-bar destinations (decision 28). */
-    val TOP_LEVEL = listOf(HOME, PRACTICE_HUB, PROGRESS, KNOWLEDGE)
+    /** The four destinations, Home, Learn, Practice, Improve (decisions 28 and 122). */
+    val TOP_LEVEL get() = TopLevelTabs.ROUTES
     const val PROGRESS = "progress"
     const val ANALYTICS = "analytics/{recordingId}"
     const val REPLAY = "replay/{recordingId}"
@@ -198,7 +202,14 @@ fun AppNavHost(
     val useRail = showBar && NavigationLayout.useRail(LocalConfiguration.current.screenWidthDp)
 
     androidx.compose.foundation.layout.Row(modifier) {
-    if (useRail) AppNavigationRail(currentRoute) { navController.navigateToTab(it) }
+    if (useRail) {
+        AppNavigationRail(
+            currentRoute = currentRoute,
+            profileInitial = onboarded.name.trim().firstOrNull()?.uppercaseChar(),
+            onSelect = { navController.navigateToTab(it) },
+            onOpen = { navController.open(it) }
+        )
+    }
     Scaffold(
         modifier = Modifier.weight(1f),
         // Screens handle the status bar themselves; the scaffold only reserves the bar's space.
@@ -601,40 +612,56 @@ fun AppNavHost(
     }
 }
 
-/** The four tabs, shared by the bottom bar and the landscape rail (decision 28). */
+/** The four tabs, shared by the bottom bar and the rail (decision 122, DESIGN-SPEC.md 3.1). */
 private val TabItems = listOf(
-    Triple(Destinations.HOME, Icons.Default.Home, R.string.nav_home),
-    Triple(Destinations.PRACTICE_HUB, Icons.Default.FitnessCenter, R.string.nav_practice),
-    Triple(Destinations.PROGRESS, Icons.Default.TrendingUp, R.string.nav_progress),
-    Triple(Destinations.KNOWLEDGE, Icons.Default.LibraryBooks, R.string.nav_library)
+    Triple(Destinations.HOME, Icons.Outlined.Home, R.string.nav_home),
+    Triple(Destinations.KNOWLEDGE, Icons.AutoMirrored.Outlined.MenuBook, R.string.nav_learn),
+    Triple(Destinations.PRACTICE_HUB, Icons.Outlined.Mic, R.string.nav_practice),
+    Triple(Destinations.PROGRESS, Icons.AutoMirrored.Outlined.TrendingUp, R.string.nav_improve)
 )
 
 @Composable
 private fun AppBottomBar(currentRoute: String?, onSelect: (String) -> Unit) {
-    NavigationBar {
+    val selectedTab = TopLevelTabs.tabFor(currentRoute)
+    NavigationBar(containerColor = VaagmiTokens.colors.rail) {
         for ((route, icon, label) in TabItems) {
             NavigationBarItem(
-                selected = currentRoute == route,
+                selected = selectedTab == route,
                 onClick = { if (currentRoute != route) onSelect(route) },
                 icon = { Icon(icon, contentDescription = null) },
-                label = { Text(stringResource(label)) }
+                label = { Text(stringResource(label)) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                )
             )
         }
     }
 }
 
 @Composable
-private fun AppNavigationRail(currentRoute: String?, onSelect: (String) -> Unit) {
-    androidx.compose.material3.NavigationRail {
+private fun AppNavigationRail(
+    currentRoute: String?,
+    profileInitial: Char?,
+    onSelect: (String) -> Unit,
+    onOpen: (String) -> Unit
+) {
+    val selectedTab = TopLevelTabs.tabFor(currentRoute)
+    androidx.compose.material3.NavigationRail(containerColor = VaagmiTokens.colors.rail) {
         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
         for ((route, icon, label) in TabItems) {
             androidx.compose.material3.NavigationRailItem(
-                selected = currentRoute == route,
+                selected = selectedTab == route,
                 onClick = { if (currentRoute != route) onSelect(route) },
                 icon = { Icon(icon, contentDescription = null) },
-                label = { Text(stringResource(label)) }
+                label = { Text(stringResource(label)) },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                )
             )
         }
         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        ProfileControl(initial = profileInitial, onOpen = onOpen)
     }
 }

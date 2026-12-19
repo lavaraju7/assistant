@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The font licence must ship with the bundled font (SIL OFL 1.1), even though no code reads it
+     yet; resource shrinking would otherwise remove it from release builds. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/plus_jakarta_sans_ofl" />

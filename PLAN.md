@@ -195,7 +195,7 @@ Source: the redesign mockups the owner approved with refinements ([docs/ux/mocku
 | Step | Task | Done when |
 |------|------|-----------|
 | V0 | Design: refresh the mockups with the owner's refinements, phone layouts for the five core screens, mockups for the screens in spec 6.6, a dark-theme sheet (spec section 9) | Owner has reviewed them. Drawn 2026-12-19 (phone versions of the 6.6 screens still to draw) |
-| V1 | Foundation: tokens in `ui/theme` (light and dark), bundled heading font within 200 KB, the section 4 components with previews, navigation as Home, Learn, Practice, Improve with a profile control | Spec phase 1 checks: `ContrastTest` covers every spec 2.2 pair, route-to-tab test, APK size difference recorded |
+| V1 | Foundation: tokens in `ui/theme` (light and dark), bundled heading font within 200 KB, the section 4 components with previews, navigation as Home, Learn, Practice, Improve with a profile control | Spec phase 1 checks: `ContrastTest` covers every spec 2.2 pair, route-to-tab test, APK size difference recorded. Done 2026-12-19 (APK +76,456 bytes) |
 | V2 | Core: Home (states A, B, C), Practice, Recording, Feedback | Spec 6.1 to 6.4 acceptance lists |
 | V3 | Learning intelligence: Progress, recommendations, baseline screens, story bank, plan | Spec 6.5 and its 6.6 rows |
 | V4 | Supporting: Learn and library, profile and learning memory, settings and model management, onboarding | The remaining 6.6 rows |
