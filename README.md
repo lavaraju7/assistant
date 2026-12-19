@@ -6,7 +6,7 @@ No account and no cloud. The only time the app uses the internet is to download 
 
 ## Status
 
-**Phase 1 implemented (M0–M8 complete; M9 hardening in progress).** Current state and device verification results are in [PROGRESS.md](PROGRESS.md).
+**Phases 1 to 3 are built and unit-tested; Phase 3 has not been run on a device yet.** Phase 4 (UX foundation) is proposed in [PLAN.md](PLAN.md). Current state and device checks are in [PROGRESS.md](PROGRESS.md).
 
 ## Documents
 
@@ -14,10 +14,10 @@ No account and no cloud. The only time the app uses the internet is to download 
 |------|-----------|
 | [docs/SPEC.md](docs/SPEC.md) | What to build: numbered requirements, Definition of Done, and the amendments made to the original brief |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How it is built: modules, interfaces, pipelines, metric definitions, database, risks, decisions |
-| [PLAN.md](PLAN.md) | Milestones M0–M9 with tasks and acceptance checks, then Phase 2 |
+| [PLAN.md](PLAN.md) | What is built, and the next milestones (Phase 4, UX foundation); old plans are in `docs/archive/` |
 | [docs/MODELS.md](docs/MODELS.md) | Model and library candidates, licences, benchmark protocol and results |
 | [AGENTS.md](AGENTS.md) | Working rules for any AI coding agent (or human) contributing |
-| [PROGRESS.md](PROGRESS.md) | Running log: done, next, known issues, test results |
+| [PROGRESS.md](PROGRESS.md) | Current state: done, pending device checks, known issues, next step; old logs are in `docs/archive/` |
 
 To continue the project with any AI model, give it this instruction:
 

@@ -112,7 +112,9 @@ fun HomeScreen(
             // Today first (P3.5, HP1): the pick, the rest of today's plan, the weaknesses; the
             // baseline card appears only when it is needed (start, continue, repeat due).
             uiState.recommendation?.let { TodayCard(it, onStartActivity) }
-            uiState.todayPlan?.let { TodayPlanCard(it, onOpenPlan) }
+            val upNextId = ((uiState.recommendation as? com.assistant.domain.learning.RecommendationResult.Recommended)
+                ?.recommendation?.activity?.id)
+            uiState.todayPlan?.let { TodayPlanCard(it, upNextId, onOpenPlan) }
             uiState.weaknessPlan?.let { HomeWeaknessCard(it, onOpenPlan) }
             BaselineCard(uiState.baseline, uiState.baselineRepeatDue, onOpenBaseline)
             StoriesRow(onOpenStories)
@@ -198,7 +200,7 @@ private fun HomeHeader(
                         when (readiness) {
                             ModelReadiness.LOADED -> R.string.home_status_loaded
                             ModelReadiness.INSTALLED_NOT_LOADED -> R.string.home_status_installed
-                            ModelReadiness.MISSING -> R.string.home_status_no_model
+                            ModelReadiness.MISSING -> missingModelsText(state.modelAvailability.missingRoles)
                         }
                     ),
                     style = MaterialTheme.typography.bodyMedium,
@@ -387,5 +389,17 @@ private fun ContinueCard(session: Session, onContinue: (Session) -> Unit) {
                 Icon(Icons.Default.ChevronRight, contentDescription = null)
             }
         }
+    }
+}
+
+/** Names what is missing, so the user knows which capability needs setting up (UX audit 3.2). */
+@androidx.annotation.StringRes
+private fun missingModelsText(missing: Set<com.assistant.domain.model.ModelRole>): Int {
+    val speech = com.assistant.domain.model.ModelRole.ASR in missing
+    val chat = com.assistant.domain.model.ModelRole.CHAT in missing
+    return when {
+        speech && chat -> R.string.home_status_no_speech_no_chat
+        speech -> R.string.home_status_no_speech
+        else -> R.string.home_status_no_model
     }
 }

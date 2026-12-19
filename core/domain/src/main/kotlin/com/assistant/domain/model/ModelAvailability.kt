@@ -34,9 +34,13 @@ fun activeModelFor(role: ModelRole, models: List<InstalledModel>): InstalledMode
 
 object ModelAvailabilityRule {
 
+    /** What a spoken drill needs to give its full result: a transcript and AI feedback. */
+    val DRILL_ROLES: Set<ModelRole> = setOf(ModelRole.ASR, ModelRole.CHAT)
+
     /**
-     * @param requiredRoles roles the activity about to be offered needs. When it needs none (a drill),
-     *   the chat model is checked instead, since it gives the AI feedback.
+     * @param requiredRoles roles the activity about to be offered needs. When it needs none (a spoken
+     *   drill, which runs without models), speech recognition and the chat model are checked instead:
+     *   without the first a recording has no transcript, without the second there is no AI feedback.
      * @param installedRoles roles with an installed, usable model.
      * @param loadedRoles roles whose model is in memory now.
      */
@@ -45,7 +49,7 @@ object ModelAvailabilityRule {
         installedRoles: Set<ModelRole>,
         loadedRoles: Set<ModelRole>
     ): ModelAvailability {
-        val checked = requiredRoles.ifEmpty { setOf(ModelRole.CHAT) }
+        val checked = requiredRoles.ifEmpty { DRILL_ROLES }
         val missing = checked.filterNot { it.isSatisfiedBy(installedRoles) }.toSet()
         val readiness = when {
             missing.isNotEmpty() -> ModelReadiness.MISSING

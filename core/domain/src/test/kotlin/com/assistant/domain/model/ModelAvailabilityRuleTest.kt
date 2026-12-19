@@ -42,10 +42,17 @@ class ModelAvailabilityRuleTest {
     }
 
     @Test
-    fun anActivityNeedingNoModelChecksTheChatModel() {
+    fun aSpokenDrillChecksSpeechRecognitionAndTheChatModel() {
         val result = ModelAvailabilityRule.availability(emptySet(), installedRoles = emptySet(), loadedRoles = emptySet())
-        assertEquals(chat, result.checkedRoles)
+        assertEquals(setOf(ModelRole.ASR, ModelRole.CHAT), result.checkedRoles)
         assertEquals(ModelReadiness.MISSING, result.readiness)
+    }
+
+    @Test
+    fun aDrillWithOnlyTheChatModelStillMissesSpeechRecognition() {
+        val result = ModelAvailabilityRule.availability(emptySet(), installedRoles = chat, loadedRoles = chat)
+        assertEquals(ModelReadiness.MISSING, result.readiness)
+        assertEquals(setOf(ModelRole.ASR), result.missingRoles)
     }
 
     @Test

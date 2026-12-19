@@ -2,11 +2,11 @@
 <resources>
     <string name="app_name">Vaagmi</string>
     <string name="offline_badge">100% Offline</string>
-    <string name="network_isolated">Network Isolated</string>
+    <string name="network_isolated">Stays on this phone</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Private &amp; Offline Assistant</string>
-    <string name="onboarding_privacy_promise">Your voice, messages, and personal data never leave this device. No servers, no tracking, no cloud dependencies. Everything runs locally.</string>
+    <string name="onboarding_welcome_title">Your private speaking coach</string>
+    <string name="onboarding_privacy_promise">Vaagmi coaches your spoken English. Your voice, words and progress stay on this phone: the internet is used only when you choose to download a model. No account, no tracking, no cloud.</string>
     <string name="onboarding_profile_title">Personalize Your Experience</string>
     <string name="onboarding_name_label">Your Name</string>
     <string name="onboarding_goals_label">Primary goal (for example, speak with more confidence at work)</string>
@@ -226,7 +226,9 @@
     <string name="home_title">Offline Assistant</string>
     <string name="home_status_loaded">Ready: AI model loaded</string>
     <string name="home_status_installed">Ready: AI model installed, loads when needed</string>
-    <string name="home_status_no_model">No chat model installed. Download or import a model to start.</string>
+    <string name="home_status_no_model">No chat model installed: no AI feedback or conversation yet.</string>
+    <string name="home_status_no_speech">Speech recognition is not installed: your recordings will not be turned into text.</string>
+    <string name="home_status_no_speech_no_chat">Speech recognition and the chat model are not installed: recordings will not be turned into text and there is no AI feedback.</string>
     <string name="quick_start_title">Activities</string>
     <string name="action_chat">AI Conversation</string>
     <string name="action_chat_desc">Interactive offline discussion and guidance</string>
@@ -572,7 +574,7 @@
     <string name="library_this_removes_the_document_and">This removes the document and every chunk indexed from it. It will stop being cited.</string>
     <string name="library_import_a_document">Import a document</string>
     <string name="library_search_by_title_or_category">Search by title or category</string>
-    <string name="library_no_documents_imported_yet_tap">No documents imported yet. Tap + to add one.</string>
+    <string name="library_no_documents_imported_yet_tap">No documents imported yet. Use the import button to add one.</string>
     <string name="library_all_folders">‹ All folders</string>
     <string name="library_open">Open</string>
     <string name="library_re_index">Re-index</string>
@@ -608,8 +610,8 @@
     <string name="chat_cited_passages">Cited passages</string>
     <string name="chat_send">Send</string>
     <string name="practice_input_level">INPUT LEVEL</string>
-    <string name="onboarding_you_are_ready">You Are Ready</string>
-    <string name="onboarding_to_preserve_your_complete_privacy">To preserve your complete privacy, this assistant uses open-weight models executed directly on your phone\'s processor.\n\nAfter entering the app, you can download a verified model from our catalog over Wi-Fi, or import GGUF model files directly from local storage.</string>
+    <string name="onboarding_you_are_ready">One more step: the models</string>
+    <string name="onboarding_to_preserve_your_complete_privacy">Vaagmi listens, transcribes and gives feedback with models that run on this phone. Download them once from Model Management, over Wi-Fi:\n\n• Speech recognition and voice detection, to turn your recordings into text (about 150 MB).\n• The chat model, for AI feedback and conversation (about 2.4 GB).\n\nAfter that, nothing you say or type leaves the phone.</string>
     <string name="components_back">Back</string>
     <string name="history_delete_session">Delete Session</string>
     <string name="packs_target_skills">Target skills: %1$s</string>
@@ -943,6 +945,8 @@
     <string name="wp_review_row">%1$s: baseline %2$s, now %3$s. %4$s.</string>
     <string name="wp_review_nodata">not enough data</string>
     <!-- P3.5 Home and Progress (SPEC.md CC11) -->
+    <string name="home_plan_up_next">Up next</string>
+    <string name="home_plan_not_done">Not done yet</string>
     <string name="home_plan_title">Today\'s plan</string>
     <string name="home_plan_minutes">about %1$d min</string>
     <string name="home_weak_now">Now %1$s. %2$s</string>
@@ -959,6 +963,8 @@
     <string name="prog_base_row">Baseline %1$s · now %2$s · %3$s</string>
     <string name="prog_base_row_nodata">Baseline %1$s · now: not enough data · %2$s</string>
     <string name="prog_base_done">Done: held on separate days</string>
+
+    <string name="practice_no_speech_model">Speech recognition is not installed. You can record, and pace and pauses are measured, but your words will not be turned into text and there will be no AI review. Install it from Settings, then Manage Models.</string>
 
     <!-- Dictation (CC12) -->
     <string name="dictation_start">Speak instead of typing</string>

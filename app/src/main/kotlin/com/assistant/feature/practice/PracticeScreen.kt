@@ -226,6 +226,21 @@ fun PracticeContent(
         ) {
             Spacer(modifier = Modifier.height(4.dp))
 
+            // Before recording, say plainly that there will be no transcript (U0 finding 2).
+            if (uiState.speechModelMissing && uiState.recordingState == RecordingState.IDLE) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.practice_no_speech_model),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+
             // Error Banner
             if (uiState.errorMessage != null) {
                 Card(

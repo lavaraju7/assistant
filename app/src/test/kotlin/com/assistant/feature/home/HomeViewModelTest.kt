@@ -8,6 +8,7 @@ import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
 import com.assistant.domain.model.CatalogModel
 import com.assistant.domain.model.InstalledModel
+import com.assistant.domain.model.ModelAvailabilityRule
 import com.assistant.domain.model.ModelReadiness
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
@@ -87,8 +88,10 @@ class HomeViewModelTest {
         path = "/c", sizeBytes = 1, sha256 = "", status = ModelStatus.INSTALLED, license = "x"
     )
 
+    private val speechModel = chatModel.copy(id = "asr", role = ModelRole.ASR, runtime = "sherpa-onnx", displayName = "Speech model")
+
     private fun viewModel(
-        models: List<InstalledModel> = listOf(chatModel),
+        models: List<InstalledModel> = listOf(chatModel, speechModel),
         sessions: List<Session> = emptyList(),
         preferences: LearningPreferences? = LearningPreferences.DEFAULT
     ) = HomeViewModel(
@@ -122,10 +125,18 @@ class HomeViewModelTest {
 
     @Test
     fun theModelHeaderIsMissingWhenNoChatModelIsInstalled() = runTest(dispatcher) {
-        val vm = viewModel(models = emptyList())
+        val vm = viewModel(models = listOf(speechModel))
         advanceUntilIdle()
         assertEquals(ModelReadiness.MISSING, vm.uiState.value.modelAvailability.readiness)
         assertEquals(setOf(ModelRole.CHAT), vm.uiState.value.modelAvailability.missingRoles)
+    }
+
+    @Test
+    fun withoutSpeechRecognitionTheHeaderSaysSoForASpokenDrill() = runTest(dispatcher) {
+        val vm = viewModel(models = listOf(chatModel))
+        advanceUntilIdle()
+        assertEquals(ModelReadiness.MISSING, vm.uiState.value.modelAvailability.readiness)
+        assertEquals(setOf(ModelRole.ASR), vm.uiState.value.modelAvailability.missingRoles)
     }
 
     @Test
@@ -145,7 +156,7 @@ class HomeViewModelTest {
         val vm = viewModel(sessions = listOf(past), preferences = prefs)
         advanceUntilIdle()
         val rec = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
-        assertEquals(rec.requiredModelRoles.ifEmpty { setOf(ModelRole.CHAT) }, vm.uiState.value.modelAvailability.checkedRoles)
+        assertEquals(rec.requiredModelRoles.ifEmpty { ModelAvailabilityRule.DRILL_ROLES }, vm.uiState.value.modelAvailability.checkedRoles)
     }
 
     @Test

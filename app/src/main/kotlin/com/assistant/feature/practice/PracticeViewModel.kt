@@ -75,6 +75,8 @@ data class PracticeUiState(
     val selectedExercise: PracticeExercise = PracticeExercise.BUILT_IN_EXERCISES.first(),
     val recordingState: RecordingState = RecordingState.IDLE,
     val hasConsent: Boolean = false,
+    /** No speech recognition model: a recording gets sound measures but no transcript (UX audit 3.2). */
+    val speechModelMissing: Boolean = false,
     val showConsentDialog: Boolean = false,
     val hasAudioPermission: Boolean = false,
     val showPermissionRationale: Boolean = false,
@@ -164,6 +166,14 @@ class PracticeViewModel @Inject constructor(
     init {
         loadConsentStatus()
         observePlaybackState()
+        checkSpeechModel()
+    }
+
+    private fun checkSpeechModel() {
+        viewModelScope.launch {
+            val installed = modelRepository.getInstalledModelsByRole(ModelRole.ASR).any { it.status == ModelStatus.INSTALLED }
+            _uiState.update { it.copy(speechModelMissing = !installed) }
+        }
     }
 
     private fun loadConsentStatus() {

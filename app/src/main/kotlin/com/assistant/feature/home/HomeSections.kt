@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,9 +34,12 @@ import com.assistant.feature.plan.targetText
 import com.assistant.feature.plan.valueText
 import com.assistant.ui.titleRes
 
-/** The rest of today's planned activities, with ticks for practice done today (P3.5, HP2). */
+/**
+ * Today's planned activities, ticked once practised today (P3.5, HP2). The one the Today card
+ * already offers is marked "Up next" rather than shown as a second, unexplained copy (U0 finding 5).
+ */
 @Composable
-fun TodayPlanCard(day: PlanDay, onOpenPlan: () -> Unit) {
+fun TodayPlanCard(day: PlanDay, upNextId: String?, onOpenPlan: () -> Unit) {
     ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPlan)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -48,10 +52,11 @@ fun TodayPlanCard(day: PlanDay, onOpenPlan: () -> Unit) {
             }
             day.items.take(MAX_ITEMS).forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // An empty circle until done, so an open item never looks finished.
                     Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = if (item.done) stringResource(R.string.plan_done) else null,
-                        tint = if (item.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        if (item.done) Icons.Default.CheckCircle else Icons.Outlined.Circle,
+                        contentDescription = stringResource(if (item.done) R.string.plan_done else R.string.home_plan_not_done),
+                        tint = if (item.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -61,6 +66,13 @@ fun TodayPlanCard(day: PlanDay, onOpenPlan: () -> Unit) {
                             stringResource(R.string.drills_row_meta, stringResource(item.activity.area.titleRes), item.activity.estimatedMinutes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!item.done && item.activity.id == upNextId) {
+                        Text(
+                            stringResource(R.string.home_plan_up_next),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

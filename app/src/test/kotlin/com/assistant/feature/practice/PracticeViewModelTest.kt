@@ -501,6 +501,18 @@ class PracticeViewModelTest {
         assertEquals(session.id, fakeRecRepo.sessionIds[recordingId])
     }
 
+    @Test
+    fun withoutASpeechModelTheScreenWarnsBeforeRecording() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.speechModelMissing)
+
+        fakeModelRepo.asrModels = listOf(whisper(ModelStatus.INSTALLED))
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.speechModelMissing)
+    }
+
     private fun whisper(status: ModelStatus) = InstalledModel(
         id = "sherpa-onnx-whisper-base-en-int8", role = ModelRole.ASR, runtime = "sherpa-onnx",
         displayName = "Whisper Base English", fileName = "whisper-base.en", path = "/models/whisper-base.en",

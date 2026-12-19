@@ -2,7 +2,6 @@ package com.assistant.feature.onboarding
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -60,16 +61,22 @@ fun OnboardingScreen(
         },
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
+        // Each step opens at its top, and Continue stays above the keyboard (U0 findings 3 and 4).
+        val scrollState = rememberScrollState()
+        LaunchedEffect(uiState.step) { scrollState.scrollTo(0) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .readableContentWidth()
-                .padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.SpaceBetween
+                .imePadding()
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .readableContentWidth()
+                    .padding(horizontal = 24.dp)
+                    .verticalScroll(scrollState)
+            ) {
                 LinearProgressIndicator(
                     progress = { uiState.step / LAST_STEP.toFloat() },
                     modifier = Modifier
@@ -93,7 +100,12 @@ fun OnboardingScreen(
                 }
             }
 
-            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+            Column(
+                modifier = Modifier
+                    .readableContentWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 8.dp, bottom = 24.dp)
+            ) {
                 if (uiState.step < LAST_STEP) {
                     Button(
                         onClick = { viewModel.nextStep() },
