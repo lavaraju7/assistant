@@ -145,7 +145,8 @@ class PracticeViewModelTest {
         applicationScope: kotlinx.coroutines.CoroutineScope? = null,
         learningRepository: com.assistant.domain.learning.LearningRepository? = null,
         storyRepository: com.assistant.domain.story.StoryRepository? = null,
-        pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null
+        pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null,
+        keepAlive: com.assistant.speech.RecordingKeepAlive? = null
     ) = PracticeViewModel(
         audioRecorder = fakeRecorder,
         audioPlayer = fakePlayer,
@@ -163,7 +164,8 @@ class PracticeViewModelTest {
         applicationScope = applicationScope,
         dispatchers = testAppDispatchers(testDispatcher),
         storyRepository = storyRepository,
-        pendingAnalyses = pendingAnalyses
+        pendingAnalyses = pendingAnalyses,
+        keepAlive = keepAlive
     )
 
     @Test
@@ -531,6 +533,51 @@ class PracticeViewModelTest {
         advanceUntilIdle()
         viewModel.stopRecording()
         advanceUntilIdle()
+    }
+
+    /** Records what the recording notification would show and lets a test tap its buttons. */
+    private class FakeKeepAlive : com.assistant.speech.RecordingKeepAlive {
+        val taps = kotlinx.coroutines.flow.MutableSharedFlow<com.assistant.speech.RecordingCommand>(extraBufferCapacity = 4)
+        override val commands: Flow<com.assistant.speech.RecordingCommand> = taps
+        val events = mutableListOf<String>()
+        override fun begin() { events += "begin" }
+        override fun setPaused(paused: Boolean) { events += if (paused) "paused" else "resumed" }
+        override fun end() { events += "end" }
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.recordingWith(alive: FakeKeepAlive) {
+        viewModel = createViewModel(keepAlive = alive)
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun theNotificationLivesExactlyAsLongAsTheRecording() = runTest(testDispatcher) {
+        val alive = FakeKeepAlive()
+        recordingWith(alive)
+        viewModel.pauseRecording(); advanceUntilIdle()
+        viewModel.resumeRecording(); advanceUntilIdle()
+        viewModel.stopRecording(); advanceUntilIdle()
+
+        assertEquals(listOf("begin", "paused", "resumed", "end"), alive.events)
+    }
+
+    @Test
+    fun theNotificationsPauseAndStopButtonsControlTheRecording() = runTest(testDispatcher) {
+        val alive = FakeKeepAlive()
+        recordingWith(alive)
+
+        alive.taps.emit(com.assistant.speech.RecordingCommand.PAUSE); advanceUntilIdle()
+        assertEquals(RecordingState.PAUSED, viewModel.uiState.value.recordingState)
+        alive.taps.emit(com.assistant.speech.RecordingCommand.RESUME); advanceUntilIdle()
+        assertEquals(RecordingState.RECORDING, viewModel.uiState.value.recordingState)
+        alive.taps.emit(com.assistant.speech.RecordingCommand.STOP); advanceUntilIdle()
+        assertEquals(RecordingState.STOPPED, viewModel.uiState.value.recordingState)
+        assertEquals("end", alive.events.last())
     }
 
     @Test

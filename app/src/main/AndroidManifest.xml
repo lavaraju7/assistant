@@ -29,6 +29,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Holds the microphone while a recording runs out of sight (PLAN.md U2e-3). No network. -->
+        <service
+            android:name=".speech.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
     </application>
 
 </manifest>

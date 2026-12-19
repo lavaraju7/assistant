@@ -323,7 +323,7 @@
     <!-- Speaking Practice & Recording (M4) -->
     <string name="practice_title">Speaking Practice</string>
     <string name="practice_consent_title">Audio &amp; Voice Privacy</string>
-    <string name="practice_consent_message">Your speech is recorded and analysed entirely on your device using on-device models.\n\n• 100% Offline: No voice data, transcripts, or metrics ever leave your phone.\n• Hardware Encrypted: Audio is encrypted with AES-256-GCM via Android KeyStore.\n• Full Control: Recordings can be deleted at any time from storage settings.</string>
+    <string name="practice_consent_message">Your speech is recorded and analysed entirely on your device using on-device models.\n\n• 100% Offline: No voice data, transcripts, or metrics ever leave your phone.\n• Hardware Encrypted: Audio is encrypted with AES-256-GCM via Android KeyStore.\n• Full Control: Recordings can be deleted at any time from storage settings.\n• While you record, a notification keeps the recording going if you leave the app, and lets you pause or stop it. You can say no to the notification and still record.</string>
     <string name="practice_consent_agree">I Consent</string>
     <string name="practice_consent_dismiss">Not Now</string>
     <string name="practice_permission_title">Microphone Permission Required</string>
@@ -675,6 +675,11 @@
     <string name="analytics_pace_consistent">Consistent pace (CV: %1$s)</string>
     <string name="analytics_pace_moderate">Moderate pace variation (CV: %1$s)</string>
     <string name="analytics_pace_variable">Variable pace (CV: %1$s)</string>
+    <!-- Recording notification (PLAN.md U2e-3) -->
+    <string name="recording_channel_name">Recording</string>
+    <string name="recording_notification_title">Vaagmi is recording</string>
+    <string name="recording_notification_paused">Recording paused</string>
+    <string name="recording_notification_text">Tap to return to your practice. Audio stays on this phone.</string>
     <!-- Leaving Practice (PLAN.md U2e-2) -->
     <string name="practice_leave_recording_title">Stop recording and leave?</string>
     <string name="practice_leave_recording_body">The recording stops and is kept on this phone. Home will offer to analyse it.</string>

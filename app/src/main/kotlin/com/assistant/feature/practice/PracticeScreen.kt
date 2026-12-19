@@ -119,6 +119,15 @@ fun PracticeScreen(
         }
     }
 
+    // The recording notification (PLAN.md U2e-3). Asked when a recording is about to start, with
+    // the reason in the consent text; recording works whatever the answer. After two refusals
+    // Android stops showing the question and this returns at once.
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.onRecordTapped(onRequestPermission = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) })
+    }
+
     // Sync initial permission state
     LaunchedEffect(Unit) {
         val hasPermission = ContextCompat.checkSelfPermission(
@@ -133,11 +142,18 @@ fun PracticeScreen(
         levelMeter = { levelMeter.value },
         onNavigateBack = onNavigateBack,
         onRecord = {
-            viewModel.onRecordTapped(
-                onRequestPermission = {
-                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            )
+            val needsNotificationPermission = android.os.Build.VERSION.SDK_INT >= 33 &&
+                uiState.hasConsent && uiState.hasAudioPermission &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            if (needsNotificationPermission) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.onRecordTapped(
+                    onRequestPermission = {
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                )
+            }
         },
         onPause = { viewModel.pauseRecording() },
         onResume = { viewModel.resumeRecording() },

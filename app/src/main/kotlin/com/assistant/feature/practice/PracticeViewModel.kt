@@ -1,5 +1,7 @@
 package com.assistant.feature.practice
 
+import com.assistant.speech.RecordingCommand
+import com.assistant.speech.RecordingKeepAlive
 import com.assistant.speech.PendingAnalysisStore
 import com.assistant.domain.common.ProcessingProgress
 import com.assistant.R
@@ -149,7 +151,9 @@ class PracticeViewModel @Inject constructor(
     private val dispatchers: AppDispatchers,
     private val storyRepository: StoryRepository? = null,
     /** Marks analyses in progress so one cut short by the app being killed is offered again (U2d). */
-    private val pendingAnalyses: PendingAnalysisStore? = null
+    private val pendingAnalyses: PendingAnalysisStore? = null,
+    /** Keeps the microphone while the app is out of sight; its notification can pause and stop (U2e-3). */
+    private val keepAlive: RecordingKeepAlive? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
@@ -174,6 +178,20 @@ class PracticeViewModel @Inject constructor(
         loadConsentStatus()
         observePlaybackState()
         checkSpeechModel()
+        observeNotificationCommands()
+    }
+
+    private fun observeNotificationCommands() {
+        val alive = keepAlive ?: return
+        viewModelScope.launch {
+            alive.commands.collect { command ->
+                when (command) {
+                    RecordingCommand.PAUSE -> pauseRecording()
+                    RecordingCommand.RESUME -> resumeRecording()
+                    RecordingCommand.STOP -> stopRecording()
+                }
+            }
+        }
     }
 
     private fun checkSpeechModel() {
@@ -311,6 +329,7 @@ class PracticeViewModel @Inject constructor(
             )
         }
         resetLevelMeter(keepHistory = false)
+        keepAlive?.begin()
 
         recordedNudges = emptyList()
         recordingJob = viewModelScope.launch {
@@ -344,6 +363,7 @@ class PracticeViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                keepAlive?.end()
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.ERROR,
@@ -382,6 +402,7 @@ class PracticeViewModel @Inject constructor(
             try {
                 audioRecorder.pause()
                 _uiState.update { it.copy(recordingState = RecordingState.PAUSED) }
+                keepAlive?.setPaused(true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -396,6 +417,7 @@ class PracticeViewModel @Inject constructor(
             try {
                 audioRecorder.resume()
                 _uiState.update { it.copy(recordingState = RecordingState.RECORDING) }
+                keepAlive?.setPaused(false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -414,6 +436,7 @@ class PracticeViewModel @Inject constructor(
         scope.launch {
             try {
                 val info = audioRecorder.stop()
+                keepAlive?.end()
                 recordingJob?.cancel()
                 recordingJob = null
                 recordedNudges = liveCoach?.nudges.orEmpty()
@@ -439,6 +462,7 @@ class PracticeViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                keepAlive?.end()
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.ERROR,
@@ -663,6 +687,7 @@ class PracticeViewModel @Inject constructor(
         // Gone by a route the back guard did not cover (a tab, the system): keep what was recorded.
         applicationScope?.let(::stopRecordingIn)
         recordingJob?.cancel()
+        keepAlive?.end()
         // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
         // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.
         CoroutineScope(dispatchers.main.immediate + NonCancellable).launch {
