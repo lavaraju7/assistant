@@ -86,7 +86,7 @@ The audit's central idea is already the product's shape: understand how the pers
 
 One task at a time, top to bottom; each ends with tests, a green `./gradlew build` and PROGRESS.md updated. "Device" lists what only a phone can prove; those checks go to *Pending device verification* until run. Decisions Y1 to Y7 below were accepted by the owner on 2026-12-19.
 
-U2a to U2e are done (PROGRESS.md). Steps 1 to 9 below are done 2026-12-19. What is left is steps 10 to 31 (step 10 is the device walk-through):
+U2 to U6 are done in code (PROGRESS.md): steps 1 to 9 and 11 to 31 below, each unit-tested and none run on a device. Step 10, the device walk-through with models installed, needs the owner and the tablet and is still open; step 31 is a proposal awaiting the owner's yes.
 
 | Step | Task | What it does | Proven by |
 |------|------|--------------|-----------|
