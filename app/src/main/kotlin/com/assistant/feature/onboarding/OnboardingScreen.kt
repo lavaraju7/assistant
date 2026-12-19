@@ -132,7 +132,6 @@ fun OnboardingScreen(
 }
 
 /** Welcome, profile, about your English, learning priorities, model guide. */
-private const val LAST_STEP = 5
 
 @Composable
 private fun AboutStep(

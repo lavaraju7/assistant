@@ -23,6 +23,7 @@ object ProfilePreferences {
     const val CONTEXT_LENGTH = "contextLength"
     const val RECORDING_CONSENT = "recordingConsent"
     const val COMMUNICATION_PROFILE = "communicationProfile"
+    const val ONBOARDING_STEP = "onboardingStep"
 
     const val DEFAULT_TEMPERATURE = 0.7f
     const val DEFAULT_CONTEXT_LENGTH = 4096
@@ -77,6 +78,16 @@ object ProfilePreferences {
         }
         return write(parse(preferencesJson) + (COMMUNICATION_PROFILE to JsonObject(fields)))
     }
+
+    /**
+     * The onboarding step the user had reached (PLAN.md U1a), 1 when none was saved or the value is
+     * not a positive number. The caller keeps it within the steps that exist.
+     */
+    fun onboardingStep(preferencesJson: String): Int =
+        (parse(preferencesJson)[ONBOARDING_STEP]?.primitiveOrNull()?.intOrNull ?: 1).coerceAtLeast(1)
+
+    fun withOnboardingStep(preferencesJson: String, step: Int): String =
+        write(parse(preferencesJson) + (ONBOARDING_STEP to JsonPrimitive(step.coerceAtLeast(1))))
 
     private fun JsonObject.strings(key: String): Set<String> =
         (this[key] as? JsonArray)?.mapNotNull { it.primitiveOrNull()?.contentOrNull }?.toSet() ?: emptySet()

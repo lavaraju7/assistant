@@ -124,4 +124,91 @@ class OnboardingViewModelTest {
         assertEquals(false, about.nativeLanguageAnswered)
         assertEquals(false, about.lensAvailable)
     }
+
+    @Test
+    fun aKilledAppResumesAtTheStepTheUserHadReached() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository()
+        val priorities = FakeLearningPreferencesRepository()
+        val first = OnboardingViewModel(profiles, priorities)
+        advanceUntilIdle()
+        first.onNameChanged("Sam")
+        first.onGoalsChanged("Interviews")
+        first.onSpeakingGoalChanged(com.assistant.domain.profile.SpeakingGoal.entries.first(), true)
+        first.nextStep()
+        first.nextStep()
+        first.nextStep()
+        advanceUntilIdle()
+
+        // The app is killed: a new instance reads what was stored.
+        val resumed = OnboardingViewModel(profiles, priorities)
+        advanceUntilIdle()
+
+        val state = resumed.uiState.value
+        assertEquals(4, state.step)
+        assertEquals("Sam", state.name)
+        assertEquals("Interviews", state.goals)
+        assertTrue(state.canProceed)
+        assertEquals(setOf(com.assistant.domain.profile.SpeakingGoal.entries.first()), state.about.speakingGoals)
+        assertEquals(false, state.isComplete)
+    }
+
+    @Test
+    fun theChosenPrioritiesAreKeptOncePastTheirStep() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository()
+        val priorities = FakeLearningPreferencesRepository()
+        val first = OnboardingViewModel(profiles, priorities)
+        advanceUntilIdle()
+        first.onNameChanged("Sam")
+        repeat(3) { first.nextStep() }
+        first.onAreaShareChanged(FocusArea.STORYTELLING, 40)
+        first.nextStep()
+        advanceUntilIdle()
+
+        val resumed = OnboardingViewModel(profiles, priorities)
+        advanceUntilIdle()
+        assertEquals(5, resumed.uiState.value.step)
+        assertEquals(first.uiState.value.priorities, resumed.uiState.value.priorities)
+    }
+
+    @Test
+    fun prioritiesAreNotSavedBeforeTheirStepIsPassed() = runTest(dispatcher) {
+        val priorities = FakeLearningPreferencesRepository()
+        val viewModel = OnboardingViewModel(FakeProfileRepository(), priorities)
+        advanceUntilIdle()
+        viewModel.onNameChanged("Sam")
+        viewModel.nextStep()
+        viewModel.nextStep()
+        advanceUntilIdle()
+        assertEquals(null, priorities.get())
+    }
+
+    @Test
+    fun stepsStopAtTheLastOne() = runTest(dispatcher) {
+        val viewModel = OnboardingViewModel(FakeProfileRepository(), FakeLearningPreferencesRepository())
+        advanceUntilIdle()
+        repeat(8) { viewModel.nextStep() }
+        assertEquals(LAST_STEP, viewModel.uiState.value.step)
+    }
+
+    @Test
+    fun aFinishedOnboardingIsNotResumedAndItsProfileIsNotTouchedByStepChanges() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository()
+        profiles.profile.value = UserProfile(name = "Sam", goals = "", isOnboarded = true, preferencesJson = "{\"onboardingStep\":3}")
+        val viewModel = OnboardingViewModel(profiles, FakeLearningPreferencesRepository())
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.step)
+        assertTrue(viewModel.uiState.value.isComplete)
+        viewModel.nextStep()
+        advanceUntilIdle()
+        assertEquals("{\"onboardingStep\":3}", profiles.profile.value?.preferencesJson)
+    }
+
+    @Test
+    fun aStoredStepBeyondTheLastIsKeptWithinTheSteps() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository()
+        profiles.profile.value = UserProfile(name = "Sam", goals = "", preferencesJson = "{\"onboardingStep\":99}")
+        val viewModel = OnboardingViewModel(profiles, FakeLearningPreferencesRepository())
+        advanceUntilIdle()
+        assertEquals(LAST_STEP, viewModel.uiState.value.step)
+    }
 }

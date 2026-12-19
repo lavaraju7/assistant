@@ -32,4 +32,19 @@ class ProfilePreferencesTest {
         assertFalse(ProfilePreferences.hasRecordingConsent("""{"recordingConsent": "yes"}"""))
         assertTrue(ProfilePreferences.hasRecordingConsent(ProfilePreferences.withRecordingConsent("[1,2]", true)))
     }
+
+    @Test
+    fun theOnboardingStepIsOneUntilSavedAndKeepsOtherPreferences() {
+        assertEquals(1, ProfilePreferences.onboardingStep("{}"))
+        assertEquals(1, ProfilePreferences.onboardingStep("not json"))
+        val json = ProfilePreferences.withOnboardingStep(ProfilePreferences.withRecordingConsent("{}", true), 4)
+        assertEquals(4, ProfilePreferences.onboardingStep(json))
+        assertEquals(true, ProfilePreferences.hasRecordingConsent(json))
+    }
+
+    @Test
+    fun aStepBelowOneReadsAsOne() {
+        assertEquals(1, ProfilePreferences.onboardingStep(ProfilePreferences.withOnboardingStep("{}", -3)))
+        assertEquals(1, ProfilePreferences.onboardingStep("{\"onboardingStep\":0}"))
+    }
 }

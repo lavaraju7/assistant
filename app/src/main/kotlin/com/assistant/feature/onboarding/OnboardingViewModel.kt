@@ -34,6 +34,9 @@ data class OnboardingUiState(
     val canProceed: Boolean = false
 )
 
+/** The onboarding steps: welcome, name, about your English, priorities, models. */
+const val LAST_STEP = 5
+
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val profileRepository: UserProfileRepository,
@@ -47,12 +50,19 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             val existing = profileRepository.getProfile()
             if (existing != null) {
+                // Not finished: pick up where the user left off, because the app may have been
+                // killed in between (PLAN.md U1a). The answers are saved each time a step is left.
+                val resume = !existing.isOnboarded
+                val saved = if (resume) learningPreferencesRepository?.get() else null
                 _uiState.update {
                     it.copy(
                         name = existing.name,
                         goals = existing.goals,
                         isComplete = existing.isOnboarded,
-                        canProceed = existing.name.isNotBlank()
+                        canProceed = existing.name.isNotBlank(),
+                        step = if (resume) ProfilePreferences.onboardingStep(existing.preferencesJson).coerceAtMost(LAST_STEP) else it.step,
+                        about = if (resume) ProfilePreferences.communicationProfile(existing.preferencesJson) else it.about,
+                        priorities = saved ?: it.priorities
                     )
                 }
             }
@@ -111,11 +121,41 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun nextStep() {
-        _uiState.update { it.copy(step = it.step + 1) }
+        _uiState.update { it.copy(step = minOf(it.step + 1, LAST_STEP)) }
+        saveDraft()
     }
 
     fun previousStep() {
         _uiState.update { it.copy(step = maxOf(1, it.step - 1)) }
+        saveDraft()
+    }
+
+    /**
+     * Keeps what has been entered so far, so a killed app resumes at this step. The profile row stays
+     * "not onboarded" until [completeOnboarding]; the priorities go to their own store once their
+     * step is passed, and an invalid split is refused there, so the defaults come back on resume.
+     */
+    private fun saveDraft() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            // Once the priorities step is behind the user. Saving earlier would make the defaults look chosen.
+            if (state.step >= LAST_STEP) learningPreferencesRepository?.save(state.priorities)
+            profileRepository.updateProfile { current ->
+                if (current.isOnboarded) {
+                    current
+                } else {
+                    current.copy(
+                        name = state.name.trim(),
+                        goals = state.goals.trim(),
+                        preferencesJson = ProfilePreferences.withOnboardingStep(
+                            ProfilePreferences.withCommunicationProfile(current.preferencesJson, state.about),
+                            state.step
+                        ),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+        }
     }
 
     fun completeOnboarding(onSuccess: () -> Unit) {
