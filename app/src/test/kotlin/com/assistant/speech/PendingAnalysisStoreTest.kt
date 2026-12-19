@@ -90,4 +90,25 @@ class PendingAnalysisStoreTest {
         assertTrue(process().interrupted().isEmpty())
         assertEquals(listOf("rec_1.encwav"), folder.root.listFiles()!!.map { it.name })
     }
+
+    @Test
+    fun deletingUnsavedTakesLeavesSavedRecordingsAndTakesBeingAnalysed() = runTest(dispatcher) {
+        val saved = audio("saved.encwav")
+        val orphan = audio("orphan.encwav")
+        val stopped = audio("stopped.encwav")
+        val running = audio("running.encwav")
+        recordings.saveRecording(RecordingItem("r1", saved.path, 1_000L), listOf(AsrWord("hi", 0, 100)), speechReport(1.0), "asr", null)
+        val store = process()
+        store.markStopped(stopped.path, "ex", null, 1_000L)
+        store.markStarted(running.path, "ex", null, 1_000L)
+
+        val removed = store.deleteUnsavedTakes()
+
+        assertEquals(2, removed) // orphan and stopped; their markers go with them
+        assertTrue(saved.exists())
+        assertTrue(running.exists())
+        assertFalse(orphan.exists())
+        assertFalse(stopped.exists())
+        assertEquals(setOf("saved.encwav", "running.encwav", "running.encwav" + PendingAnalysisStore.MARKER_SUFFIX), folder.root.listFiles()!!.map { it.name }.toSet())
+    }
 }

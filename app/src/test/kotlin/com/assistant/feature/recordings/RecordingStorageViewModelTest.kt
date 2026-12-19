@@ -79,6 +79,21 @@ class RecordingStorageViewModelTest {
     }
 
     @Test
+    fun deleteAllAlsoRemovesTakesThatNeverBecameARecording() = testScope.runTest {
+        val dir = java.io.File(System.getProperty("java.io.tmpdir"), "storage_test_${System.nanoTime()}").apply { mkdirs() }
+        val orphan = java.io.File(dir, "orphan.encwav").apply { writeBytes(ByteArray(4)) }
+        val store = com.assistant.speech.PendingAnalysisStore(dir, fakeRepo, testAppDispatchers(testDispatcher))
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed, store)
+        advanceUntilIdle()
+
+        viewModel.deleteAllRecordings()
+        advanceUntilIdle()
+
+        assertEquals(false, orphan.exists())
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun testPlayAndStopRecording() = testScope.runTest {
         val r1 = RecordingItem("r1", "/path/1.encwav", 10000L, fileSizeBytes = 2000L)
         fakeRepo.setRecordings(listOf(r1))

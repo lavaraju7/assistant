@@ -26,9 +26,12 @@ class PendingAnalysisStore @Inject constructor(
 ) {
     private val processToken: String = UUID.randomUUID().toString()
 
+    /** Takes being analysed right now by this process: never swept away under the analysis. */
+    private val analysing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** Notes that the analysis of [audioPath] has started. */
     suspend fun markStarted(audioPath: String, exerciseId: String, storyId: String?, durationMs: Long) =
-        write(audioPath, exerciseId, storyId, durationMs, processToken)
+        write(audioPath, exerciseId, storyId, durationMs, processToken).also { analysing += File(audioPath).name }
 
     /**
      * Notes that [audioPath] was recorded and stopped, not analysed yet. If it is left behind,
@@ -56,6 +59,7 @@ class PendingAnalysisStore @Inject constructor(
 
     /** The analysis of [audioPath] is saved: nothing is pending any more. */
     suspend fun markFinished(audioPath: String) = withContext(dispatchers.io) {
+        analysing -= File(audioPath).name
         markerFor(File(audioPath).name).delete()
         Unit
     }
@@ -85,7 +89,7 @@ class PendingAnalysisStore @Inject constructor(
         var count = 0
         recordingsDir.listFiles().orEmpty().filter { it.isFile }.forEach { file ->
             val audioName = file.name.removeSuffix(MARKER_SUFFIX)
-            if (audioName !in saved) {
+            if (audioName !in saved && audioName !in analysing) {
                 if (!file.name.endsWith(MARKER_SUFFIX)) count++
                 file.delete()
             }

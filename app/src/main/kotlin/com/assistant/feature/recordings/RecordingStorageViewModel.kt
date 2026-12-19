@@ -34,7 +34,9 @@ class RecordingStorageViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val audioPlayer: AudioPlayer,
     private val dispatchers: AppDispatchers,
-    private val evaluationRepository: EvaluationRepository
+    private val evaluationRepository: EvaluationRepository,
+    /** Also removes takes that never became a recording, so "delete all" leaves no audio behind (U2e-4). */
+    private val pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RecordingStorageUiState())
@@ -124,6 +126,7 @@ class RecordingStorageViewModel @Inject constructor(
             audioPlayer.stop()
             _uiState.update { it.copy(currentlyPlayingId = null) }
             recordingRepository.deleteAllRecordings()
+            pendingAnalyses?.deleteUnsavedTakes()
         }
     }
 
