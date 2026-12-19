@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.assistant.domain.speech.DeliveryTimeline
 import com.assistant.ui.components.GradientTopBar
 import com.assistant.ui.components.readableContentWidth
@@ -179,10 +181,12 @@ private fun Waveform(
     val barColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val playhead = MaterialTheme.colorScheme.onSurface
+    val waveformDescription = stringResource(R.string.replay_waveform_description)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(96.dp)
+            .semantics { contentDescription = waveformDescription }
             .clip(RoundedCornerShape(8.dp))
             .background(trackColor.copy(alpha = 0.4f))
             .pointerInput(enabled) {

@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import com.assistant.ui.theme.statusColors
 import com.assistant.domain.speech.AsrWord
 import com.assistant.domain.speech.RecordingItem
 import com.assistant.domain.speech.metrics.DisfluencyItem
@@ -503,7 +504,7 @@ fun PauseGapRow(gap: PauseEvent) {
                 PauseClassification.NATURAL -> MaterialTheme.colorScheme.primary
                 PauseClassification.EMPHASIS_OR_TRANSITION -> MaterialTheme.colorScheme.secondary
                 PauseClassification.THINKING -> MaterialTheme.colorScheme.tertiary
-                PauseClassification.HESITATION -> Color(0xFFD97706)
+                PauseClassification.HESITATION -> statusColors().caution
                 PauseClassification.POSSIBLY_UNNECESSARY -> MaterialTheme.colorScheme.error
             }
         )
@@ -596,6 +597,7 @@ fun FluencyCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(10.dp)
                 ) {
+                    val status = statusColors()
                     val disfluentItems = metrics.items
                     val annotatedString = buildAnnotatedString {
                         words.forEach { asrWord ->
@@ -608,9 +610,9 @@ fun FluencyCard(
                             if (isDisfluent) {
                                 withStyle(
                                     SpanStyle(
-                                        color = Color(0xFFD97706),
+                                        color = status.caution,
                                         fontWeight = FontWeight.Bold,
-                                        background = Color(0xFFFEF3C7)
+                                        background = status.cautionContainer
                                     )
                                 ) {
                                     append(asrWord.word)
@@ -845,10 +847,11 @@ fun ConfidenceBadge(
     confidence: MetricConfidence,
     onClick: () -> Unit
 ) {
+    val status = statusColors()
     val (label, color) = when (confidence) {
-        MetricConfidence.HIGH -> stringResource(R.string.analytics_high_conf) to Color(0xFF16A34A)
-        MetricConfidence.MEDIUM -> stringResource(R.string.analytics_med_conf) to Color(0xFFD97706)
-        MetricConfidence.LOW -> stringResource(R.string.analytics_low_conf) to Color(0xFFDC2626)
+        MetricConfidence.HIGH -> stringResource(R.string.analytics_high_conf) to status.good
+        MetricConfidence.MEDIUM -> stringResource(R.string.analytics_med_conf) to status.caution
+        MetricConfidence.LOW -> stringResource(R.string.analytics_low_conf) to status.bad
     }
 
     Box(
@@ -887,10 +890,12 @@ fun ConfidenceDetailsDialog(
                         text = measured.confidence.name,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = when (measured.confidence) {
-                            MetricConfidence.HIGH -> Color(0xFF16A34A)
-                            MetricConfidence.MEDIUM -> Color(0xFFD97706)
-                            MetricConfidence.LOW -> Color(0xFFDC2626)
+                        color = statusColors().let { status ->
+                            when (measured.confidence) {
+                                MetricConfidence.HIGH -> status.good
+                                MetricConfidence.MEDIUM -> status.caution
+                                MetricConfidence.LOW -> status.bad
+                            }
                         }
                     )
                 }

@@ -2,6 +2,8 @@ package com.assistant.feature.profile
 
 import com.assistant.ui.asString
 import com.assistant.R
+import com.assistant.ui.theme.inkOn
+import com.assistant.ui.theme.statusColors
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -458,7 +460,7 @@ private fun SkillCard(
 
             if (skill.isProvisional || skill.level == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusChip(text = stringResource(R.string.home_progress_no_data), color = Color(0xFFFFF3CD))
+                    StatusChip(text = stringResource(R.string.home_progress_no_data), color = statusColors().cautionContainer)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.profile_based_on_session_s, skill.sessionCount),
@@ -493,8 +495,8 @@ private fun SkillCard(
                     }
 
                     when (skill.trend) {
-                        SkillTrend.IMPROVING -> StatusChip(text = stringResource(R.string.progress_improving), color = Color(0xFFD4EDDA))
-                        SkillTrend.REGRESSING -> StatusChip(text = stringResource(R.string.profile_regressing), color = Color(0xFFF8D7DA))
+                        SkillTrend.IMPROVING -> StatusChip(text = stringResource(R.string.progress_improving), color = statusColors().goodContainer)
+                        SkillTrend.REGRESSING -> StatusChip(text = stringResource(R.string.profile_regressing), color = statusColors().badContainer)
                         SkillTrend.STABLE -> StatusChip(text = stringResource(R.string.profile_stable), color = MaterialTheme.colorScheme.surfaceVariant)
                         SkillTrend.INSUFFICIENT_DATA -> {}
                     }
@@ -560,14 +562,14 @@ private fun MemoryItemCard(
                         MemoryItemType.GOAL -> MaterialTheme.colorScheme.primaryContainer
                         MemoryItemType.PREFERENCE -> MaterialTheme.colorScheme.secondaryContainer
                         MemoryItemType.RECURRING_MISTAKE -> MaterialTheme.colorScheme.errorContainer
-                        MemoryItemType.STRENGTH -> Color(0xFFD4EDDA)
+                        MemoryItemType.STRENGTH -> statusColors().goodContainer
                     }
                     StatusChip(text = item.type.name.replace('_', ' '), color = typeColor)
 
                     val statusColor = when (item.status) {
-                        MemoryItemStatus.CONFIRMED -> Color(0xFFD4EDDA)
-                        MemoryItemStatus.SUGGESTED -> Color(0xFFFFF3CD)
-                        MemoryItemStatus.REJECTED -> Color(0xFFF8D7DA)
+                        MemoryItemStatus.CONFIRMED -> statusColors().goodContainer
+                        MemoryItemStatus.SUGGESTED -> statusColors().cautionContainer
+                        MemoryItemStatus.REJECTED -> statusColors().badContainer
                     }
                     StatusChip(text = item.status.name, color = statusColor)
                 }
@@ -754,7 +756,8 @@ private fun StatusChip(text: String, color: Color) {
             text = text,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            color = inkOn(color)
         )
     }
 }

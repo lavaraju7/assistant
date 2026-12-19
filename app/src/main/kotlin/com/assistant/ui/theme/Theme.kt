@@ -18,7 +18,7 @@ private val Plum = Color(0xFF3B1740)
 private val Pink = Color(0xFFE0569B)
 private val Peach = Color(0xFFFFB49A)
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF9C2F6B),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFD9E6),
@@ -43,7 +43,7 @@ private val LightColors = lightColorScheme(
     outline = Color(0xFF8A7282),
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Color(0xFFFFB0CF),
     onPrimary = Color(0xFF4A0E2E),
     primaryContainer = Color(0xFF6E1F4C),
@@ -53,7 +53,8 @@ private val DarkColors = darkColorScheme(
     secondaryContainer = Color(0xFF6B2D1A),
     onSecondaryContainer = Color(0xFFFFDBCF),
     tertiary = Pink,
-    onTertiary = Color.White,
+    // White on this pink is 3.5 to 1; dark plum is above 5 to 1 (ContrastTest).
+    onTertiary = Color(0xFF3E0025),
     background = Color(0xFF1A0F1C),
     onBackground = Color(0xFFF1DEE6),
     surface = Color(0xFF1F1321),

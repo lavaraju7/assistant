@@ -371,6 +371,11 @@
     <string name="recordings_retention_scheduled">%1$d will be deleted, the next on %2$s.</string>
     <string name="recordings_retention_kept_anyway">Transcripts and speech measurements stay when audio is deleted. They take very little space.</string>
     <string name="recordings_retention_change">You can change this in Settings, under Privacy.</string>
+    <string name="chart_summary">Chart of %1$d results, %2$s. First %3$s, latest %4$s, lowest %5$s, highest %6$s.</string>
+    <string name="chart_direction_up">going up</string>
+    <string name="chart_direction_down">going down</string>
+    <string name="chart_direction_level">staying level</string>
+    <string name="replay_waveform_description">Sound of your recording, with pauses shaded. Tap a point to play from there.</string>
     <string name="settings_retention_label">Audio File Retention</string>
     <string name="settings_retention_desc">Control how long encrypted audio recordings remain stored on your device. Transcripts and speech metrics are always kept.</string>
     <string name="settings_retention_forever">Keep forever</string>

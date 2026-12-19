@@ -2,6 +2,10 @@ package com.assistant.feature.progress
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.assistant.ui.components.ChartSummary
+import com.assistant.ui.theme.statusColors
 import com.assistant.ui.titleRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -393,7 +397,7 @@ internal fun MeasuredMetricCard(trend: MeasuredTrend) {
                     }
 
                     val changeText = if (comp.percentChange >= 0) "+${String.format("%.1f", comp.percentChange)}%" else "${String.format("%.1f", comp.percentChange)}%"
-                    val changeColor = if (comp.isImproving) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+                    val changeColor = if (comp.isImproving) statusColors().good else MaterialTheme.colorScheme.error
                     Text(
                         text = changeText,
                         style = MaterialTheme.typography.bodyMedium,
@@ -556,7 +560,7 @@ private fun TrendIcon(trend: SkillTrend) {
         SkillTrend.IMPROVING -> Icon(
             Icons.Default.TrendingUp,
             contentDescription = stringResource(R.string.progress_improving),
-            tint = Color(0xFF2E7D32),
+            tint = statusColors().good,
             modifier = Modifier.size(16.dp)
         )
         SkillTrend.REGRESSING -> Icon(
@@ -590,7 +594,19 @@ fun LineChart(
     val actualMax = maxVal ?: (points.maxOf { it.value } * 1.1f).coerceAtLeast(actualMin + 0.1f)
     val range = (actualMax - actualMin).coerceAtLeast(0.001f)
 
-    Box(modifier = modifier) {
+    val summary = ChartSummary.of(points.map { it.value })
+    val description = summary?.let {
+        val direction = stringResource(
+            when (it.direction) {
+                ChartSummary.Direction.UP -> R.string.chart_direction_up
+                ChartSummary.Direction.DOWN -> R.string.chart_direction_down
+                ChartSummary.Direction.LEVEL -> R.string.chart_direction_level
+            }
+        )
+        stringResource(R.string.chart_summary, it.count, direction, "%.1f".format(it.first), "%.1f".format(it.last), "%.1f".format(it.lowest), "%.1f".format(it.highest))
+    }.orEmpty()
+
+    Box(modifier = modifier.semantics { contentDescription = description }) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
@@ -781,7 +797,7 @@ private fun RecentImprovement(state: ProgressUiState) {
                         ?: stringResource(R.string.progress_improving),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = androidx.compose.ui.graphics.Color(0xFF4CAF50),
+                    color = statusColors().good,
                     modifier = Modifier.width(110.dp)
                 )
                 Text(skill.name, style = MaterialTheme.typography.bodyMedium)

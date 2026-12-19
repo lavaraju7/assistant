@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.assistant.R
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.assistant.domain.practice.PracticeExercise
 import com.assistant.domain.speech.PlaybackState
 import com.assistant.domain.speech.PlaybackStatus
@@ -865,10 +866,12 @@ private fun RoundControl(
                 disabledContentColor = content
             )
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.45f))
+            // The button is named by its label, and the visible label is not read a second time.
+            Icon(icon, contentDescription = label, modifier = Modifier.size(size * 0.45f))
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
+            modifier = Modifier.clearAndSetSemantics {},
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant

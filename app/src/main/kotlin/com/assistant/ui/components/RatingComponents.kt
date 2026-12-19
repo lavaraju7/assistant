@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import com.assistant.ui.theme.statusColors
 import com.assistant.ui.theme.AssistantTheme
 import java.util.Locale
 
@@ -125,7 +126,7 @@ fun BandBar(
                 Text(
                     formatBandChange(it),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (it >= 0) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
+                    color = if (it >= 0) statusColors().good else MaterialTheme.colorScheme.error
                 )
             }
         }
