@@ -64,6 +64,34 @@ class RecordingStorageViewModelTest {
     }
 
     @Test
+    fun theRetentionFiguresFollowTheChoiceAndTheRecordings() = testScope.runTest {
+        val settings = com.assistant.testing.FakeSpeechSettingsRepository()
+        fakeRepo.setRecordings(listOf(
+            RecordingItem("r1", "/1", 1000L, fileSizeBytes = 2000L, retentionDeadline = 5_000L),
+            RecordingItem("r2", "/2", 1000L, fileSizeBytes = 4000L, retentionDeadline = 9_000L)
+        ))
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed, null, settings)
+        advanceUntilIdle()
+
+        val kept = viewModel.uiState.value.retention!!
+        assertEquals(com.assistant.domain.speech.AudioRetentionPolicy.KEEP_FOREVER, kept.policy)
+        assertEquals(6000L, kept.totalBytes)
+        assertEquals(2, kept.expiringCount)
+        assertEquals(5_000L, kept.nextDeletionAtMs)
+
+        settings.audioRetentionPolicy.value = com.assistant.domain.speech.AudioRetentionPolicy.THIRTY_DAYS
+        advanceUntilIdle()
+        assertEquals(com.assistant.domain.speech.AudioRetentionPolicy.THIRTY_DAYS, viewModel.uiState.value.retention!!.policy)
+    }
+
+    @Test
+    fun withoutASettingsSourceThereAreNoRetentionFigures() = testScope.runTest {
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed)
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.retention)
+    }
+
+    @Test
     fun eachRecordingSaysWhetherItHasAiFeedback() = testScope.runTest {
         // r2's evaluation failed, which stores nothing: it is offered again (PLAN.md U2c).
         fakeRepo.setRecordings(listOf(RecordingItem("r1", "/1", 1000L), RecordingItem("r2", "/2", 1000L)))

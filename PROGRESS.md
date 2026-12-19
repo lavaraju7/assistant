@@ -50,6 +50,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U5a settings by intent: Learning (priorities link, live coach, filler words), My profile (name, goals, profile and memory, progress), Models and storage, Privacy (what stays on the device, recording retention, export, delete all) and Advanced (AI writing settings, collapsed, kept as soon as changed); the chat context setting now says it applies to Chat only and that feedback always uses its own larger window, which settles 4096 against 8192 | 2026-12-19 | `SettingsViewModelTest` (+1); lint; androidTest compiles. Pending device verification: every setting reachable in two taps |
 | U5b appearance: theme system, light or dark, stored in the profile preferences (`ThemeChoice`) and applied by `MainActivity` through `ThemeViewModel`; chosen under Settings, Appearance and kept at once | 2026-12-19 | `ProfilePreferencesTest` (+2), `SettingsViewModelTest` (+1); lint. Pending device verification: switching theme, largest font |
 | U5c what the app has noticed: Profile lists each skill as an AI rating with up to three of the user's own quoted answers behind it; Dismiss stops it steering (ranker, weak spots, slips, due reviews, the plan's AI items, the coaching prompt) while its measurements stay on Progress; Bring back undoes it. New table `dismissed_skill`, schema 9, migration 8 to 9, exported schema, decision 114 | 2026-12-19 | `ActivityRankerTest` (+3), `ContextWeaknessesTest`, `RegressionWatchTest`, `WeaknessPlanTest` (+1 each), `ProfileViewModelTest` (+1); androidTest `AppDatabaseTest` migration 8 to 9 and dismissal persistence compile but have not been run on a device (pending device verification), as do dismissing then seeing Home change |
+| U5d storage and retention: the Recordings screen now says in words what is kept (until deleted, 30 days, or deleted after analysis), how many recordings use how much space, how many are scheduled for deletion and when the next goes, that transcripts and measurements stay when audio is deleted, and where to change it; `RetentionSummary` works out the figures. Models and storage already showed used, free and total space | 2026-12-19 | `RetentionSummaryTest` (3), `RecordingStorageViewModelTest` (+2); lint |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -165,5 +166,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U5d, storage and retention text (PLAN.md step 23).
+1. U5e, accessibility pass (PLAN.md step 24).
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.

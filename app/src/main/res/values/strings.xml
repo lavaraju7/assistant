@@ -365,6 +365,12 @@
     <string name="playback_security_note">Encrypted at rest • decrypted to transient cache for playback</string>
 
     <!-- Speech & Voice Intelligence Settings (M4 Task 5) -->
+    <string name="recordings_retention_forever">Your recordings are kept until you delete them.</string>
+    <string name="recordings_retention_30_days">Recordings are deleted 30 days after they are made.</string>
+    <string name="recordings_retention_after_analysis">Audio is deleted as soon as it has been analysed.</string>
+    <string name="recordings_retention_scheduled">%1$d will be deleted, the next on %2$s.</string>
+    <string name="recordings_retention_kept_anyway">Transcripts and speech measurements stay when audio is deleted. They take very little space.</string>
+    <string name="recordings_retention_change">You can change this in Settings, under Privacy.</string>
     <string name="settings_retention_label">Audio File Retention</string>
     <string name="settings_retention_desc">Control how long encrypted audio recordings remain stored on your device. Transcripts and speech metrics are always kept.</string>
     <string name="settings_retention_forever">Keep forever</string>

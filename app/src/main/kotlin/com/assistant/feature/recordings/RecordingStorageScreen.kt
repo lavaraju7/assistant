@@ -58,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import com.assistant.domain.speech.AudioRetentionPolicy
+import com.assistant.domain.speech.RetentionSummary
 import com.assistant.domain.speech.PlaybackStatus
 import com.assistant.domain.speech.RecordingItem
 import java.util.Locale
@@ -135,6 +137,7 @@ fun RecordingStorageContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    uiState.retention?.let { RetentionNotes(it) }
                     if (uiState.recordings.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
@@ -376,3 +379,40 @@ fun RecordingCard(
 
 
 private fun formatDate(timestamp: Long): String = formatListDateTime(timestamp)
+
+/** What is kept, for how long and why the rest stays (PLAN.md U5d), in words rather than a setting name. */
+@Composable
+private fun RetentionNotes(summary: RetentionSummary) {
+    val policyText = when (summary.policy) {
+        AudioRetentionPolicy.KEEP_FOREVER -> R.string.recordings_retention_forever
+        AudioRetentionPolicy.THIRTY_DAYS -> R.string.recordings_retention_30_days
+        AudioRetentionPolicy.DELETE_AFTER_ANALYSIS -> R.string.recordings_retention_after_analysis
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = stringResource(policyText),
+        style = MaterialTheme.typography.bodyMedium
+    )
+    summary.nextDeletionAtMs?.let { next ->
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(
+                R.string.recordings_retention_scheduled,
+                summary.expiringCount,
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(next))
+            ),
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = stringResource(R.string.recordings_retention_kept_anyway),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Text(
+        text = stringResource(R.string.recordings_retention_change),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
