@@ -93,13 +93,15 @@ class HomeViewModelTest {
     private fun viewModel(
         models: List<InstalledModel> = listOf(chatModel, speechModel),
         sessions: List<Session> = emptyList(),
-        preferences: LearningPreferences? = LearningPreferences.DEFAULT
+        preferences: LearningPreferences? = LearningPreferences.DEFAULT,
+        choices: com.assistant.testing.InMemoryRecommendationChoices? = null
     ) = HomeViewModel(
         profileRepository = FakeProfiles(),
         modelRepository = FakeModels(models),
         sessionRepository = FakeSessions(sessions),
         learningPreferencesRepository = FakeLearningPreferencesRepository(preferences),
-        dispatchers = testAppDispatchers(dispatcher)
+        dispatchers = testAppDispatchers(dispatcher),
+        choiceRepository = choices
     ).apply {
         clock = { now }
         zone = this@HomeViewModelTest.zone
@@ -121,6 +123,70 @@ class HomeViewModelTest {
         val rec = (state.recommendation as RecommendationResult.Recommended).recommendation
         assertEquals(RecommendationReason.StartingPoint(FocusArea.CLARITY_STRUCTURE), rec.reason)
         assertEquals("drill:explain_60s", rec.activity.id)
+    }
+
+    @Test
+    fun somethingElseSetsThePickAsideForTodayAndOffersTheNextBest() = runTest(dispatcher) {
+        val choices = com.assistant.testing.InMemoryRecommendationChoices()
+        val vm = viewModel(choices = choices)
+        advanceUntilIdle()
+        val first = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
+
+        vm.somethingElse()
+        advanceUntilIdle()
+
+        val saved = choices.choices.value.single()
+        assertEquals(com.assistant.domain.learning.ChoiceKind.SOMETHING_ELSE, saved.kind)
+        assertEquals(first.activity.id, saved.activityId)
+        assertEquals("the reason it was offered is kept", com.assistant.domain.learning.RecommendationChoices.reasonKey(first.reason), saved.reasonKey)
+        val next = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
+        assertTrue(next.activity.id != first.activity.id)
+        assertFalse(vm.uiState.value.restDay)
+        assertTrue(vm.uiState.value.todayPlan?.items.orEmpty().none { it.activity.id == first.activity.id })
+    }
+
+    @Test
+    fun notTodayMakesARestDayAndUndoBringsTheSuggestionBack() = runTest(dispatcher) {
+        val choices = com.assistant.testing.InMemoryRecommendationChoices()
+        val vm = viewModel(choices = choices)
+        advanceUntilIdle()
+
+        vm.notToday()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.restDay)
+
+        vm.undoNotToday()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.restDay)
+        assertTrue(choices.choices.value.isEmpty())
+    }
+
+    @Test
+    fun aChoiceFromYesterdayChangesNothingToday() = runTest(dispatcher) {
+        val yesterday = com.assistant.domain.learning.RecommendationChoice(
+            "old", "drill:explain_60s", com.assistant.domain.learning.ChoiceKind.NOT_TODAY, now - 24L * 60 * 60 * 1000
+        )
+        val vm = viewModel(choices = com.assistant.testing.InMemoryRecommendationChoices(listOf(yesterday)))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.restDay)
+        assertTrue(vm.uiState.value.recommendation is RecommendationResult.Recommended)
+    }
+
+    @Test
+    fun startingTheSuggestionIsRemembered() = runTest(dispatcher) {
+        val choices = com.assistant.testing.InMemoryRecommendationChoices()
+        val vm = viewModel(choices = choices)
+        advanceUntilIdle()
+        val pick = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
+
+        vm.activityStarted(pick.activity)
+        advanceUntilIdle()
+
+        val saved = choices.choices.value.single()
+        assertEquals(com.assistant.domain.learning.ChoiceKind.STARTED, saved.kind)
+        assertEquals(pick.activity.id, saved.activityId)
+        // Starting does not set the pick aside.
+        assertEquals(pick.activity.id, (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation.activity.id)
     }
 
     @Test

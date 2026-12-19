@@ -2,6 +2,7 @@ package com.assistant.data.learning
 
 import com.assistant.domain.learning.LearningPreferencesRepository
 import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.learning.RecommendationChoiceRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -15,6 +16,12 @@ abstract class LearningDataModule {
     @Binds
     @Singleton
     abstract fun bindLearningRepository(impl: LearningRepositoryImpl): LearningRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRecommendationChoiceRepository(
+        impl: RecommendationChoiceRepositoryImpl
+    ): RecommendationChoiceRepository
 
     @Binds
     @Singleton

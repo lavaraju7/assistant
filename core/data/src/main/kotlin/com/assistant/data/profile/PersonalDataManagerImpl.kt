@@ -58,6 +58,8 @@ class PersonalDataManagerImpl @Inject constructor(
                 val exerciseAttemptsArr = exportTable(db, "exercise_attempt")
                 val trackPreferencesArr = exportTable(db, "learning_track_preference")
                 val storiesArr = exportTable(db, "story")
+                val dismissedSkillsArr = exportTable(db, "dismissed_skill")
+                val choicesArr = exportTable(db, "recommendation_choice")
 
                 val summary = ExportSummary(
                     sessionCount = sessionsArr.length(),
@@ -126,6 +128,8 @@ class PersonalDataManagerImpl @Inject constructor(
                             put("exercise_attempts", exerciseAttemptsArr)
                             put("learning_track_preferences", trackPreferencesArr)
                             put("stories", storiesArr)
+                            put("dismissed_skills", dismissedSkillsArr)
+                            put("recommendation_choices", choicesArr)
                         }.toString(2)
                     )
                     writeJsonEntry(
@@ -197,7 +201,9 @@ class PersonalDataManagerImpl @Inject constructor(
                     "review_card",
                     "exercise_attempt",
                     "learning_track_preference",
-                    "story"
+                    "story",
+                    "dismissed_skill",
+                    "recommendation_choice"
                 )
                 for (table in personalTables) {
                     db.execSQL("DELETE FROM `$table`")

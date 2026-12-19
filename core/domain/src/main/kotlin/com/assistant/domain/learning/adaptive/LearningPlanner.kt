@@ -22,7 +22,11 @@ data class PlanDay(val date: LocalDate, val items: List<PlannedItem>) {
     val plannedMinutes: Int get() = items.sumOf { it.activity.estimatedMinutes }
 }
 
-data class LearningPlan(val days: List<PlanDay>)
+/**
+ * [reviewsWaiting] is how many reviews are due but not planned for today: at most
+ * [LearningPlanner.MAX_REVIEWS_PER_DAY] reviews go into a day, the rest wait and are shown as a count.
+ */
+data class LearningPlan(val days: List<PlanDay>, val reviewsWaiting: Int = 0)
 
 /**
  * The 7-day plan (P2.4 Task 9, decision 61, SPEC AL7). Built with [ActivityRanker] day by day:
@@ -37,6 +41,9 @@ data class LearningPlan(val days: List<PlanDay>)
  */
 object LearningPlanner {
     const val DAYS = 7
+
+    /** Most reviews planned in one day, so a long gap never becomes a long list (PLAN.md U6d). */
+    const val MAX_REVIEWS_PER_DAY = 2
     private const val PLAN_HOUR = 9L
 
     /** Minutes a day: the enabled areas' preferred minutes, averaged by their shares of the split. */
@@ -71,8 +78,11 @@ object LearningPlanner {
                 val candidates = input.activities.filter { it.id !in picked }
                     .filter { items.isEmpty() || it.estimatedMinutes <= remaining }
                 if (candidates.isEmpty()) break
+                // Past the day's review limit the rest of the day is planned without due reviews.
+                val reviewsToday = items.count { it.reason is RecommendationReason.ReviewDue }
+                val cardsForPick = if (reviewsToday >= MAX_REVIEWS_PER_DAY) emptyList() else cards
                 val result = ActivityRanker.recommend(
-                    input.copy(activities = candidates, exerciseAttempts = attempts, sessions = sessions, reviewCards = cards, nowMs = at, planFocus = focus)
+                    input.copy(activities = candidates, exerciseAttempts = attempts, sessions = sessions, reviewCards = cardsForPick, nowMs = at, planFocus = focus)
                 )
                 val rec = (result as? RecommendationResult.Recommended)?.recommendation ?: break
                 items += PlannedItem(rec.activity, rec.reason)
@@ -92,7 +102,13 @@ object LearningPlanner {
         val todayEnd = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val doneToday = practisedBetween(input, todayStart, todayEnd)
         val first = days.first().let { day -> day.copy(items = day.items.map { it.copy(done = it.activity.id in doneToday) }) }
-        return LearningPlan(listOf(first) + days.drop(1))
+        val dismissed = input.skills.filter { it.isDismissed }.map { it.id }.toSet()
+        val trained = input.activities.flatMap { it.targetSkills }.toSet()
+        val dueSkills = input.reviewCards
+            .filter { it.nextReviewDue <= input.nowMs && it.skillId !in dismissed && it.skillId in trained }
+            .map { it.skillId }.toSet()
+        val plannedToday = first.items.mapNotNull { (it.reason as? RecommendationReason.ReviewDue)?.skillId }.toSet()
+        return LearningPlan(listOf(first) + days.drop(1), reviewsWaiting = (dueSkills - plannedToday).size)
     }
 
     /**

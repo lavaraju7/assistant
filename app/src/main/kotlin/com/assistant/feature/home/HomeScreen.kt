@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -124,10 +125,31 @@ fun HomeScreen(
             if (uiState.isFirstTime) SetupCard(onOpenPriorities)
             // Today first (P3.5, HP1): the pick, the rest of today's plan, the weaknesses; the
             // baseline card appears only when it is needed (start, continue, repeat due).
-            uiState.recommendation?.let { TodayCard(it, onStartActivity) }
-            val upNextId = ((uiState.recommendation as? com.assistant.domain.learning.RecommendationResult.Recommended)
-                ?.recommendation?.activity?.id)
-            uiState.todayPlan?.let { TodayPlanCard(it, upNextId, onOpenPlan) }
+            if (uiState.restDay) {
+                RestDayCard(onUndo = viewModel::undoNotToday)
+            } else {
+                uiState.recommendation?.let {
+                    TodayCard(
+                        result = it,
+                        onStart = { activity ->
+                            viewModel.activityStarted(activity)
+                            onStartActivity(activity)
+                        },
+                        onNotToday = viewModel::notToday,
+                        onSomethingElse = viewModel::somethingElse
+                    )
+                }
+                val upNextId = ((uiState.recommendation as? com.assistant.domain.learning.RecommendationResult.Recommended)
+                    ?.recommendation?.activity?.id)
+                uiState.todayPlan?.let { TodayPlanCard(it, upNextId, onOpenPlan) }
+            }
+            if (uiState.reviewsWaiting > 0) {
+                Text(
+                    pluralStringResource(R.plurals.home_reviews_waiting, uiState.reviewsWaiting, uiState.reviewsWaiting),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             uiState.weaknessPlan?.let { HomeWeaknessCard(it, onOpenPlan) }
             BaselineCard(uiState.baseline, uiState.baselineRepeatDue, onOpenBaseline)
             StoriesRow(onOpenStories)
@@ -280,7 +302,28 @@ private fun BaselineCard(baseline: com.assistant.domain.baseline.BaselineProgres
 }
 
 @Composable
-private fun TodayCard(result: RecommendationResult, onStart: (PracticeActivity) -> Unit) {
+private fun RestDayCard(onUndo: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Text(stringResource(R.string.home_rest_day_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.home_rest_day_body), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onUndo) { Text(stringResource(R.string.home_rest_day_undo)) }
+        }
+    }
+}
+
+@Composable
+private fun TodayCard(
+    result: RecommendationResult,
+    onStart: (PracticeActivity) -> Unit,
+    onNotToday: () -> Unit,
+    onSomethingElse: () -> Unit
+) {
     // Flat card: an elevated card's shadow shows through this translucent colour (seen on device).
     Card(
         shape = MaterialTheme.shapes.extraLarge,
@@ -304,7 +347,7 @@ private fun TodayCard(result: RecommendationResult, onStart: (PracticeActivity) 
             }
             Spacer(Modifier.height(10.dp))
             when (result) {
-                is RecommendationResult.Recommended -> RecommendedBody(result, onStart)
+                is RecommendationResult.Recommended -> RecommendedBody(result, onStart, onNotToday, onSomethingElse)
                 is RecommendationResult.NothingEligible -> Text(
                     stringResource(if (result.missingRoles.isNotEmpty()) R.string.home_today_none_missing else R.string.home_today_none),
                     style = MaterialTheme.typography.bodyMedium
@@ -315,7 +358,12 @@ private fun TodayCard(result: RecommendationResult, onStart: (PracticeActivity) 
 }
 
 @Composable
-private fun RecommendedBody(result: RecommendationResult.Recommended, onStart: (PracticeActivity) -> Unit) {
+private fun RecommendedBody(
+    result: RecommendationResult.Recommended,
+    onStart: (PracticeActivity) -> Unit,
+    onNotToday: () -> Unit,
+    onSomethingElse: () -> Unit
+) {
     val rec = result.recommendation
     Text(rec.activity.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
@@ -336,6 +384,10 @@ private fun RecommendedBody(result: RecommendationResult.Recommended, onStart: (
         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.home_today_start))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = onNotToday) { Text(stringResource(R.string.home_today_not_today)) }
+        TextButton(onClick = onSomethingElse) { Text(stringResource(R.string.home_today_something_else)) }
     }
 }
 

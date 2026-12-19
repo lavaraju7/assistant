@@ -15,7 +15,14 @@ import com.assistant.domain.learning.PracticeStatsCalculator
 import com.assistant.domain.learning.ProgressAggregator
 import com.assistant.domain.learning.ProgressOverview
 import com.assistant.domain.learning.RankingInput
+import com.assistant.domain.learning.ChoiceKind
+import com.assistant.domain.learning.RecommendationChoice
+import com.assistant.domain.learning.RecommendationChoiceRepository
+import com.assistant.domain.learning.RecommendationChoices
+import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
+import com.assistant.domain.practice.PracticeActivity
+import kotlinx.coroutines.flow.first
 import com.assistant.domain.learning.ReviewCard
 import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.adaptive.ContextWeaknesses
@@ -72,7 +79,11 @@ data class HomeUiState(
     /** The weakness plan from the latest baseline (P3.4); null until a baseline is finished (HP3). */
     val weaknessPlan: com.assistant.domain.plan.WeaknessPlan? = null,
     /** Recordings whose analysis the app being killed cut short, newest first (PLAN.md U2d). */
-    val interruptedTakes: List<com.assistant.domain.practice.PendingAnalysis> = emptyList()
+    val interruptedTakes: List<com.assistant.domain.practice.PendingAnalysis> = emptyList(),
+    /** The user said "Not today": no suggestion until tomorrow (PLAN.md U6a). */
+    val restDay: Boolean = false,
+    /** Reviews that are due but not in today's plan, waiting their turn (PLAN.md U6d). */
+    val reviewsWaiting: Int = 0
 ) {
     /** Progress is shown once there is something to show: practice done or a level measured. */
     val showProgress: Boolean
@@ -102,7 +113,8 @@ class HomeViewModel @Inject constructor(
     private val residencyManager: ModelResidencyManager? = null,
     private val loadWeaknessPlan: com.assistant.domain.plan.LoadWeaknessPlanUseCase? = null,
     private val dispatchers: AppDispatchers,
-    private val pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null
+    private val pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null,
+    private val choiceRepository: RecommendationChoiceRepository? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -127,11 +139,13 @@ class HomeViewModel @Inject constructor(
                 }
             } ?: flowOf(LearningData(emptyList(), emptyList(), emptyList()))
 
-            combine(baseFlow, learningFlow, ::Pair)
+            val choicesFlow = choiceRepository?.observe() ?: flowOf(emptyList())
+
+            combine(baseFlow, learningFlow, choicesFlow) { base, learning, choices -> Triple(base, learning, choices) }
                 // One recording changes skills, attempts and sessions in a burst; rebuild once per
                 // burst, off the main thread (O8).
                 .conflate()
-                .map { (base, learning) ->
+                .map { (base, learning, choices) ->
                     // Observations have no stream; they change together with skills, which do.
                     val observations = learningRepository?.getAllObservations().orEmpty()
                     // Open weakness plan items steer the pick (P3.4, WP4); none without a baseline.
@@ -142,7 +156,7 @@ class HomeViewModel @Inject constructor(
                     } catch (e: Exception) {
                         null
                     }
-                    build(base, learning, observations, weakness)
+                    build(base, learning, observations, weakness, choices)
                 }
                 .flowOn(dispatchers.default) // where Home is rebuilt (O8)
                 // The interrupted takes are loaded separately and kept across rebuilds.
@@ -176,7 +190,8 @@ class HomeViewModel @Inject constructor(
         base: BaseData,
         learning: LearningData,
         observations: List<com.assistant.domain.learning.SkillObservation>,
-        weakness: com.assistant.domain.plan.WeaknessPlan?
+        weakness: com.assistant.domain.plan.WeaknessPlan?,
+        choices: List<RecommendationChoice>
     ): HomeUiState {
         val now = clock()
         val baseline = BaselineProgress.from(learning.attempts)
@@ -198,10 +213,17 @@ class HomeViewModel @Inject constructor(
             contextWeaknesses = ContextWeaknesses.from(learning.skills, observations, base.sessions),
             planFocus = weakness?.focus().orEmpty()
         )
-        val recommendation = ActivityRanker.recommend(rankingInput)
+        // What the user set aside today is not offered again today; "Not today" offers nothing (U6a).
+        val setAside = RecommendationChoices.setAsideToday(choices, now, zone)
+        val restDay = RecommendationChoices.isRestDay(choices, now, zone)
+        val recommendation = ActivityRanker.recommend(
+            rankingInput.copy(activities = rankingInput.activities.filter { it.id !in setAside })
+        )
         // Today's plan is the first day of the same plan as the Your plan screen (P3.5, HP2).
-        val todayPlan = com.assistant.domain.learning.adaptive.LearningPlanner.plan(rankingInput, zone).days.first()
-            .takeIf { it.items.isNotEmpty() }
+        val fullPlan = RecommendationChoices.applyToPlan(
+            com.assistant.domain.learning.adaptive.LearningPlanner.plan(rankingInput, zone), choices, now, zone
+        )
+        val todayPlan = fullPlan.days.first().takeIf { it.items.isNotEmpty() }
         val requiredRoles = (recommendation as? RecommendationResult.Recommended)
             ?.recommendation?.requiredModelRoles.orEmpty()
 
@@ -227,8 +249,52 @@ class HomeViewModel @Inject constructor(
             baseline = baseline,
             baselineRepeatDue = baseline.isRepeatDue(now),
             todayPlan = todayPlan,
-            weaknessPlan = weakness
+            weaknessPlan = weakness,
+            restDay = restDay,
+            reviewsWaiting = fullPlan.reviewsWaiting
         )
+    }
+
+    /** "Not today": no suggestion until tomorrow. The reason it was offered is kept with the answer. */
+    fun notToday() = recordChoice(ChoiceKind.NOT_TODAY)
+
+    /** "Something else": this one is set aside for today and the next best is offered. */
+    fun somethingElse() = recordChoice(ChoiceKind.SOMETHING_ELSE)
+
+    /** Takes "Not today" back. */
+    fun undoNotToday() {
+        val repo = choiceRepository ?: return
+        viewModelScope.launch {
+            val now = clock()
+            repo.observe().first()
+                .filter { it.kind == ChoiceKind.NOT_TODAY && RecommendationChoices.isRestDay(listOf(it), now, zone) }
+                .forEach { repo.remove(it.id) }
+        }
+    }
+
+    /** Remembers that the user started [activity] from today's suggestion (PLAN.md U6b). */
+    fun activityStarted(activity: PracticeActivity) {
+        val reason = (_uiState.value.recommendation as? RecommendationResult.Recommended)
+            ?.recommendation?.takeIf { it.activity.id == activity.id }?.reason
+        recordChoice(ChoiceKind.STARTED, activity.id, reason)
+    }
+
+    private fun recordChoice(kind: ChoiceKind, activityId: String? = null, reason: RecommendationReason? = null) {
+        val repo = choiceRepository ?: return
+        val pick = (_uiState.value.recommendation as? RecommendationResult.Recommended)?.recommendation
+        val id = activityId ?: pick?.activity?.id ?: return
+        val why = reason ?: pick?.reason
+        viewModelScope.launch {
+            repo.record(
+                RecommendationChoice(
+                    id = java.util.UUID.randomUUID().toString(),
+                    activityId = id,
+                    kind = kind,
+                    at = clock(),
+                    reasonKey = why?.let { RecommendationChoices.reasonKey(it) }.orEmpty()
+                )
+            )
+        }
     }
 
     private fun greetingAt(nowMs: Long): Greeting = when (Instant.ofEpochMilli(nowMs).atZone(zone).hour) {

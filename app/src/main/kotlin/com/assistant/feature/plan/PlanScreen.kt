@@ -86,6 +86,15 @@ fun PlanScreen(
                 state.since?.let { since -> item { SinceLastPracticeCard(since) } }
                 if (state.reviewDue) item { WeeklyReviewCard(weakness) }
             }
+            if (state.reviewsWaiting > 0) {
+                item {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(R.plurals.home_reviews_waiting, state.reviewsWaiting, state.reviewsWaiting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             item { TimeTodayChips(state.todayMinutes, PlanUiState.TIME_CHOICES, viewModel::selectTodayMinutes) }
             plan.days.forEachIndexed { index, day ->
                 item(key = day.date.toString()) { DayHeader(day, index) }
@@ -96,7 +105,16 @@ fun PlanScreen(
                     }
                 }
                 items(day.items, key = { "${day.date}-${it.activity.id}" }) { item ->
-                    PlanItemCard(item, onStart = { onStartActivity(item.activity) })
+                    PlanItemCard(
+                        item = item,
+                        onStart = {
+                            viewModel.started(item.activity, item)
+                            onStartActivity(item.activity)
+                        },
+                        // Only today's open items can be skipped or moved.
+                        onSkip = if (index == 0 && !item.done) ({ viewModel.skipToday(item.activity, item) }) else null,
+                        onMove = if (index == 0 && !item.done) ({ viewModel.moveToTomorrow(item.activity, item) }) else null
+                    )
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -123,7 +141,7 @@ private fun DayHeader(day: PlanDay, index: Int) {
 }
 
 @Composable
-private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit) {
+private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit, onSkip: (() -> Unit)?, onMove: (() -> Unit)?) {
     ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -135,6 +153,12 @@ private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit) {
                 )
                 Text(reasonText(item.reason), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onSkip != null && onMove != null) {
+                    Row {
+                        androidx.compose.material3.TextButton(onClick = onSkip) { Text(stringResource(R.string.plan_skip_today)) }
+                        androidx.compose.material3.TextButton(onClick = onMove) { Text(stringResource(R.string.plan_move_tomorrow)) }
+                    }
+                }
             }
             if (item.done) {
                 Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.plan_done),

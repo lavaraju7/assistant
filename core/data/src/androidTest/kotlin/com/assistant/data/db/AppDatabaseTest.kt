@@ -713,6 +713,30 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun testMigration9To10KeepsDataAndAddsRecommendationChoices() {
+        val testDbName = "test_migration_9_10.db"
+        context.deleteDatabase(testDbName)
+
+        val dbV9 = migrationHelper.createDatabase(testDbName, 9)
+        dbV9.execSQL("INSERT INTO dismissed_skill (skill_id, dismissed_at) VALUES ('clarity', 2000)")
+        dbV9.close()
+
+        val dbV10 = migrationHelper.runMigrationsAndValidate(testDbName, 10, true, AppDatabase.MIGRATION_9_10)
+        dbV10.query("SELECT dismissed_at FROM dismissed_skill WHERE skill_id = 'clarity'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(2000L, c.getLong(0))
+        }
+        dbV10.execSQL("INSERT INTO recommendation_choice (id, activity_id, kind, at, reason_key) VALUES ('c1', 'drill:no_fillers', 'NOT_TODAY', 3000, 'WeakSkill')")
+        dbV10.query("SELECT kind, reason_key FROM recommendation_choice WHERE id = 'c1'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("NOT_TODAY", c.getString(0))
+            assertEquals("WeakSkill", c.getString(1))
+        }
+        dbV10.close()
+        context.deleteDatabase(testDbName)
+    }
+
+    @Test
     fun testADismissedSkillStaysDismissedWhenTheSkillIsRewrittenAndClearsWithEverythingElse() = runBlocking {
         val repo = com.assistant.data.learning.LearningRepositoryImpl(
             database.skillDao(), database.memoryDao(), database.reviewCardDao(), database.exerciseAttemptDao(),

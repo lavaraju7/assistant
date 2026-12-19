@@ -5,10 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
 import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.learning.ChoiceKind
 import com.assistant.domain.learning.RankingInput
+import com.assistant.domain.learning.RecommendationChoice
+import com.assistant.domain.learning.RecommendationChoiceRepository
+import com.assistant.domain.learning.RecommendationChoices
+import com.assistant.domain.practice.PracticeActivity
 import com.assistant.domain.learning.adaptive.ContextWeaknesses
 import com.assistant.domain.learning.adaptive.LearningPlan
 import com.assistant.domain.learning.adaptive.LearningPlanner
+import com.assistant.domain.learning.adaptive.PlannedItem
 import com.assistant.domain.plan.LoadWeaknessPlanUseCase
 import com.assistant.domain.plan.SinceLastPractice
 import com.assistant.domain.plan.WeaknessPlan
@@ -39,7 +45,9 @@ data class PlanUiState(
     /** The "since your last practice" card (WP5); null without a baseline or any practice since. */
     val since: SinceLastPractice? = null,
     /** Minutes chosen for today, or null for the usual budget. Held here only, never saved (WP5). */
-    val todayMinutes: Int? = null
+    val todayMinutes: Int? = null,
+    /** Reviews that are due but not planned for today (PLAN.md U6d). */
+    val reviewsWaiting: Int = 0
 ) {
     companion object {
         /** The "time today" choices; the usual budget is the fourth. */
@@ -57,7 +65,8 @@ class PlanViewModel @Inject constructor(
     private val sessionRepository: SessionRepository? = null,
     private val modelRepository: ModelRepository? = null,
     private val learningPreferencesRepository: LearningPreferencesRepository? = null,
-    private val loadWeaknessPlan: LoadWeaknessPlanUseCase? = null
+    private val loadWeaknessPlan: LoadWeaknessPlanUseCase? = null,
+    private val choiceRepository: RecommendationChoiceRepository? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -68,6 +77,30 @@ class PlanViewModel @Inject constructor(
     val uiState: StateFlow<PlanUiState> = _uiState.asStateFlow()
 
     private val todayMinutes = MutableStateFlow<Int?>(null)
+
+    /** Skips [activity] today: it leaves today's list and is not offered again today (PLAN.md U6c). */
+    fun skipToday(activity: PracticeActivity, item: PlannedItem) = record(activity, ChoiceKind.SKIPPED_IN_PLAN, item.reason)
+
+    /** Moves [activity] from today to tomorrow. */
+    fun moveToTomorrow(activity: PracticeActivity, item: PlannedItem) = record(activity, ChoiceKind.MOVED_TO_TOMORROW, item.reason)
+
+    /** Remembers that the user started [activity] from the plan (PLAN.md U6b). */
+    fun started(activity: PracticeActivity, item: PlannedItem) = record(activity, ChoiceKind.STARTED, item.reason)
+
+    private fun record(activity: PracticeActivity, kind: ChoiceKind, reason: com.assistant.domain.learning.RecommendationReason) {
+        val repo = choiceRepository ?: return
+        viewModelScope.launch {
+            repo.record(
+                RecommendationChoice(
+                    id = java.util.UUID.randomUUID().toString(),
+                    activityId = activity.id,
+                    kind = kind,
+                    at = clock(),
+                    reasonKey = RecommendationChoices.reasonKey(reason)
+                )
+            )
+        }
+    }
 
     /** Plans today for [minutes] (one of [PlanUiState.TIME_CHOICES]), or the usual budget for null. */
     fun selectTodayMinutes(minutes: Int?) {
@@ -82,13 +115,18 @@ class PlanViewModel @Inject constructor(
                 learningRepository.getExerciseAttemptsFlow()
             ) { skills, cards, attempts -> Triple(skills, cards, attempts) }
 
+            val settings = combine(
+                learningPreferencesRepository?.observe() ?: flowOf(null),
+                todayMinutes,
+                choiceRepository?.observe() ?: flowOf(emptyList())
+            ) { saved, minutes, choices -> Triple(saved, minutes, choices) }
+
             combine(
                 learning,
                 sessionRepository?.getAllSessions() ?: flowOf(emptyList()),
                 modelRepository?.getInstalledModels() ?: flowOf(emptyList()),
-                learningPreferencesRepository?.observe() ?: flowOf(null),
-                todayMinutes
-            ) { (skills, cards, attempts), sessions, models, saved, minutes ->
+                settings
+            ) { (skills, cards, attempts), sessions, models, (saved, minutes, choices) ->
                 val preferences = saved ?: LearningPreferences.DEFAULT
                 val input = RankingInput(
                     preferences = preferences,
@@ -112,8 +150,9 @@ class PlanViewModel @Inject constructor(
                 // With open plan items the ranker favours their drills (WP4); without a baseline
                 // the plan is exactly the one it always was.
                 val ranked = input.copy(planFocus = weakness?.focus().orEmpty())
+                val builtPlan = LearningPlanner.plan(ranked, zone, todayMinutes = minutes)
                 PlanUiState(
-                    plan = LearningPlanner.plan(ranked, zone, todayMinutes = minutes),
+                    plan = RecommendationChoices.applyToPlan(builtPlan, choices, clock(), zone),
                     dailyMinutes = LearningPlanner.dailyBudget(preferences),
                     isLoading = false,
                     weaknessPlan = weakness,
@@ -123,7 +162,8 @@ class PlanViewModel @Inject constructor(
                     } else {
                         null
                     },
-                    todayMinutes = minutes
+                    todayMinutes = minutes,
+                    reviewsWaiting = builtPlan.reviewsWaiting
                 )
             }.collect { _uiState.value = it }
         }

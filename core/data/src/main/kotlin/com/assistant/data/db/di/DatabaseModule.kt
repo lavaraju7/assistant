@@ -10,6 +10,7 @@ import com.assistant.data.db.dao.DocumentDao
 import com.assistant.data.db.dao.ExerciseAttemptDao
 import com.assistant.data.db.dao.InstalledModelDao
 import com.assistant.data.db.dao.LearningPreferenceDao
+import com.assistant.data.db.dao.RecommendationChoiceDao
 import com.assistant.data.db.dao.MemoryDao
 import com.assistant.data.db.dao.RecordingDao
 import com.assistant.data.db.dao.ReviewCardDao
@@ -58,11 +59,15 @@ object DatabaseModule {
                 AppDatabase.MIGRATION_5_6,
                 AppDatabase.MIGRATION_6_7,
                 AppDatabase.MIGRATION_7_8,
-                AppDatabase.MIGRATION_8_9
+                AppDatabase.MIGRATION_8_9,
+                AppDatabase.MIGRATION_9_10
             )
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .build()
     }
+
+    @Provides
+    fun provideRecommendationChoiceDao(database: AppDatabase): RecommendationChoiceDao = database.recommendationChoiceDao()
 
     @Provides
     fun provideUserProfileDao(database: AppDatabase): UserProfileDao = database.userProfileDao()

@@ -148,4 +148,35 @@ class LearningPlannerTest {
     fun theSameInputGivesTheSamePlan() {
         assertEquals(LearningPlanner.plan(input(), zone), LearningPlanner.plan(input(), zone))
     }
+
+    @Test
+    fun manyOverdueReviewsAreCappedEachDayAndTheRestAreCounted() {
+        val skillIds = listOf("transitions", "logical_structure", "grammar", "storytelling", "clarity")
+        val skills = skillIds.map { Skill(it, SkillCategory.COMMUNICATION, it, level = 3.0, isProvisional = false, observationCount = 4, sessionCount = 3) }
+        val cards = skillIds.map { ReviewCard("c-$it", it, nextReviewDue = now - 20 * day) }
+
+        val plan = LearningPlanner.plan(input(cards = cards, skills = skills), zone)
+
+        for (d in plan.days) {
+            val reviews = d.items.count { it.reason is RecommendationReason.ReviewDue }
+            assertTrue("${d.date} has $reviews reviews", reviews <= LearningPlanner.MAX_REVIEWS_PER_DAY)
+        }
+        val plannedToday = plan.days.first().items.count { it.reason is RecommendationReason.ReviewDue }
+        assertTrue("today has a review", plannedToday >= 1)
+        assertTrue("reviews are waiting", plan.reviewsWaiting > 0)
+        assertTrue("planned and waiting are the due skills", plannedToday + plan.reviewsWaiting <= skillIds.size)
+    }
+
+    @Test
+    fun noOverdueReviewsMeansNothingWaiting() {
+        assertEquals(0, LearningPlanner.plan(input(), zone).reviewsWaiting)
+    }
+
+    @Test
+    fun aDismissedSkillsReviewIsNotCountedAsWaiting() {
+        val dismissed = Skill("transitions", SkillCategory.COMMUNICATION, "Transitions", level = 3.0, isProvisional = false,
+            observationCount = 4, sessionCount = 3, isDismissed = true)
+        val cards = listOf(ReviewCard("c1", "transitions", nextReviewDue = now - day))
+        assertEquals(0, LearningPlanner.plan(input(cards = cards, skills = listOf(dismissed)), zone).reviewsWaiting)
+    }
 }

@@ -17,6 +17,7 @@ import com.assistant.data.db.dao.SessionDao
 import com.assistant.data.db.dao.SkillDao
 import com.assistant.data.db.dao.SpeechObservationDao
 import com.assistant.data.db.dao.SpeechReportDao
+import com.assistant.data.db.dao.RecommendationChoiceDao
 import com.assistant.data.db.dao.StoryDao
 import com.assistant.data.db.dao.TranscriptWordDao
 import com.assistant.data.db.dao.TurnDao
@@ -25,6 +26,7 @@ import com.assistant.data.db.entity.AssessmentEntity
 import com.assistant.data.db.entity.ChunkEntity
 import com.assistant.data.db.entity.ChunkFtsEntity
 import com.assistant.data.db.entity.DismissedSkillEntity
+import com.assistant.data.db.entity.RecommendationChoiceEntity
 import com.assistant.data.db.entity.DocumentEntity
 import com.assistant.data.db.entity.ExerciseAttemptEntity
 import com.assistant.data.db.entity.InstalledModelEntity
@@ -65,7 +67,8 @@ import com.assistant.data.db.entity.UserProfileEntity
         ExerciseAttemptEntity::class,
         LearningTrackPreferenceEntity::class,
         StoryEntity::class,
-        DismissedSkillEntity::class
+        DismissedSkillEntity::class,
+        RecommendationChoiceEntity::class
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
@@ -88,12 +91,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseAttemptDao(): ExerciseAttemptDao
     abstract fun learningPreferenceDao(): LearningPreferenceDao
     abstract fun storyDao(): StoryDao
+    abstract fun recommendationChoiceDao(): RecommendationChoiceDao
 
     companion object {
         const val DATABASE_NAME = "assistant.db"
 
         /** The one place the schema version lives; exports record it too (F23). */
-        const val SCHEMA_VERSION = 9
+        const val SCHEMA_VERSION = 10
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -401,6 +405,23 @@ abstract class AppDatabase : RoomDatabase() {
                         PRIMARY KEY(`skill_id`)
                     )
                 """.trimIndent())
+            }
+        }
+
+        /** U6: what the user did with a recommendation or a plan item (decision 115). */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `recommendation_choice` (
+                        `id` TEXT NOT NULL,
+                        `activity_id` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `at` INTEGER NOT NULL,
+                        `reason_key` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recommendation_choice_at` ON `recommendation_choice` (`at`)")
             }
         }
     }

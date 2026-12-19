@@ -376,6 +376,17 @@
     <string name="chart_direction_down">going down</string>
     <string name="chart_direction_level">staying level</string>
     <string name="replay_waveform_description">Sound of your recording, with pauses shaded. Tap a point to play from there.</string>
+    <string name="home_today_not_today">Not today</string>
+    <string name="home_today_something_else">Something else</string>
+    <string name="home_rest_day_title">Taking today off</string>
+    <string name="home_rest_day_body">No suggestions until tomorrow. Your plan and progress are kept.</string>
+    <string name="home_rest_day_undo">Undo</string>
+    <plurals name="home_reviews_waiting">
+        <item quantity="one">%1$d more review is due. It will come in over the next days.</item>
+        <item quantity="other">%1$d more reviews are due. They will come in over the next days.</item>
+    </plurals>
+    <string name="plan_skip_today">Skip today</string>
+    <string name="plan_move_tomorrow">Move to tomorrow</string>
     <string name="settings_retention_label">Audio File Retention</string>
     <string name="settings_retention_desc">Control how long encrypted audio recordings remain stored on your device. Transcripts and speech metrics are always kept.</string>
     <string name="settings_retention_forever">Keep forever</string>

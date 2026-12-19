@@ -245,3 +245,14 @@ class FakeLanguageProfileRepository(
 ) : com.assistant.domain.lens.LanguageProfileRepository {
     override suspend fun profileFor(languageCode: String) = profiles[languageCode]
 }
+
+/** In-memory [com.assistant.domain.learning.RecommendationChoiceRepository] for ViewModel tests. */
+class InMemoryRecommendationChoices(
+    initial: List<com.assistant.domain.learning.RecommendationChoice> = emptyList()
+) : com.assistant.domain.learning.RecommendationChoiceRepository {
+    val choices = MutableStateFlow(initial)
+    override fun observe(): Flow<List<com.assistant.domain.learning.RecommendationChoice>> = choices
+    override suspend fun record(choice: com.assistant.domain.learning.RecommendationChoice) { choices.value = choices.value + choice }
+    override suspend fun remove(id: String) { choices.value = choices.value.filterNot { it.id == id } }
+    override suspend fun clearAll() { choices.value = emptyList() }
+}
