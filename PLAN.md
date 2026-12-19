@@ -188,6 +188,20 @@ Principle: engagement here means the person can see that practising works, never
 - Nothing in Phase 3 or Phase 4 has been seen on a phone yet; U0 may change the order or the content of U1, U4 and U5.
 - First-run model download is about 2.6 GB on Wi-Fi (chat 2.4 GB, Whisper 153 MB, embeddings 35 MB, VAD 0.6 MB, plus 49 MB for the optional timing model, as Model Management shows); setup must survive the app being killed, which U1 has to prove on a device.
 
+## Phase 5 — Visual redesign (direction approved 2026-12-19)
+
+Source: the redesign mockups the owner approved with refinements ([docs/ux/mockups/2026-12-19-redesign-mockups.pdf](docs/ux/mockups/2026-12-19-redesign-mockups.pdf)) and the specification written from that review, [docs/ux/DESIGN-SPEC.md](docs/ux/DESIGN-SPEC.md) (decision 122). The spec holds the tokens, navigation, component contracts, screen layouts for tablet and phone, and acceptance criteria; this section only orders the work.
+
+| Step | Task | Done when |
+|------|------|-----------|
+| V0 | Design: refresh the mockups with the owner's refinements, phone layouts for the five core screens, mockups for the screens in spec 6.6, a dark-theme sheet (spec section 9) | Owner has reviewed them |
+| V1 | Foundation: tokens in `ui/theme` (light and dark), bundled heading font within 200 KB, the section 4 components with previews, navigation as Home, Learn, Practice, Improve with a profile control | Spec phase 1 checks: `ContrastTest` covers every spec 2.2 pair, route-to-tab test, APK size difference recorded |
+| V2 | Core: Home (states A, B, C), Practice, Recording, Feedback | Spec 6.1 to 6.4 acceptance lists |
+| V3 | Learning intelligence: Progress, recommendations, baseline screens, story bank, plan | Spec 6.5 and its 6.6 rows |
+| V4 | Supporting: Learn and library, profile and learning memory, settings and model management, onboarding | The remaining 6.6 rows |
+
+V1 may start once the owner accepts DESIGN-SPEC.md; V2 waits for V0. Domain rules a screen needs (for example the "not comparable" condition in spec 6.4) ship first in `:core:domain` with JVM tests.
+
 ## Open device checks
 
 Phase 3 and dictation checks, and the older speech checks, are listed under *Pending device verification* in PROGRESS.md. They are part of U0.

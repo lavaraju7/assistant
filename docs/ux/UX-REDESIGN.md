@@ -4,7 +4,14 @@
 **Purpose:** Screen-by-screen UX redesign blueprint and implementation
 acceptance criteria.\
 **Status:** Proposed specification. Validate against the current Android
-build before implementation.
+build before implementation.\
+**Update 2026-12-19:** The owner approved the redesign mockups
+([mockups/2026-12-19-redesign-mockups.pdf](mockups/2026-12-19-redesign-mockups.pdf))
+as the visual source of truth. Look, layout, design tokens, component
+contracts and tablet and phone layouts are now specified in
+[DESIGN-SPEC.md](DESIGN-SPEC.md), which wins on look and layout. This
+document still describes behaviour. Section 2 below is updated to the
+approved navigation.
 
 > Scope note: The earlier repository review identified product-level
 > risks and several device-testing observations, but did not establish a
@@ -36,26 +43,17 @@ build before implementation.
 
 ## 2. Proposed information architecture
 
-Primary navigation:
+Primary navigation (approved 2026-12-19, see DESIGN-SPEC.md section 3):
 
-  -----------------------------------------------------------------------
-  Destination             Purpose                 Primary action
-  ----------------------- ----------------------- -----------------------
-  Home                    Daily learning overview Start recommended
-                                                  practice
+| Destination | Purpose | Holds |
+|---|---|---|
+| Home | Daily recommendation and learning overview | Weekly objective, today's exercise, learning progress, upcoming practice |
+| Learn | Learning material | Knowledge library and documents, coaching packs, communication techniques |
+| Practice | Speaking practice | Speaking exercises, AI conversation, baseline, story bank, drills, session history |
+| Improve | Progress and insight | Progress and skill trends, how it is going, communication profile, native-language lens |
 
-  Practice                Exercises and speaking  Choose or continue
-                          sessions                exercise
-
-  Progress                Trends and learning     Review a skill
-                          insights                
-
-  Library                 Imported and curated    Open material
-                          learning material       
-
-  Profile / Settings      Goals, memory, models,  Configure preferences
-                          privacy                 
-  -----------------------------------------------------------------------
+Profile and Settings are reached from a profile control (the bottom of
+the navigation rail, or the header on phones), not a fifth destination.
 
 Use consistent destination icons and labels. Do not use back-arrow icons
 as primary destination icons. Back navigation belongs to the navigation

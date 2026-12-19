@@ -61,6 +61,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | Native-language lens presentation (owner review 3): each pattern shows possible influence, evidence observed, confidence with its reason and a suggested exercise, possible ones first; read-aloud and AI results are always low confidence; the profile wording rule is wider (decision 118) | 2026-12-19 | `LensFindingTest` (7), `LensTest` (+1); layout on a device pending |
 | Speaking targets (owner review 4): pace range and filler limit are set under Settings, Learning, shown as starting points with the user's usual values from 5 measured recordings; the plan and the four-week measure use them (decision 119) | 2026-12-19 | `SpeakingTargetsTest` (8), `WeaknessPlanTest` (+2), `SettingsViewModelTest` (+2); sliders on a device pending |
 | Dictation (owner review 5): fixed a field's mic being able to end a background Practice recording (decision 120); the wait after stopping now says "Writing…" and is announced; a written device check for all six concerns in `docs/device-checks/dictation.md` | 2026-12-19 | `DictationControllerTest` (+2, both failed before the fix); the device check needs models and a voice: pending |
+| Redesign review: the owner approved the mockup direction with refinements; wrote docs/ux/DESIGN-SPEC.md (tokens light and dark with computed contrast, typography and font budget, spacing, breakpoints, navigation, 20 component contracts, the learning loop, Home, Practice, Recording, Feedback and Progress for tablet and phone, content and acceptance for the nine screens not yet mocked up, phases); mockup PDF kept in docs/ux/mockups; UX-REDESIGN.md points to it; PLAN.md Phase 5 (decision 122) | 2026-12-19 | Documentation only; no code changed |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -178,5 +179,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. Owner: look at the redesign mockups (Home, Practice, Recording and feedback, Progress in the new warm palette) before any Compose change; accept or change the engagement proposal in PLAN.md (step 31); walk the tablet through the pending device checks below (step 10), including the owner-review fixes: the story golden set needs the chat model on the tablet.
+1. Owner: accept or change docs/ux/DESIGN-SPEC.md (then V1, the design foundation, can start); V0, the refreshed and phone mockups, comes before V2. Still open: the engagement proposal in PLAN.md (step 31) and the pending device checks below, including the story golden set, which needs the chat model on the tablet.
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.
