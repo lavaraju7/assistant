@@ -132,6 +132,8 @@ fun stageLabel(stage: ProcessingStage): Int = when (stage) {
     ProcessingStage.WRITING_FEEDBACK -> R.string.stage_writing_feedback
     ProcessingStage.CHECKING_FEEDBACK -> R.string.stage_checking_feedback
     ProcessingStage.SAVING_FEEDBACK -> R.string.stage_saving_feedback
+    ProcessingStage.DOWNLOADING_MODEL -> R.string.stage_downloading_model
+    ProcessingStage.CHECKING_MODEL -> R.string.stage_checking_model
 }
 
 @StringRes

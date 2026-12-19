@@ -2,7 +2,8 @@ package com.assistant.domain.common
 
 /**
  * The steps between stopping a recording and reading its feedback (PLAN.md U2b, UX redesign 3.5).
- * Speech analysis runs the first six, AI feedback the last four; each is shown as its own list.
+ * Speech analysis runs the first six, AI feedback the next four; each is shown as its own list. A
+ * model being set up (PLAN.md U1c) runs the last two.
  */
 enum class ProcessingStage {
     READING_AUDIO,
@@ -14,7 +15,9 @@ enum class ProcessingStage {
     LOADING_MODEL,
     WRITING_FEEDBACK,
     CHECKING_FEEDBACK,
-    SAVING_FEEDBACK
+    SAVING_FEEDBACK,
+    DOWNLOADING_MODEL,
+    CHECKING_MODEL
 }
 
 enum class StageStatus {
@@ -105,6 +108,12 @@ data class ProcessingProgress(
             ProcessingStage.WRITING_FEEDBACK,
             ProcessingStage.CHECKING_FEEDBACK,
             ProcessingStage.SAVING_FEEDBACK
+        )
+
+        /** Downloading a model, then checking its checksum and that it loads (PLAN.md U1c). */
+        val MODEL_SETUP = listOf(
+            ProcessingStage.DOWNLOADING_MODEL,
+            ProcessingStage.CHECKING_MODEL
         )
 
         /** Every stage of [plan] waiting. */

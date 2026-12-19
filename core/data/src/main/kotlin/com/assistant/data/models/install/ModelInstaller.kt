@@ -89,21 +89,17 @@ class ModelInstaller @Inject constructor(
                 matching.forEach { downloads.forget(it.downloadId) }
                 continue
             }
-            // A multi-file download cannot be resumed part-way from the system's records alone;
-            // its parts are dropped and the user starts it again.
-            if (matching.isNotEmpty() && !model.isMultiFile) {
-                matching.drop(1).forEach { downloads.forget(it.downloadId) }
-                val downloadId = matching.first().downloadId
-                remember(model.id, downloadId, model.fileName)
-                setState(model.id, ModelInstallState.Downloading(downloadId, 0L, expectedTotal(model)))
-                launchFor(model.id) {
-                    val file = awaitDownload(model, downloadId, offset = 0L)
-                    if (file != null) install(model, listOf(file))
-                    forgetAll(model.id)
-                }
+            // The system keeps downloading while the app is closed, so a download of any number of
+            // parts is picked up again: parts it still knows are followed, parts it lost are started
+            // again (PLAN.md U1c). Wi-Fi only, as the setup default; the user's choice was not kept.
+            if (matching.isNotEmpty()) {
+                val existing = matching.groupBy { it.fileName }.mapValues { (_, same) -> same.first().downloadId }
+                matching.filter { it.downloadId !in existing.values }.forEach { downloads.forget(it.downloadId) }
+                existing.forEach { (fileName, id) -> remember(model.id, id, fileName) }
+                setState(model.id, ModelInstallState.Downloading(existing.values.first(), 0L, expectedTotal(model)))
+                downloadParts(model, wifiOnly = true, firstId = null, existing = existing)
                 continue
             }
-            matching.forEach { downloads.forget(it.downloadId) }
             repository.findUnregisteredModelFile(model)?.let { found ->
                 val files = if (model.isMultiFile) model.files.map { File(found, it.fileName) } else listOf(found)
                 setState(model.id, ModelInstallState.Verifying)
@@ -122,18 +118,27 @@ class ModelInstaller @Inject constructor(
         // The first part is enqueued here so a failure to start shows at once.
         val firstId = enqueue(model, parts.first().downloadUrl, parts.first().fileName, wifiOnly) ?: return
         setState(model.id, ModelInstallState.Downloading(firstId, 0L, expectedTotal(model)))
+        downloadParts(model, wifiOnly, firstId, existing = emptyMap())
+    }
+
+    /**
+     * Downloads [CatalogModel.downloadFiles] in order and installs them together. A part already
+     * known to the system ([existing], by file name) is followed instead of started again; [firstId]
+     * is a first part the caller has just enqueued.
+     */
+    private fun downloadParts(model: CatalogModel, wifiOnly: Boolean, firstId: Long?, existing: Map<String, Long>) {
+        val parts = model.downloadFiles
         launchFor(model.id) {
             val files = mutableListOf<File>()
             var offset = 0L
             for ((index, part) in parts.withIndex()) {
-                val downloadId = if (index == 0) {
-                    firstId
-                } else {
-                    enqueue(model, part.downloadUrl, part.fileName, wifiOnly) ?: run {
+                val downloadId = existing[part.fileName]
+                    ?: firstId.takeIf { index == 0 }
+                    ?: enqueue(model, part.downloadUrl, part.fileName, wifiOnly)
+                    ?: run {
                         forgetAll(model.id)
                         return@launchFor
                     }
-                }
                 val file = awaitDownload(model, downloadId, offset) ?: run {
                     forgetAll(model.id)
                     return@launchFor

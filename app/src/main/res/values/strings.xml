@@ -605,7 +605,7 @@
     <string name="chat_send">Send</string>
     <string name="practice_input_level">INPUT LEVEL</string>
     <string name="onboarding_you_are_ready">One more step: the models</string>
-    <string name="onboarding_to_preserve_your_complete_privacy">Vaagmi listens, transcribes and gives feedback with models that run on this phone. Download them once from Model Management, over Wi-Fi:\n\n• Speech recognition and voice detection, to turn your recordings into text (about 150 MB).\n• The chat model, for AI feedback and conversation (about 2.4 GB).\n\nAfter that, nothing you say or type leaves the phone.</string>
+    <string name="onboarding_to_preserve_your_complete_privacy">Vaagmi listens, transcribes and gives feedback with models that run on this phone. Install the recommended ones once, over Wi-Fi. After that, nothing you say or type leaves the phone. You can skip this and install them later from Models and storage; recording and sound measures work without them.</string>
     <string name="components_back">Back</string>
     <string name="history_delete_session">Delete Session</string>
     <string name="packs_target_skills">Target skills: %1$s</string>
@@ -721,6 +721,34 @@
     <string name="compare_no_transcript">One of the attempts has no recognised words, so there is nothing to compare.</string>
     <string name="compare_too_short">One of the attempts is too short for pace and filler words to mean much, so they are not compared.</string>
     <string name="compare_no_measures">The measurements of the earlier attempt are no longer stored, so they cannot be compared.</string>
+    <!-- Setup (PLAN.md U1c) -->
+    <string name="setup_install">Install the recommended models (%1$s)</string>
+    <string name="setup_wifi_only">Download over Wi-Fi only</string>
+    <string name="setup_done">The recommended models are installed.</string>
+    <string name="setup_retry">Try again</string>
+    <string name="setup_percent">%1$d%%</string>
+    <string name="setup_status_installed">Installed</string>
+    <string name="setup_status_waiting">Not installed</string>
+    <string name="setup_status_cannot_run">Not for this phone</string>
+    <string name="setup_no_space_title">Not enough free space</string>
+    <string name="setup_no_space_body">The models need %1$s free, including some room to spare, and this phone has %2$s. Free up %3$s and come back.</string>
+    <string name="setup_works_now">Until then you can still use: %1$s.</string>
+    <string name="setup_works_after">You can still use: %1$s.</string>
+    <string name="setup_cannot_run_title">%1$s cannot run on this phone</string>
+    <string name="setup_cannot_run_body">It needs about %1$d MB of memory and this phone has %2$d MB, so it is not downloaded.</string>
+    <string name="setup_cap_record">recording and sound measures</string>
+    <string name="setup_cap_transcript">a transcript of what you say</string>
+    <string name="setup_cap_feedback">AI feedback and chat</string>
+    <string name="setup_cap_search">searching your notes</string>
+    <string name="setup_role_chat">Chat and AI feedback</string>
+    <string name="setup_role_asr">Speech recognition</string>
+    <string name="setup_role_vad">Voice detection</string>
+    <string name="setup_role_embedding">Searching your notes</string>
+    <string name="setup_role_other">Other</string>
+    <string name="setup_wait_wifi">Waiting for Wi-Fi</string>
+    <string name="setup_wait_network">Waiting for a network connection</string>
+    <string name="setup_wait_retry">Waiting to try again</string>
+    <string name="setup_wait_other">Paused by the system</string>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>
@@ -767,6 +795,8 @@
     <string name="stage_writing_feedback">Writing feedback</string>
     <string name="stage_checking_feedback">Checking the feedback against your words</string>
     <string name="stage_saving_feedback">Saving the feedback</string>
+    <string name="stage_downloading_model">Downloading</string>
+    <string name="stage_checking_model">Checking the file and loading it once</string>
     <string name="stage_status_waiting">waiting</string>
     <string name="stage_status_running">in progress</string>
     <string name="stage_status_done">done</string>

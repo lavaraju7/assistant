@@ -258,15 +258,54 @@ class ModelInstallerTest {
     }
 
     @Test
-    fun recoverDropsLeftoverPartsOfAMultiFileDownload() = runTest {
+    fun recoverResumesAMultiFileDownloadAndStartsAgainThePartsTheSystemLost() = runTest {
+        // The decoder was still downloading when the app was killed; the encoder's record is gone.
         val client = FakeDownloadClient(known = listOf(KnownDownload(5, "decoder.onnx")))
+        val repo = FakeModelRepository()
+        val installer = ModelInstaller(client, repo, backgroundScope)
+
+        installer.recover(listOf(whisper))
+        runCurrent()
+
+        assertTrue(installer.states.value["whisper"] is ModelInstallState.Downloading)
+        // The encoder is enqueued first, in order, and the known decoder is followed, not restarted.
+        assertEquals(listOf("encoder.onnx"), client.started)
+        client.emit(1, DownloadProgress.Completed(1, File("dl/encoder.onnx")))
+        runCurrent()
+        assertEquals(listOf("encoder.onnx"), client.started)
+        client.emit(5, DownloadProgress.Completed(5, File("dl/decoder.onnx")))
+        runCurrent()
+
+        assertEquals(listOf(listOf(File("dl/encoder.onnx"), File("dl/decoder.onnx"))), repo.registeredFileSets)
+        assertTrue(installer.states.value.isEmpty())
+    }
+
+    @Test
+    fun recoverFollowsEveryPartOfAMultiFileDownloadTheSystemStillKnows() = runTest {
+        val client = FakeDownloadClient(known = listOf(KnownDownload(5, "decoder.onnx"), KnownDownload(4, "encoder.onnx")))
+        val repo = FakeModelRepository()
+        val installer = ModelInstaller(client, repo, backgroundScope)
+
+        installer.recover(listOf(whisper))
+        runCurrent()
+        client.emit(4, DownloadProgress.Completed(4, File("dl/encoder.onnx")))
+        client.emit(5, DownloadProgress.Completed(5, File("dl/decoder.onnx")))
+        runCurrent()
+
+        assertTrue(client.started.isEmpty())
+        assertEquals(listOf(listOf(File("dl/encoder.onnx"), File("dl/decoder.onnx"))), repo.registeredFileSets)
+        assertEquals(setOf(4L, 5L), client.forgotten.toSet())
+    }
+
+    @Test
+    fun recoverForgetsAnOlderRecordOfThePartItFollows() = runTest {
+        val client = FakeDownloadClient(known = listOf(KnownDownload(3, "decoder.onnx"), KnownDownload(8, "decoder.onnx"), KnownDownload(4, "encoder.onnx")))
         val installer = ModelInstaller(client, FakeModelRepository(), backgroundScope)
 
         installer.recover(listOf(whisper))
         runCurrent()
 
-        assertEquals(listOf(5L), client.forgotten)
-        assertTrue(installer.states.value.isEmpty())
+        assertEquals(listOf(3L), client.forgotten)
     }
 
     @Test

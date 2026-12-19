@@ -86,19 +86,22 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideDeviceProfile(@ApplicationContext context: Context): DeviceProfile {
+        val actMan = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        actMan?.getMemoryInfo(memInfo)
+        return DeviceProfile((memInfo.totalMem / (1024L * 1024L)).toInt())
+    }
+
+    @Provides
+    @Singleton
     fun provideModelResidencyManager(
-        @ApplicationContext context: Context,
+        deviceProfile: DeviceProfile,
         modelResolver: ModelResolver,
         liteRtLmEngine: LiteRtLmEngine,
         sherpaAsrEngine: SherpaAsrEngine,
         llamaEmbeddingEngine: LlamaEmbeddingEngine
     ): ModelResidencyManager {
-        val actMan = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val memInfo = ActivityManager.MemoryInfo()
-        actMan?.getMemoryInfo(memInfo)
-        val totalRamMb = (memInfo.totalMem / (1024L * 1024L)).toInt()
-        val deviceProfile = DeviceProfile(totalRamMb)
-
         val engines = mapOf<ModelRole, ManagedEngine>(
             ModelRole.CHAT to liteRtLmEngine,
             ModelRole.CHAT_FALLBACK to liteRtLmEngine,

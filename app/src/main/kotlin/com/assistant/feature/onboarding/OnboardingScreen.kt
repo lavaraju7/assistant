@@ -2,6 +2,7 @@ package com.assistant.feature.onboarding
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -258,18 +259,17 @@ private fun ProfileStep(
 
 @Composable
 private fun ModelGuideStep() {
-    Column(modifier = Modifier.padding(top = 16.dp)) {
+    Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         IconBadge(icon = Icons.Default.CheckCircle, size = 56.dp)
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = stringResource(R.string.onboarding_you_are_ready),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
-        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.onboarding_to_preserve_your_complete_privacy),
             style = MaterialTheme.typography.bodyMedium
         )
+        com.assistant.feature.setup.SetupPanel()
     }
 }
