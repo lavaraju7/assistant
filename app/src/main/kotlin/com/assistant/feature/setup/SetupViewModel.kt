@@ -55,6 +55,10 @@ data class SetupUiState(
     val isDone: Boolean get() = rows.isNotEmpty() && rows.none { it.status != SetupRowStatus.INSTALLED && it.status != SetupRowStatus.CANNOT_RUN }
     val hasFailure: Boolean get() = rows.any { it.status == SetupRowStatus.FAILED }
 
+    /** The microphone test turns speech into words, so it waits for the speech model (PLAN.md U1d). */
+    val canTestMicrophone: Boolean
+        get() = rows.any { it.role == ModelRole.ASR && it.status == SetupRowStatus.INSTALLED }
+
     /** Models that can be started now: not installed, not running, not unable to run. */
     val startable: List<CatalogModel>
         get() = rows.filter { it.status == SetupRowStatus.WAITING || it.status == SetupRowStatus.FAILED }.mapNotNull { it.model }

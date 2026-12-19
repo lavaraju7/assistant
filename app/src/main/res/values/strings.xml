@@ -749,6 +749,12 @@
     <string name="setup_wait_network">Waiting for a network connection</string>
     <string name="setup_wait_retry">Waiting to try again</string>
     <string name="setup_wait_other">Paused by the system</string>
+    <!-- Microphone test (PLAN.md U1d) -->
+    <string name="mic_test_title">Test your microphone</string>
+    <string name="mic_test_needs_model">Install the speech model above first. Then you can say a sentence here and see the words it hears.</string>
+    <string name="mic_test_instruction">Tap the microphone, say a short sentence, then tap stop. If the words look right, the microphone and the speech model work. Nothing is saved.</string>
+    <string name="mic_test_waiting">The words will appear here.</string>
+    <string name="mic_test_works">That is what I heard, so your microphone works.</string>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>

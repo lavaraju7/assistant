@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -85,6 +86,7 @@ fun SetupPanel(modifier: Modifier = Modifier, viewModel: SetupViewModel = hiltVi
                 Text(stringResource(R.string.setup_install, formatBytes(check?.downloadBytes ?: 0L)))
             }
         }
+        MicTestCard(canTest = state.canTestMicrophone)
         if (state.isDone) {
             Text(
                 text = stringResource(R.string.setup_done),
@@ -173,4 +175,50 @@ private fun waitText(reason: DownloadWaitReason): Int = when (reason) {
     DownloadWaitReason.WAITING_FOR_NETWORK -> R.string.setup_wait_network
     DownloadWaitReason.WAITING_TO_RETRY -> R.string.setup_wait_retry
     DownloadWaitReason.OTHER -> R.string.setup_wait_other
+}
+
+/**
+ * Say one sentence and see the words (PLAN.md U1d). It uses the same mic as every text field, so a
+ * denied permission opens the same way to Settings, and a silent or busy microphone gets the same
+ * plain message. Nothing is saved: the audio is deleted at once.
+ */
+@Composable
+private fun MicTestCard(canTest: Boolean) {
+    var heard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mic_test_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (!canTest) {
+                Text(
+                    stringResource(R.string.mic_test_needs_model),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                return@Column
+            }
+            Text(stringResource(R.string.mic_test_instruction), style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.assistant.ui.components.DictationMic(
+                    owner = "mic_test",
+                    text = heard,
+                    // One sentence at a time: each test replaces the last words.
+                    onTextChange = { heard = it.substringAfterLast("\n").trim() },
+                    fit = com.assistant.domain.speech.DictationFit.TEXT
+                )
+                Text(
+                    text = if (heard.isBlank()) stringResource(R.string.mic_test_waiting) else "\"$heard\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (heard.isNotBlank()) {
+                Text(
+                    stringResource(R.string.mic_test_works),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
 }

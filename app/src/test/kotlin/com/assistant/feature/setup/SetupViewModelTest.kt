@@ -232,4 +232,12 @@ class SetupViewModelTest {
         assertNotNull(vm.uiState.value.check)
         assertTrue(vm.uiState.value.startable.isEmpty())
     }
+
+    @Test
+    fun theMicrophoneTestWaitsForTheSpeechModel() = scope.runTest {
+        val (before, _, _) = create()
+        assertFalse(before.uiState.value.canTestMicrophone)
+        val (after, _, _) = create(installed = listOf(installedOf(asr)))
+        assertTrue(after.uiState.value.canTestMicrophone)
+    }
 }
