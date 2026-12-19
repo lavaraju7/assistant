@@ -220,6 +220,12 @@ fun EvaluationContent(
                     item { TextAnswerNote() }
                 }
 
+                uiState.comparison?.let { comparison ->
+                    if (comparison.isWorthShowing()) {
+                        item(key = "compare") { CompareSection(comparison) }
+                    }
+                }
+
                 // Details by area (PLAN.md U3c): folded away so the takeaway stays first.
                 val groups = com.assistant.domain.evaluation.DimensionAreas.group(
                     assessment.report.dimensions.filter { it.key !in assessment.report.notAssessable }
@@ -1043,4 +1049,109 @@ private fun TranscriptSection(
             }
         }
     }
+}
+
+/** Nothing to say when there is no earlier attempt or the recording is not an exercise: no empty box. */
+private fun com.assistant.domain.attempt.AttemptComparison.isWorthShowing(): Boolean = when (this) {
+    is com.assistant.domain.attempt.AttemptComparison.Comparable -> true
+    is com.assistant.domain.attempt.AttemptComparison.Refused ->
+        reason != com.assistant.domain.attempt.NotComparable.NO_PREVIOUS &&
+            reason != com.assistant.domain.attempt.NotComparable.NOT_AN_EXERCISE
+}
+
+/**
+ * "Compare with last time" (PLAN.md U3e): this attempt beside the previous one at the same exercise,
+ * measured values first and the AI's bands after, labelled. It describes and never judges, and it
+ * changes no skill (Hard Rule 6). Attempts that cannot be compared say why.
+ */
+@Composable
+private fun CompareSection(comparison: com.assistant.domain.attempt.AttemptComparison) {
+    ExpandableSection(
+        title = stringResource(R.string.compare_title),
+        summary = stringResource(R.string.compare_summary)
+    ) {
+        when (comparison) {
+            is com.assistant.domain.attempt.AttemptComparison.Refused -> Text(
+                text = stringResource(compareRefusalText(comparison.reason)),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            is com.assistant.domain.attempt.AttemptComparison.Comparable -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.evaluation_measured_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                comparison.measured.forEach { change ->
+                    Text(
+                        text = stringResource(
+                            R.string.compare_row,
+                            stringResource(measureLabel(change.measure)),
+                            formatMeasure(change.measure, change.previous),
+                            formatMeasure(change.measure, change.current),
+                            stringResource(directionLabel(change.direction))
+                        ),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                if (comparison.lowConfidence) {
+                    Text(
+                        text = stringResource(R.string.compare_low_confidence),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (comparison.aiChanges.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.compare_ai_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        AiOpinionBadge()
+                    }
+                    comparison.aiChanges.forEach { change ->
+                        Text(
+                            text = stringResource(R.string.compare_band_row, dimensionName(change.dimension), change.previous, change.current),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.compare_no_score_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatMeasure(measure: com.assistant.domain.attempt.Measure, value: Double): String = when (measure) {
+    com.assistant.domain.attempt.Measure.PACE -> stringResource(R.string.compare_unit_wpm, value.toInt())
+    com.assistant.domain.attempt.Measure.FILLERS -> stringResource(R.string.compare_unit_fillers, value)
+    com.assistant.domain.attempt.Measure.PAUSES -> stringResource(R.string.compare_unit_pauses, value)
+    com.assistant.domain.attempt.Measure.DURATION -> stringResource(R.string.compare_unit_seconds, value.toInt())
+}
+
+private fun measureLabel(measure: com.assistant.domain.attempt.Measure): Int = when (measure) {
+    com.assistant.domain.attempt.Measure.PACE -> R.string.compare_measure_pace
+    com.assistant.domain.attempt.Measure.FILLERS -> R.string.compare_measure_fillers
+    com.assistant.domain.attempt.Measure.PAUSES -> R.string.compare_measure_pauses
+    com.assistant.domain.attempt.Measure.DURATION -> R.string.compare_measure_length
+}
+
+private fun directionLabel(direction: com.assistant.domain.attempt.Direction): Int = when (direction) {
+    com.assistant.domain.attempt.Direction.LOWER -> R.string.compare_lower
+    com.assistant.domain.attempt.Direction.SAME -> R.string.compare_same
+    com.assistant.domain.attempt.Direction.HIGHER -> R.string.compare_higher
+}
+
+private fun compareRefusalText(reason: com.assistant.domain.attempt.NotComparable): Int = when (reason) {
+    com.assistant.domain.attempt.NotComparable.NO_PREVIOUS -> R.string.compare_no_previous
+    com.assistant.domain.attempt.NotComparable.NOT_AN_EXERCISE -> R.string.compare_no_previous
+    com.assistant.domain.attempt.NotComparable.DIFFERENT_EXERCISE -> R.string.compare_different_exercise
+    com.assistant.domain.attempt.NotComparable.NO_TRANSCRIPT -> R.string.compare_no_transcript
+    com.assistant.domain.attempt.NotComparable.TOO_SHORT -> R.string.compare_too_short
+    com.assistant.domain.attempt.NotComparable.NO_MEASURES -> R.string.compare_no_measures
 }

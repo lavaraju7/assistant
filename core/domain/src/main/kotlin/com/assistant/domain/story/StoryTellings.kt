@@ -1,5 +1,7 @@
 package com.assistant.domain.story
 
+import com.assistant.domain.attempt.AttemptComparisons
+import com.assistant.domain.attempt.Measure
 import com.assistant.domain.evaluation.AssessmentConfidence
 import com.assistant.domain.evaluation.AssessmentRecord
 import com.assistant.domain.evaluation.EvaluationRepository
@@ -82,10 +84,10 @@ object StoryTellings {
 
     /** Differences smaller than these are reported as [ChangeDirection.SAME]. */
     private val sameWithin = mapOf(
-        ChangeKind.DURATION to 5.0,
-        ChangeKind.PACE to 5.0,
-        ChangeKind.FILLERS to 0.5,
-        ChangeKind.PAUSES to 0.5,
+        ChangeKind.DURATION to AttemptComparisons.sameWithin(Measure.DURATION),
+        ChangeKind.PACE to AttemptComparisons.sameWithin(Measure.PACE),
+        ChangeKind.FILLERS to AttemptComparisons.sameWithin(Measure.FILLERS),
+        ChangeKind.PAUSES to AttemptComparisons.sameWithin(Measure.PAUSES),
         ChangeKind.AI_STORY_MEAN to 0.25
     )
 

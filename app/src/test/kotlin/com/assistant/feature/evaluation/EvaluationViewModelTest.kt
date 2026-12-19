@@ -398,6 +398,49 @@ class EvaluationViewModelTest {
     }
 
     @Test
+    fun aSecondAttemptAtAnExerciseIsComparedWithTheFirst() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        fakeRecordingRepo.recording = RecordingItem(id = "rec_001", filePath = "", durationMs = 60_000L)
+        fakeRecordingRepo.words = List(40) { AsrWord("w$it", it * 100L, it * 100L + 80) }
+        fakeRecordingRepo.report = speechReport()
+        val sessions = FakeSessionRepository(
+            sessions = listOf(
+                com.assistant.domain.practice.PracticeSessions.create("rec_000", "ex-concise-pitch", 0L, 1L),
+                com.assistant.domain.practice.PracticeSessions.create("rec_001", "ex-concise-pitch", 10L, 11L)
+            )
+        )
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("recordingId" to "rec_001")),
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo,
+            sessionRepository = sessions,
+            loadAttemptComparison = com.assistant.domain.attempt.LoadAttemptComparisonUseCase(fakeRecordingRepo, fakeEvaluationRepo, sessions)
+        )
+        advanceUntilIdle()
+        val comparison = viewModel.uiState.value.comparison as com.assistant.domain.attempt.AttemptComparison.Comparable
+        assertEquals("rec_000", comparison.previous.recordingId)
+    }
+
+    @Test
+    fun aChatAnswerHasNothingToCompare() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        val sessions = answerSessions()
+        val viewModel = EvaluationViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("turnId" to "turn_x")),
+            evaluateCommunicationUseCase = useCase,
+            evaluationRepository = fakeEvaluationRepo,
+            coachingPackRepository = fakeCoachingPackRepo,
+            recordingRepository = fakeRecordingRepo,
+            sessionRepository = sessions,
+            loadAttemptComparison = com.assistant.domain.attempt.LoadAttemptComparisonUseCase(fakeRecordingRepo, fakeEvaluationRepo, sessions)
+        )
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.comparison)
+    }
+
+    @Test
     fun aChatAnswerHasNoExerciseToPractiseAgain() = runTest(testDispatcher) {
         fakeEvaluationRepo.saved.add(savedRecordingAssessment())
         val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to "turn_x")), answerSessions())

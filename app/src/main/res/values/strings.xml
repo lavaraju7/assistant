@@ -697,6 +697,30 @@
     <string name="transcript_summary">The transcript, with the passages the AI quoted marked</string>
     <string name="transcript_legend">Marked passages are quoted in the AI\'s notes. A quote that does not match your words exactly is not marked.</string>
     <string name="transcript_show">Show in transcript</string>
+    <!-- Compare with last time (PLAN.md U3e) -->
+    <string name="compare_title">Compare with last time</string>
+    <string name="compare_summary">This attempt beside your last one at the same exercise</string>
+    <string name="compare_row">%1$s: %2$s, then %3$s (%4$s)</string>
+    <string name="compare_band_row">%1$s: band %2$d, then band %3$d</string>
+    <string name="compare_ai_title">The AI\'s ratings</string>
+    <string name="compare_measure_pace">Pace</string>
+    <string name="compare_measure_fillers">Filler words</string>
+    <string name="compare_measure_pauses">Pauses</string>
+    <string name="compare_measure_length">Length</string>
+    <string name="compare_unit_wpm">%1$d words a minute</string>
+    <string name="compare_unit_fillers">%1$.1f per 100 words</string>
+    <string name="compare_unit_pauses">%1$.1f a minute</string>
+    <string name="compare_unit_seconds">%1$d seconds</string>
+    <string name="compare_lower">lower</string>
+    <string name="compare_same">about the same</string>
+    <string name="compare_higher">higher</string>
+    <string name="compare_low_confidence">The speech was recognised with low confidence in one of the attempts, so treat these numbers as rough.</string>
+    <string name="compare_no_score_note">Comparing two attempts does not change your skill scores.</string>
+    <string name="compare_no_previous">There is no earlier attempt at this exercise to compare with.</string>
+    <string name="compare_different_exercise">The two recordings were not at the same exercise, so they are not compared.</string>
+    <string name="compare_no_transcript">One of the attempts has no recognised words, so there is nothing to compare.</string>
+    <string name="compare_too_short">One of the attempts is too short for pace and filler words to mean much, so they are not compared.</string>
+    <string name="compare_no_measures">The measurements of the earlier attempt are no longer stored, so they cannot be compared.</string>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>

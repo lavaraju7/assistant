@@ -5,6 +5,8 @@ import com.assistant.ui.UiText
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.assistant.domain.attempt.AttemptComparison
+import com.assistant.domain.attempt.LoadAttemptComparisonUseCase
 import com.assistant.domain.common.ProcessingProgress
 import com.assistant.domain.common.ProcessingStage
 import com.assistant.domain.evaluation.AssessmentRecord
@@ -52,6 +54,8 @@ data class EvaluationUiState(
     val practiseAgainExerciseId: String? = null,
     /** What was measured from the recording (pace, pauses, fillers); null for a chat answer. Kept apart from the AI ratings. */
     val measured: SpeechFactsContext? = null,
+    /** This attempt beside the last one at the same exercise (PLAN.md U3e); null until loaded or for chat. */
+    val comparison: AttemptComparison? = null,
     val feedbackQuality: EvidenceQuality = EvidenceQuality.UNRATED
 )
 
@@ -63,7 +67,8 @@ class EvaluationViewModel @Inject constructor(
     private val coachingPackRepository: CoachingPackRepository,
     private val recordingRepository: RecordingRepository,
     private val learningRepository: LearningRepository? = null,
-    private val sessionRepository: SessionRepository? = null
+    private val sessionRepository: SessionRepository? = null,
+    private val loadAttemptComparison: LoadAttemptComparisonUseCase? = null
 ) : ViewModel() {
 
     val recordingId: String? = savedStateHandle["recordingId"]
@@ -112,11 +117,13 @@ class EvaluationViewModel @Inject constructor(
             if (existing != null) {
                 val exercise = recommendedExerciseFor(existing)
                 val practiseAgainId = practiseAgainExerciseId()
+                val comparison = comparisonForThisRecording()
                 _uiState.update {
                     it.copy(
                         assessment = DeliveryDimensions.forDisplay(existing),
                         recommendedExercise = exercise,
                         practiseAgainExerciseId = practiseAgainId,
+                        comparison = comparison,
                         isLoading = false
                     )
                 }
@@ -190,11 +197,13 @@ class EvaluationViewModel @Inject constructor(
                     is EvaluationProgress.Completed -> {
                         val exercise = recommendedExerciseFor(progress.record)
                         val practiseAgainId = practiseAgainExerciseId()
+                        val comparison = comparisonForThisRecording()
                         _uiState.update {
                             it.copy(
                                 assessment = DeliveryDimensions.forDisplay(progress.record),
                                 recommendedExercise = exercise,
                                 practiseAgainExerciseId = practiseAgainId,
+                                comparison = comparison,
                                 isLoading = false,
                                 stages = it.stages?.complete()
                             )
@@ -250,6 +259,12 @@ class EvaluationViewModel @Inject constructor(
         if (recordingId.isNullOrBlank()) return RubricChoice.ACTIVE_PACK
         val exerciseId = sessionRepository?.getSession(PracticeSessions.sessionIdFor(recordingId))?.mode
         return if (StoryExercises.usesStoryRubric(exerciseId)) RubricChoice.STORY else RubricChoice.ACTIVE_PACK
+    }
+
+    /** This recording beside the last attempt at the same exercise; null for a chat answer. */
+    private suspend fun comparisonForThisRecording(): AttemptComparison? {
+        val id = recordingId?.takeIf { it.isNotBlank() } ?: return null
+        return loadAttemptComparison?.load(id)
     }
 
     /**
