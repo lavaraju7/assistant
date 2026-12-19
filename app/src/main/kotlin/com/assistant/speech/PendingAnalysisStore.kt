@@ -27,7 +27,17 @@ class PendingAnalysisStore @Inject constructor(
     private val processToken: String = UUID.randomUUID().toString()
 
     /** Notes that the analysis of [audioPath] has started. */
-    suspend fun markStarted(audioPath: String, exerciseId: String, storyId: String?, durationMs: Long) = withContext(dispatchers.io) {
+    suspend fun markStarted(audioPath: String, exerciseId: String, storyId: String?, durationMs: Long) =
+        write(audioPath, exerciseId, storyId, durationMs, processToken)
+
+    /**
+     * Notes that [audioPath] was recorded and stopped, not analysed yet. If it is left behind,
+     * Home offers it, at once and after a restart alike (PLAN.md U2e-2).
+     */
+    suspend fun markStopped(audioPath: String, exerciseId: String, storyId: String?, durationMs: Long) =
+        write(audioPath, exerciseId, storyId, durationMs, PendingAnalysis.NO_PROCESS)
+
+    private suspend fun write(audioPath: String, exerciseId: String, storyId: String?, durationMs: Long, token: String) = withContext(dispatchers.io) {
         val audio = File(audioPath)
         val pending = PendingAnalysis(
             audioFileName = audio.name,
@@ -35,7 +45,7 @@ class PendingAnalysisStore @Inject constructor(
             storyId = storyId,
             durationMs = durationMs,
             startedAt = System.currentTimeMillis(),
-            processToken = processToken
+            processToken = token
         )
         // A marker that cannot be written only loses the offer to resume; the analysis goes on.
         try {
@@ -68,6 +78,20 @@ class PendingAnalysisStore @Inject constructor(
     suspend fun findInterrupted(audioFileName: String): PendingAnalysis? = interrupted().firstOrNull { it.audioFileName == audioFileName }
 
     fun audioPathOf(pending: PendingAnalysis): String = File(recordingsDir, pending.audioFileName).absolutePath
+
+    /** Every file in the recordings folder that no saved recording names, with its markers: nothing owns them. */
+    suspend fun deleteUnsavedTakes(): Int = withContext(dispatchers.io) {
+        val saved = recordingRepository.getAllRecordings().mapNotNull { r -> r.filePath.takeIf { it.isNotBlank() }?.let { File(it).name } }.toSet()
+        var count = 0
+        recordingsDir.listFiles().orEmpty().filter { it.isFile }.forEach { file ->
+            val audioName = file.name.removeSuffix(MARKER_SUFFIX)
+            if (audioName !in saved) {
+                if (!file.name.endsWith(MARKER_SUFFIX)) count++
+                file.delete()
+            }
+        }
+        count
+    }
 
     /** Deletes the recording and its marker: the user chose not to analyse it. */
     suspend fun discard(pending: PendingAnalysis) = withContext(dispatchers.io) {

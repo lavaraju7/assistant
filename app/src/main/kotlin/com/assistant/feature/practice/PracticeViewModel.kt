@@ -404,11 +404,14 @@ class PracticeViewModel @Inject constructor(
         }
     }
 
-    fun stopRecording() {
+    fun stopRecording() = stopRecordingIn(viewModelScope)
+
+    /** [scope] outlives the screen when the user is leaving it (U2e-2): stopping must finish. */
+    private fun stopRecordingIn(scope: CoroutineScope) {
         if (_uiState.value.recordingState != RecordingState.RECORDING &&
             _uiState.value.recordingState != RecordingState.PAUSED) return
 
-        viewModelScope.launch {
+        scope.launch {
             try {
                 val info = audioRecorder.stop()
                 recordingJob?.cancel()
@@ -427,6 +430,9 @@ class PracticeViewModel @Inject constructor(
                     )
                 }
                 resetLevelMeter(keepHistory = true)
+
+                // A take that is left behind is offered on Home (PLAN.md U2e-2).
+                pendingAnalyses?.markStopped(info.uri, _uiState.value.selectedExercise.id, _uiState.value.storyId, info.durationMs)
 
                 // Prepare audio player for reviewing the recording
                 audioPlayer.prepare(info.uri)
@@ -643,9 +649,19 @@ class PracticeViewModel @Inject constructor(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    /**
+     * The user confirmed leaving Practice. A recording in progress is stopped and kept (Home offers
+     * it); a take already stopped is left as it is. Nothing is thrown away by leaving (U2e-2).
+     */
+    fun leave() {
+        stopRecordingIn(applicationScope ?: viewModelScope)
+    }
+
     override fun onCleared() {
         super.onCleared()
         isCleared = true
+        // Gone by a route the back guard did not cover (a tab, the system): keep what was recorded.
+        applicationScope?.let(::stopRecordingIn)
         recordingJob?.cancel()
         // viewModelScope is already cancelled here, so a launch on it never runs (F17). On the
         // main thread Main.immediate runs the release synchronously; NonCancellable lets it finish.

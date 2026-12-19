@@ -143,6 +143,7 @@ fun PracticeScreen(
         onResume = { viewModel.resumeRecording() },
         onStop = { viewModel.stopRecording() },
         onReset = { viewModel.requestRetake() },
+        onLeave = { viewModel.leave() },
         onConfirmRetake = { viewModel.confirmRetake() },
         onCancelRetake = { viewModel.cancelRetake() },
         onSelectExercise = { viewModel.selectExercise(it) },
@@ -199,8 +200,31 @@ fun PracticeContent(
     onAnalyzeRecording: () -> Unit = {},
     onConfirmRetake: () -> Unit = {},
     onCancelRetake: () -> Unit = {},
+    onLeave: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // Leaving mid-recording, or with a take not yet analysed, asks first (PLAN.md U2e-2).
+    val recording = uiState.recordingState == RecordingState.RECORDING || uiState.recordingState == RecordingState.PAUSED
+    val unanalysedTake = uiState.recordingState == RecordingState.STOPPED && uiState.lastRecordingUri != null &&
+        uiState.analyzedRecordingId == null && !uiState.isAnalyzing
+    val needsLeaveGuard = recording || unanalysedTake
+    var showLeaveDialog by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = needsLeaveGuard) { showLeaveDialog = true }
+    if (showLeaveDialog && needsLeaveGuard) {
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = { Text(stringResource(if (recording) R.string.practice_leave_recording_title else R.string.practice_leave_take_title)) },
+            text = { Text(stringResource(if (recording) R.string.practice_leave_recording_body else R.string.practice_leave_take_body)) },
+            confirmButton = {
+                TextButton(onClick = { showLeaveDialog = false; onLeave(); onNavigateBack() }) {
+                    Text(stringResource(R.string.practice_leave_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false }) { Text(stringResource(R.string.practice_leave_stay)) }
+            }
+        )
+    }
     if (uiState.confirmRetake) {
         AlertDialog(
             onDismissRequest = onCancelRetake,
@@ -222,7 +246,7 @@ fun PracticeContent(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
                 title = stringResource(R.string.practice_title),
-                onBack = onNavigateBack,
+                onBack = { if (needsLeaveGuard) showLeaveDialog = true else onNavigateBack() },
                 actions = {
                     com.assistant.ui.components.PillChip(
                         text = stringResource(R.string.offline_badge),

@@ -534,6 +534,44 @@ class PracticeViewModelTest {
     }
 
     @Test
+    fun aStoppedTakeIsMarkedSoHomeOffersItIfItIsLeftBehind() = runTest(testDispatcher) {
+        stoppedTake()
+        val uri = viewModel.uiState.value.lastRecordingUri!!
+
+        // The marker has no owning process, so the same app run offers it too.
+        val offered = pendingStore().interrupted().single()
+        assertEquals(File(uri).name, offered.audioFileName)
+        assertTrue(offered.neverAnalysed)
+    }
+
+    @Test
+    fun leavingWhileRecordingStopsAndKeepsTheTake() = runTest(testDispatcher) {
+        // Not backgroundScope: advanceUntilIdle does not wait for background work.
+        val appScope = kotlinx.coroutines.CoroutineScope(testDispatcher + kotlinx.coroutines.SupervisorJob())
+        viewModel = createViewModel(applicationScope = appScope, pendingAnalyses = pendingStore())
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+
+        viewModel.leave()
+        advanceUntilIdle()
+
+        assertEquals(RecordingState.STOPPED, viewModel.uiState.value.recordingState)
+        assertEquals(1, pendingStore().interrupted().size)
+    }
+
+    @Test
+    fun anAnalysedTakeLeavesNoMarker() = runTest(testDispatcher) {
+        stoppedTake()
+        viewModel.analyzeRecording { }
+        advanceUntilIdle()
+        assertTrue(markers().isEmpty())
+    }
+
+    @Test
     fun recordAgainAsksFirstAndKeepingTheTakeChangesNothing() = runTest(testDispatcher) {
         stoppedTake()
         val uri = viewModel.uiState.value.lastRecordingUri!!

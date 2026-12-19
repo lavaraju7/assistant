@@ -66,3 +66,13 @@ class PendingAnalysisCodecTest {
         assertEquals(null, PendingAnalysisCodec.decode("{\"audioFileName\":\"a\"}"))
     }
 }
+
+class NeverAnalysedTakesTest {
+    @Test
+    fun aStoppedTakeWithNoOwningProcessIsAlwaysOffered() {
+        val take = PendingAnalysis("t.encwav", "ex", null, 1_000L, 1L, PendingAnalysis.NO_PROCESS)
+        val result = InterruptedAnalyses.select(listOf(take), "now", emptySet()) { true }
+        assertEquals(listOf(take), result.interrupted)
+        assertTrue(take.neverAnalysed)
+    }
+}

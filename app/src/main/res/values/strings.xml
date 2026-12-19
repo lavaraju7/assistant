@@ -675,13 +675,21 @@
     <string name="analytics_pace_consistent">Consistent pace (CV: %1$s)</string>
     <string name="analytics_pace_moderate">Moderate pace variation (CV: %1$s)</string>
     <string name="analytics_pace_variable">Variable pace (CV: %1$s)</string>
+    <!-- Leaving Practice (PLAN.md U2e-2) -->
+    <string name="practice_leave_recording_title">Stop recording and leave?</string>
+    <string name="practice_leave_recording_body">The recording stops and is kept on this phone. Home will offer to analyse it.</string>
+    <string name="practice_leave_take_title">Leave without analysing?</string>
+    <string name="practice_leave_take_body">Your take is kept on this phone. Home will offer to analyse it.</string>
+    <string name="practice_leave_confirm">Leave</string>
+    <string name="practice_leave_stay">Stay</string>
+    <string name="home_not_analysed_body">You recorded this on %1$s and have not analysed it yet. It is safe on this phone; analyse it now or delete it.</string>
     <!-- Retake (PLAN.md U2e-1) -->
     <string name="practice_retake_title">Record this again?</string>
     <string name="practice_retake_body">Your current take is deleted from this phone. Keep it if you want to listen to it or analyse it first.</string>
     <string name="practice_retake_discard">Delete and record again</string>
     <string name="practice_retake_keep">Keep this take</string>
     <!-- Analysis cut short by the app closing (PLAN.md U2d) -->
-    <string name="home_interrupted_title">A recording was not analysed</string>
+    <string name="home_interrupted_title">A recording is waiting</string>
     <string name="home_interrupted_body">The app closed while it was analysing your recording from %1$s. The recording is safe on this phone; analyse it now or delete it.</string>
     <string name="home_interrupted_analyse">Analyse it</string>
     <string name="home_interrupted_discard">Delete</string>

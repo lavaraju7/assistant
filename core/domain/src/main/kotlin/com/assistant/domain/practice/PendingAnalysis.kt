@@ -11,7 +11,8 @@ import kotlinx.serialization.json.Json
  *
  * @property audioFileName the encrypted recording's file name in the recordings folder.
  * @property processToken names the app process that started the analysis; a different token
- *   means that process is gone and the analysis can no longer be running.
+ *   means that process is gone and the analysis can no longer be running. Blank when the take was
+ *   only stopped and no analysis has started (PLAN.md U2e-2): nothing is running, so it is always offered.
  */
 @Serializable
 data class PendingAnalysis(
@@ -21,7 +22,14 @@ data class PendingAnalysis(
     val durationMs: Long,
     val startedAt: Long,
     val processToken: String
-)
+) {
+    /** Stopped, and left without being analysed; as opposed to an analysis the app was killed in. */
+    val neverAnalysed: Boolean get() = processToken.isBlank()
+
+    companion object {
+        const val NO_PROCESS = ""
+    }
+}
 
 /** The marker file's text. A marker that does not parse is not a [PendingAnalysis]: null. */
 object PendingAnalysisCodec {
@@ -57,7 +65,7 @@ object InterruptedAnalyses {
         savedAudioFileNames: Set<String>,
         audioExists: (String) -> Boolean
     ): Selection {
-        val fromEndedProcesses = pending.filter { it.processToken != currentProcessToken }
+        val fromEndedProcesses = pending.filter { it.processToken != currentProcessToken }  // a blank token never matches
         val (offer, stale) = fromEndedProcesses.partition {
             it.audioFileName !in savedAudioFileNames && audioExists(it.audioFileName)
         }

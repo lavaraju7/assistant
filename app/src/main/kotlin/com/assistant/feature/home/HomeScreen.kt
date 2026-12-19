@@ -116,6 +116,7 @@ fun HomeScreen(
             uiState.interruptedTakes.firstOrNull()?.let { take ->
                 InterruptedTakeCard(
                     startedAt = take.startedAt,
+                    neverAnalysed = take.neverAnalysed,
                     onAnalyse = { onAnalyseInterruptedTake(take.audioFileName) },
                     onDiscard = { viewModel.discardInterruptedTake(take) }
                 )
@@ -418,7 +419,7 @@ private fun missingModelsText(missing: Set<com.assistant.domain.model.ModelRole>
 
 /** A recording the app closed on during analysis (PLAN.md U2d): analyse it, or delete it after asking. */
 @Composable
-private fun InterruptedTakeCard(startedAt: Long, onAnalyse: () -> Unit, onDiscard: () -> Unit) {
+private fun InterruptedTakeCard(startedAt: Long, neverAnalysed: Boolean, onAnalyse: () -> Unit, onDiscard: () -> Unit) {
     var confirmDiscard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val date = androidx.compose.runtime.remember(startedAt) { com.assistant.ui.components.formatListDateTime(startedAt) }
     androidx.compose.material3.Card(
@@ -433,7 +434,7 @@ private fun InterruptedTakeCard(startedAt: Long, onAnalyse: () -> Unit, onDiscar
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )
             Text(
-                text = stringResource(R.string.home_interrupted_body, date),
+                text = stringResource(if (neverAnalysed) R.string.home_not_analysed_body else R.string.home_interrupted_body, date),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )
