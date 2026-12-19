@@ -893,4 +893,53 @@
     <string name="resource_lens">Your English and %1$s</string>
     <string name="resource_lens_desc">Patterns from your first language, and what the app can check</string>
     <string name="baseline_native_tag">Possible native-language influence: see Your English and %1$s</string>
+    <!-- P3.4 weakness plans and the daily loop (SPEC.md CC10) -->
+    <string name="drills_tag_plan">Your plan</string>
+    <string name="reason_plan_item_measured">Your plan: %1$s (measured, from your recordings).</string>
+    <string name="reason_plan_item_ai">Your plan: %1$s (AI opinion, from your established skill level).</string>
+    <string name="wp_title_fillers">Filler words</string>
+    <string name="wp_title_pace">Pace</string>
+    <string name="wp_value_fillers">%1$s per 100 words</string>
+    <string name="wp_value_pace">%1$d words a minute</string>
+    <string name="wp_value_ai">%1$s out of 5</string>
+    <string name="wp_target_under">Target: under %1$s</string>
+    <string name="wp_target_between">Target: %1$d to %2$d words a minute</string>
+    <string name="wp_target_atleast">Target: %1$s or more</string>
+    <string name="wp_section_title">Your weaknesses</string>
+    <string name="wp_section_intro">From your baseline. At most three at a time; each closes only after the target is met on separate days or sessions, never from one recording.</string>
+    <string name="wp_no_baseline">Your plan has no weaknesses to work on yet. The baseline finds them from five short recordings.</string>
+    <string name="wp_start_baseline">Open the baseline</string>
+    <string name="wp_kind_measured">Measured</string>
+    <string name="wp_kind_ai">AI opinion</string>
+    <string name="wp_status_progress">In progress</string>
+    <string name="wp_status_reached">Target reached, not yet held on separate days</string>
+    <string name="wp_status_mastered">Done: held on separate days</string>
+    <string name="wp_row_values">Baseline %1$s · now %2$s</string>
+    <string name="wp_row_values_nodata">Baseline %1$s · now: not enough data</string>
+    <plurals name="wp_evidence_recordings">
+        <item quantity="one">%1$d recording since the baseline</item>
+        <item quantity="other">%1$d recordings since the baseline</item>
+    </plurals>
+    <plurals name="wp_evidence_observations">
+        <item quantity="one">%1$d AI review since the baseline</item>
+        <item quantity="other">%1$d AI reviews since the baseline</item>
+    </plurals>
+    <plurals name="wp_waiting">
+        <item quantity="one">%1$d more weakness is waiting until one of these is done.</item>
+        <item quantity="other">%1$d more weaknesses are waiting until one of these is done.</item>
+    </plurals>
+    <string name="wp_done_title">Done</string>
+    <string name="wp_since_title">Since your last practice</string>
+    <string name="wp_since_last">Last practice: %1$s.</string>
+    <string name="wp_since_improved">%1$s moved toward the target: %2$s before, %3$s now.</string>
+    <string name="wp_since_slipped">%1$s moved away from the target: %2$s before, %3$s now.</string>
+    <string name="wp_since_no_change">No measured change yet. A change is reported only from three recordings and a clear move.</string>
+    <string name="wp_since_skipped">Planned for yesterday and not done: %1$s.</string>
+    <string name="wp_time_title">Time today</string>
+    <string name="wp_time_usual">Usual</string>
+    <string name="wp_time_minutes">%1$d min</string>
+    <string name="wp_review_title">Weekly review</string>
+    <string name="wp_review_intro">Compared with your baseline. Measured items use your recordings; AI items change only when your established skill level does.</string>
+    <string name="wp_review_row">%1$s: baseline %2$s, now %3$s. %4$s.</string>
+    <string name="wp_review_nodata">not enough data</string>
 </resources>

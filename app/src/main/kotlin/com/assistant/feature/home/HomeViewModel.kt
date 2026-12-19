@@ -93,6 +93,7 @@ class HomeViewModel @Inject constructor(
     private val learningRepository: LearningRepository? = null,
     private val learningPreferencesRepository: LearningPreferencesRepository? = null,
     private val residencyManager: ModelResidencyManager? = null,
+    private val loadWeaknessPlan: com.assistant.domain.plan.LoadWeaknessPlanUseCase? = null,
     private val dispatchers: AppDispatchers
 ) : ViewModel() {
 
@@ -125,7 +126,15 @@ class HomeViewModel @Inject constructor(
                 .map { (base, learning) ->
                     // Observations have no stream; they change together with skills, which do.
                     val observations = learningRepository?.getAllObservations().orEmpty()
-                    build(base, learning, observations)
+                    // Open weakness plan items steer the pick (P3.4, WP4); none without a baseline.
+                    val planFocus = try {
+                        loadWeaknessPlan?.load(learning.attempts, learning.skills, zone)?.plan?.focus().orEmpty()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                    build(base, learning, observations, planFocus)
                 }
                 .flowOn(dispatchers.default) // where Home is rebuilt (O8)
                 .collect { _uiState.value = it }
@@ -135,7 +144,8 @@ class HomeViewModel @Inject constructor(
     private fun build(
         base: BaseData,
         learning: LearningData,
-        observations: List<com.assistant.domain.learning.SkillObservation>
+        observations: List<com.assistant.domain.learning.SkillObservation>,
+        planFocus: List<com.assistant.domain.learning.PlanFocus>
     ): HomeUiState {
         val now = clock()
         val baseline = BaselineProgress.from(learning.attempts)
@@ -155,7 +165,8 @@ class HomeViewModel @Inject constructor(
                 sessions = base.sessions,
                 installedRoles = installedRoles,
                 nowMs = now,
-                contextWeaknesses = ContextWeaknesses.from(learning.skills, observations, base.sessions)
+                contextWeaknesses = ContextWeaknesses.from(learning.skills, observations, base.sessions),
+                planFocus = planFocus
             )
         )
         val requiredRoles = (recommendation as? RecommendationResult.Recommended)

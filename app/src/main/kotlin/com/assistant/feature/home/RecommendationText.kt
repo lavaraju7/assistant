@@ -7,6 +7,7 @@ import com.assistant.ui.titleRes
 import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.feature.goals.labelRes
+import com.assistant.feature.plan.planItemTitle
 import com.assistant.ui.components.formatBand
 
 /*
@@ -39,4 +40,8 @@ fun reasonText(reason: RecommendationReason): String = when (reason) {
         if (reason.days > 0) stringResource(R.string.reason_not_practised, reason.days) else stringResource(R.string.reason_not_practised_today)
     RecommendationReason.NewActivity -> stringResource(R.string.reason_new_activity)
     is RecommendationReason.StartingPoint -> stringResource(R.string.reason_starting_point, stringResource(reason.area.titleRes))
+    is RecommendationReason.PlanItem -> stringResource(
+        if (reason.measured) R.string.reason_plan_item_measured else R.string.reason_plan_item_ai,
+        planItemTitle(reason.itemKey)
+    )
 }

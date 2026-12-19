@@ -50,7 +50,8 @@ import java.time.format.FormatStyle
 fun PlanScreen(
     viewModel: PlanViewModel,
     onNavigateBack: () -> Unit,
-    onStartActivity: (PracticeActivity) -> Unit
+    onStartActivity: (PracticeActivity) -> Unit,
+    onOpenBaseline: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -76,6 +77,16 @@ fun PlanScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            // Weakness plan (P3.4): from the latest baseline; without one the screen is as it was.
+            val weakness = state.weaknessPlan
+            if (weakness == null) {
+                item { NoBaselineCard(onOpenBaseline) }
+            } else {
+                item { WeaknessSection(weakness) }
+                state.since?.let { since -> item { SinceLastPracticeCard(since) } }
+                if (state.reviewDue) item { WeeklyReviewCard(weakness) }
+            }
+            item { TimeTodayChips(state.todayMinutes, PlanUiState.TIME_CHOICES, viewModel::selectTodayMinutes) }
             plan.days.forEachIndexed { index, day ->
                 item(key = day.date.toString()) { DayHeader(day, index) }
                 if (day.items.isEmpty()) {

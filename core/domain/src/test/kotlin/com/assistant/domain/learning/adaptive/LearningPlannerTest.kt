@@ -38,11 +38,51 @@ class LearningPlannerTest {
         preferences: LearningPreferences = LearningPreferences.DEFAULT,
         attempts: List<ExerciseAttempt> = history,
         cards: List<ReviewCard> = emptyList(),
-        skills: List<Skill> = emptyList()
+        skills: List<Skill> = emptyList(),
+        planFocus: List<com.assistant.domain.learning.PlanFocus> = emptyList()
     ) = RankingInput(
         preferences = preferences, activities = PracticeActivityCatalog.ALL, skills = skills, reviewCards = cards,
-        exerciseAttempts = attempts, sessions = listOf(chatTwoDaysAgo), installedRoles = setOf(ModelRole.CHAT), nowMs = now
+        exerciseAttempts = attempts, sessions = listOf(chatTwoDaysAgo), installedRoles = setOf(ModelRole.CHAT), nowMs = now,
+        planFocus = planFocus
     )
+
+    private val fillers = com.assistant.domain.learning.PlanFocus("fillers", setOf("filler_rate"), 1.0, true)
+    private val pace = com.assistant.domain.learning.PlanFocus("pace", setOf("pace_wpm"), 1.0, true)
+
+    @Test
+    fun aPlanItemPutsItsDrillInTodaysSessionAtMostOncePerItem() {
+        val today = LearningPlanner.plan(input(planFocus = listOf(fillers, pace)), zone).days.first()
+        val planReasons = today.items.map { it.reason }.filterIsInstance<RecommendationReason.PlanItem>()
+        assertEquals(setOf("fillers", "pace"), planReasons.map { it.itemKey }.toSet())
+        assertEquals("one drill per item per day", planReasons.size, planReasons.map { it.itemKey }.distinct().size)
+        assertTrue(today.items.any { it.activity.id == "drill:no_fillers" })
+    }
+
+    @Test
+    fun timeTodayReplacesTheBudgetForTodayOnly() {
+        val usual = LearningPlanner.plan(input(), zone)
+        val short = LearningPlanner.plan(input(), zone, todayMinutes = 5)
+        assertEquals("a day always keeps its first pick", 1, short.days.first().items.size)
+        assertTrue(short.days.first().plannedMinutes <= usual.days.first().plannedMinutes)
+        assertEquals(usual.days.drop(1), short.days.drop(1))
+
+        val long = LearningPlanner.plan(input(), zone, todayMinutes = 60)
+        assertTrue(long.days.first().items.size > usual.days.first().items.size)
+    }
+
+    @Test
+    fun whatWasPlannedForYesterdayAndNotDoneIsSkipped() {
+        val yesterdayPlan = LearningPlanner.plan(input().copy(nowMs = now - day), zone).days.first()
+        assertTrue(yesterdayPlan.items.isNotEmpty())
+
+        val skipped = LearningPlanner.skippedYesterday(input(), zone)
+        assertEquals(yesterdayPlan.items.map { it.activity.id }, skipped.map { it.id })
+
+        val first = yesterdayPlan.items.first().activity
+        val did = history + ExerciseAttempt("y1", first.exerciseId ?: "none", completedAt = now - day + 3_600_000L)
+        val after = LearningPlanner.skippedYesterday(input(attempts = did), zone)
+        if (first.exerciseId != null) assertTrue(first.id !in after.map { it.id })
+    }
 
     @Test
     fun theWeekHasSevenDaysEachWithinTheBudgetAndWithoutRepeats() {

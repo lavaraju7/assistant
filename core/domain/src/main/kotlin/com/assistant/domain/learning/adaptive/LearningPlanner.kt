@@ -46,7 +46,11 @@ object LearningPlanner {
         return Math.round(enabled.sumOf { it.weightPercent * it.preferredMinutes } / enabled.sumOf { it.weightPercent }.toDouble()).toInt()
     }
 
-    fun plan(input: RankingInput, zone: ZoneId): LearningPlan {
+    /**
+     * @param todayMinutes the time the user has today (P3.4, WP5); replaces the daily budget for
+     *   today only. Null keeps the usual budget.
+     */
+    fun plan(input: RankingInput, zone: ZoneId, todayMinutes: Int? = null): LearningPlan {
         val today = Instant.ofEpochMilli(input.nowMs).atZone(zone).toLocalDate()
         val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val budget = dailyBudget(input.preferences)
@@ -59,17 +63,20 @@ object LearningPlanner {
             val date = today.plusDays(offset.toLong())
             val at = date.atStartOfDay(zone).plusHours(PLAN_HOUR).toInstant().toEpochMilli()
             val items = mutableListOf<PlannedItem>()
-            var remaining = budget
+            var remaining = if (offset == 0 && todayMinutes != null) todayMinutes else budget
+            // At most one drill per open plan item a day, so three items cannot crowd out reviews (WP4).
+            var focus = input.planFocus
             while (true) {
                 val picked = items.map { it.activity.id }.toSet()
                 val candidates = input.activities.filter { it.id !in picked }
                     .filter { items.isEmpty() || it.estimatedMinutes <= remaining }
                 if (candidates.isEmpty()) break
                 val result = ActivityRanker.recommend(
-                    input.copy(activities = candidates, exerciseAttempts = attempts, sessions = sessions, reviewCards = cards, nowMs = at)
+                    input.copy(activities = candidates, exerciseAttempts = attempts, sessions = sessions, reviewCards = cards, nowMs = at, planFocus = focus)
                 )
                 val rec = (result as? RecommendationResult.Recommended)?.recommendation ?: break
                 items += PlannedItem(rec.activity, rec.reason)
+                (rec.reason as? RecommendationReason.PlanItem)?.let { used -> focus = focus.filter { it.itemKey != used.itemKey } }
                 remaining -= rec.activity.estimatedMinutes
                 attempts = attempts + practisedAttempt(rec.activity, at)
                 sessions = sessions + listOfNotNull(practisedSession(rec.activity, at))
@@ -86,6 +93,16 @@ object LearningPlanner {
         val doneToday = practisedBetween(input, todayStart, todayEnd)
         val first = days.first().let { day -> day.copy(items = day.items.map { it.copy(done = it.activity.id in doneToday) }) }
         return LearningPlan(listOf(first) + days.drop(1))
+    }
+
+    /**
+     * What was planned for yesterday and not done (P3.4, WP5): the plan rebuilt as of yesterday,
+     * from history up to then. An approximation: the models, priorities and plan items are today's.
+     */
+    fun skippedYesterday(input: RankingInput, zone: ZoneId): List<PracticeActivity> {
+        val yesterdayNoon = Instant.ofEpochMilli(input.nowMs).atZone(zone).toLocalDate().minusDays(1)
+            .atStartOfDay(zone).plusHours(12).toInstant().toEpochMilli()
+        return plan(input.copy(nowMs = yesterdayNoon), zone).days.first().items.filter { !it.done }.map { it.activity }
     }
 
     /** Ids of activities with practice recorded in [fromMs, toMs). */

@@ -206,6 +206,15 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideLoadWeaknessPlanUseCase(
+        loadBaseline: com.assistant.domain.baseline.LoadBaselineUseCase,
+        recordingRepository: com.assistant.domain.speech.RecordingRepository,
+        learningRepository: LearningRepository
+    ): com.assistant.domain.plan.LoadWeaknessPlanUseCase =
+        com.assistant.domain.plan.LoadWeaknessPlanUseCase(loadBaseline, recordingRepository, learningRepository)
+
+    @Provides
+    @Singleton
     fun provideLoadLensUseCase(
         recordingRepository: com.assistant.domain.speech.RecordingRepository,
         profileRepository: com.assistant.domain.lens.LanguageProfileRepository

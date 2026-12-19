@@ -9,6 +9,10 @@ import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.adaptive.ContextWeaknesses
 import com.assistant.domain.learning.adaptive.LearningPlan
 import com.assistant.domain.learning.adaptive.LearningPlanner
+import com.assistant.domain.plan.LoadWeaknessPlanUseCase
+import com.assistant.domain.plan.SinceLastPractice
+import com.assistant.domain.plan.WeaknessPlan
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelStatus
 import com.assistant.domain.practice.PracticeActivityCatalog
@@ -27,8 +31,21 @@ data class PlanUiState(
     val plan: LearningPlan? = null,
     /** The daily budget: the enabled areas' preferred minutes, averaged by their shares. */
     val dailyMinutes: Int = 0,
-    val isLoading: Boolean = true
-)
+    val isLoading: Boolean = true,
+    /** Weakness items from the latest baseline (P3.4); null until a baseline is finished. */
+    val weaknessPlan: WeaknessPlan? = null,
+    /** True when the weekly review is due (WP7). */
+    val reviewDue: Boolean = false,
+    /** The "since your last practice" card (WP5); null without a baseline or any practice since. */
+    val since: SinceLastPractice? = null,
+    /** Minutes chosen for today, or null for the usual budget. Held here only, never saved (WP5). */
+    val todayMinutes: Int? = null
+) {
+    companion object {
+        /** The "time today" choices; the usual budget is the fourth. */
+        val TIME_CHOICES = listOf(10, 20, 30)
+    }
+}
 
 /**
  * "Your plan" (P2.4 Task 10, SPEC AL7): the 7-day plan from [LearningPlanner], rebuilt whenever
@@ -39,7 +56,8 @@ class PlanViewModel @Inject constructor(
     private val learningRepository: LearningRepository,
     private val sessionRepository: SessionRepository? = null,
     private val modelRepository: ModelRepository? = null,
-    private val learningPreferencesRepository: LearningPreferencesRepository? = null
+    private val learningPreferencesRepository: LearningPreferencesRepository? = null,
+    private val loadWeaknessPlan: LoadWeaknessPlanUseCase? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -48,6 +66,13 @@ class PlanViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(PlanUiState())
     val uiState: StateFlow<PlanUiState> = _uiState.asStateFlow()
+
+    private val todayMinutes = MutableStateFlow<Int?>(null)
+
+    /** Plans today for [minutes] (one of [PlanUiState.TIME_CHOICES]), or the usual budget for null. */
+    fun selectTodayMinutes(minutes: Int?) {
+        todayMinutes.value = minutes
+    }
 
     init {
         viewModelScope.launch {
@@ -61,8 +86,9 @@ class PlanViewModel @Inject constructor(
                 learning,
                 sessionRepository?.getAllSessions() ?: flowOf(emptyList()),
                 modelRepository?.getInstalledModels() ?: flowOf(emptyList()),
-                learningPreferencesRepository?.observe() ?: flowOf(null)
-            ) { (skills, cards, attempts), sessions, models, saved ->
+                learningPreferencesRepository?.observe() ?: flowOf(null),
+                todayMinutes
+            ) { (skills, cards, attempts), sessions, models, saved, minutes ->
                 val preferences = saved ?: LearningPreferences.DEFAULT
                 val input = RankingInput(
                     preferences = preferences,
@@ -75,10 +101,29 @@ class PlanViewModel @Inject constructor(
                     nowMs = clock(),
                     contextWeaknesses = ContextWeaknesses.from(skills, learningRepository.getAllObservations(), sessions)
                 )
+                val state = try {
+                    loadWeaknessPlan?.load(attempts, skills, zone)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                val weakness = state?.plan
+                // With open plan items the ranker favours their drills (WP4); without a baseline
+                // the plan is exactly the one it always was.
+                val ranked = input.copy(planFocus = weakness?.focus().orEmpty())
                 PlanUiState(
-                    plan = LearningPlanner.plan(input, zone),
+                    plan = LearningPlanner.plan(ranked, zone, todayMinutes = minutes),
                     dailyMinutes = LearningPlanner.dailyBudget(preferences),
-                    isLoading = false
+                    isLoading = false,
+                    weaknessPlan = weakness,
+                    reviewDue = weakness?.reviewDue(clock()) == true,
+                    since = if (weakness != null && state.lastPracticeAt != null) {
+                        SinceLastPractice(state.lastPracticeAt, state.changes, LearningPlanner.skippedYesterday(ranked, zone))
+                    } else {
+                        null
+                    },
+                    todayMinutes = minutes
                 )
             }.collect { _uiState.value = it }
         }

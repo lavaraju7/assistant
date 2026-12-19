@@ -32,7 +32,8 @@ class ActivityRankerTest {
         cards: List<ReviewCard> = emptyList(),
         attempts: List<ExerciseAttempt> = practisedAll,
         sessions: List<Session> = emptyList(),
-        installed: Set<ModelRole> = chat
+        installed: Set<ModelRole> = chat,
+        planFocus: List<PlanFocus> = emptyList()
     ) = RankingInput(
         preferences = preferences,
         activities = PracticeActivityCatalog.ALL,
@@ -41,7 +42,8 @@ class ActivityRankerTest {
         exerciseAttempts = attempts,
         sessions = sessions,
         installedRoles = installed,
-        nowMs = now
+        nowMs = now,
+        planFocus = planFocus
     )
 
     private fun established(id: String, level: Double, category: SkillCategory = SkillCategory.COMMUNICATION) =
@@ -51,6 +53,36 @@ class ActivityRankerTest {
     private fun recommended(result: RecommendationResult): ActivityRecommendation {
         assertTrue("expected a recommendation, got $result", result is RecommendationResult.Recommended)
         return (result as RecommendationResult.Recommended).recommendation
+    }
+
+    // --- Weakness plan items (P3.4, WP4) ---
+
+    private val fillerFocus = PlanFocus("fillers", setOf("filler_rate"), gap = 1.0, measured = true)
+
+    @Test
+    fun anOpenPlanItemPullsItsDrillToTheTopWithAMeasuredReason() {
+        val without = recommended(ActivityRanker.recommend(input()))
+        assertTrue(without.activity.id != "drill:no_fillers")
+
+        val rec = recommended(ActivityRanker.recommend(input(planFocus = listOf(fillerFocus))))
+        assertEquals("drill:no_fillers", rec.activity.id)
+        assertEquals(RecommendationReason.PlanItem("fillers", measured = true), rec.reason)
+    }
+
+    @Test
+    fun anItemNearItsTargetPullsLessButNeverToZero() {
+        val near = ActivityRanker.rank(input(planFocus = listOf(fillerFocus.copy(gap = 0.0)))).first { it.activity.id == "drill:no_fillers" }
+        val far = ActivityRanker.rank(input(planFocus = listOf(fillerFocus))).first { it.activity.id == "drill:no_fillers" }
+        val none = ActivityRanker.rank(input()).first { it.activity.id == "drill:no_fillers" }
+        assertEquals(ActivityRanker.PLAN_ITEM_MAX * ActivityRanker.PLAN_ITEM_MIN_SHARE, near.score - none.score, 1e-9)
+        assertEquals(ActivityRanker.PLAN_ITEM_MAX, far.score - none.score, 1e-9)
+    }
+
+    @Test
+    fun aDueReviewStillOutranksAPlanItem() {
+        val card = ReviewCard("c", "clarity", nextReviewDue = now - ReviewCard.DAY_MS)
+        val rec = recommended(ActivityRanker.recommend(input(cards = listOf(card), planFocus = listOf(fillerFocus))))
+        assertTrue(rec.reason is RecommendationReason.ReviewDue)
     }
 
     // --- Starting points (SPEC.md H4, decision 24) ---

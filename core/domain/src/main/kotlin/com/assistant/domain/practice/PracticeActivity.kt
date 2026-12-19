@@ -58,6 +58,8 @@ object PracticeActivityCatalog {
         "summarize_idea" to (FocusArea.CLARITY_STRUCTURE to setOf(LearningObjective.EXPLAIN_SIMPLY)),
         "explain_tradeoff" to (FocusArea.CLARITY_STRUCTURE to setOf(LearningObjective.STRUCTURE_ANSWERS)),
         "no_fillers" to (FocusArea.DELIVERY to setOf(LearningObjective.SPEAK_CLEARLY)),
+        "pace_slow" to (FocusArea.DELIVERY to setOf(LearningObjective.SPEAK_CLEARLY)),
+        "pace_steady" to (FocusArea.DELIVERY to setOf(LearningObjective.SPEAK_CLEARLY)),
         "structured_explanation" to (FocusArea.CLARITY_STRUCTURE to setOf(LearningObjective.STRUCTURE_ANSWERS)),
         "practise_transitions" to (FocusArea.CLARITY_STRUCTURE to setOf(LearningObjective.STRUCTURE_ANSWERS)),
         "full_sentences" to (FocusArea.LANGUAGE to setOf(LearningObjective.SOUND_NATURAL))

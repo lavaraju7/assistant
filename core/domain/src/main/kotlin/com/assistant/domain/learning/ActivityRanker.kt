@@ -29,7 +29,19 @@ sealed interface RecommendationReason {
         RecommendationReason
     /** The first activity in a focus area the user has not practised yet (SPEC.md H4, decision 24). */
     data class StartingPoint(val area: FocusArea) : RecommendationReason
+    /**
+     * This activity trains an open weakness plan item (P3.4, WP4). [measured] is true for a
+     * measured item (fillers, pace) and false for an AI-judged skill, which must be labelled so.
+     */
+    data class PlanItem(val itemKey: String, val measured: Boolean) : RecommendationReason
 }
+
+/**
+ * An open weakness plan item as the ranker sees it (P3.4, WP4). [gap] is how far the user still is
+ * from the target, as a share of how far they were at baseline (0 reached, 1 no progress or no
+ * data). The plan itself lives in `domain.plan`; this is all the ranker needs.
+ */
+data class PlanFocus(val itemKey: String, val targetSkills: Set<String>, val gap: Double, val measured: Boolean)
 
 /** One recommended activity with everything SPEC.md H3 asks for. */
 data class ActivityRecommendation(
@@ -71,7 +83,9 @@ data class RankingInput(
     val installedRoles: Set<ModelRole>,
     val nowMs: Long,
     /** Weak spots by situation (P2.4); empty when not computed. */
-    val contextWeaknesses: List<ContextWeakness> = emptyList()
+    val contextWeaknesses: List<ContextWeakness> = emptyList(),
+    /** Open weakness plan items (P3.4); empty without a baseline. */
+    val planFocus: List<PlanFocus> = emptyList()
 )
 
 /**
@@ -94,6 +108,12 @@ object ActivityRanker {
     const val BALANCE_CAP_DAYS = 7
     const val EXPLORATION = 6.0
     const val FITS_PREFERRED_DURATION = 3.0
+
+    /** Most a plan item adds (P3.4, WP4): the weight of a skill four bands below the top. */
+    const val PLAN_ITEM_MAX = 32.0
+
+    /** An item close to its target still adds this share, to keep the habit going. */
+    const val PLAN_ITEM_MIN_SHARE = 0.25
 
     private const val TOP_BAND = 5.0
 
@@ -207,6 +227,17 @@ object ActivityRanker {
                 )
             }
 
+        // An open weakness plan item this activity trains (P3.4, WP4): the one furthest from target.
+        input.planFocus
+            .filter { focus -> activity.targetSkills.any { it in focus.targetSkills } }
+            .maxByOrNull { it.gap }
+            ?.let { focus ->
+                contributions += Contribution(
+                    PLAN_ITEM_MAX * focus.gap.coerceIn(PLAN_ITEM_MIN_SHARE, 1.0),
+                    RecommendationReason.PlanItem(focus.itemKey, focus.measured)
+                )
+            }
+
         // The weakest established skill this activity trains.
         activity.targetSkills
             .mapNotNull { skillsById[it] }
@@ -272,6 +303,7 @@ object ActivityRanker {
     ): RecommendationReason {
         reasons.firstOrNull { it is RecommendationReason.ReviewDue }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.RecentSlip }?.let { return it }
+        reasons.firstOrNull { it is RecommendationReason.PlanItem }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.WeakInContext }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.WeakSkill }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.FocusObjective }?.let { return it }

@@ -170,6 +170,7 @@ private fun RecommendationReason.tagRes(): Int = when (this) {
     is RecommendationReason.NotPractisedRecently -> R.string.drills_tag_recent
     RecommendationReason.NewActivity -> R.string.drills_tag_new
     is RecommendationReason.StartingPoint -> R.string.drills_tag_start
+    is RecommendationReason.PlanItem -> R.string.drills_tag_plan
 }
 
 private fun PracticeActivity.icon(): ImageVector = when (type) {

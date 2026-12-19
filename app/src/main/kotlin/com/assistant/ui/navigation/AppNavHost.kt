@@ -262,7 +262,8 @@ fun AppNavHost(
             com.assistant.feature.plan.PlanScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) }
+                onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
+                onOpenBaseline = { navController.navigate(Destinations.BASELINE) }
             )
         }
 

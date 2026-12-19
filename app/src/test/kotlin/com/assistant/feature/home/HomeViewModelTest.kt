@@ -187,4 +187,55 @@ class HomeViewModelTest {
         assertTrue(sessions.all.value.isEmpty())
         assertTrue(vm.uiState.value.recommendation is RecommendationResult.Recommended)
     }
+
+    @Test
+    fun anOpenPlanItemSteersTodaysPickAndSaysSoWithAMeasuredReason() = kotlinx.coroutines.test.runTest(dispatcher) {
+        val day = com.assistant.domain.learning.ReviewCard.DAY_MS
+        val learning = com.assistant.feature.plan.InMemoryLearningRepository()
+        val recordings = com.assistant.testing.FakeRecordingRepository()
+        val report = com.assistant.domain.speech.metrics.SpeechMetricsCalculator.compute(
+            pcm = ShortArray(16000), sampleRate = 16000, totalDurationMs = 1000L,
+            segments = listOf(com.assistant.domain.speech.SpeechSegment(0L, 1000L, true)),
+            words = listOf(com.assistant.domain.speech.AsrWord("Hello", 0L, 500L)),
+            capabilities = com.assistant.domain.speech.AsrCapabilities(wordTimestamps = false, confidence = false, punctuation = true, keepsFillers = true)
+        )
+        val noisy = report.copy(fluency = report.fluency.copy(value = report.fluency.value.copy(fillersPer100Words = 9.0)),
+            pace = report.pace.copy(value = report.pace.value.copy(overallWpm = 140.0), confidence = com.assistant.domain.speech.metrics.MetricConfidence.HIGH))
+        com.assistant.domain.baseline.BaselineTasks.ALL.forEachIndexed { i, task ->
+            recordings.saveRecording(
+                com.assistant.domain.speech.RecordingItem(id = "b$i", filePath = "", durationMs = 1000L, createdAt = now - 20 * day + i),
+                emptyList(), noisy, "asr", null
+            )
+            learning.recordExerciseAttempt(
+                com.assistant.domain.learning.ExerciseAttempt("ba$i", task.id, com.assistant.domain.practice.PracticeSessions.sessionIdFor("b$i"), now - 20 * day + i)
+            )
+        }
+        // Every starting drill has been practised, so ranking (not a starting point) decides.
+        listOf("explain_60s", "star_story", "full_sentences", "no_fillers").forEach {
+            learning.recordExerciseAttempt(com.assistant.domain.learning.ExerciseAttempt("h-$it", it, completedAt = now - 3 * day))
+        }
+        val evaluations = object : com.assistant.domain.evaluation.EvaluationRepository {
+            override suspend fun saveAssessment(record: com.assistant.domain.evaluation.AssessmentRecord, recordingId: String?, sessionId: String?): com.assistant.domain.common.DomainResult<Unit> = com.assistant.domain.common.DomainResult.Success(Unit)
+            override suspend fun getAssessment(id: String): com.assistant.domain.evaluation.AssessmentRecord? = null
+            override suspend fun getAssessmentsForRecording(recordingId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
+            override fun observeAssessmentsForRecording(recordingId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override suspend fun getAssessmentsForTurn(turnId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
+            override fun observeAssessmentsForTurn(turnId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override suspend fun deleteAssessment(id: String): com.assistant.domain.common.DomainResult<Unit> = com.assistant.domain.common.DomainResult.Success(Unit)
+        }
+        val vm = HomeViewModel(
+            FakeProfiles(), FakeModels(listOf(chatModel)), FakeSessions(emptyList()),
+            learningRepository = learning,
+            learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT),
+            loadWeaknessPlan = com.assistant.domain.plan.LoadWeaknessPlanUseCase(
+                com.assistant.domain.baseline.LoadBaselineUseCase(recordings, evaluations), recordings, learning
+            ),
+            dispatchers = testAppDispatchers(dispatcher)
+        ).apply { clock = { now }; zone = this@HomeViewModelTest.zone }
+        advanceUntilIdle()
+
+        val rec = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
+        assertEquals("drill:no_fillers", rec.activity.id)
+        assertEquals(com.assistant.domain.learning.RecommendationReason.PlanItem("fillers", measured = true), rec.reason)
+    }
 }

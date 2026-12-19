@@ -702,7 +702,7 @@ P2.6 was planned and approved on 2026-12-08 (decisions 70–77), then removed fr
 - **Retrieval fixes and attribution** (Task 2, commit `7e89dcb`): retrieval searches only `READY` documents embedded with the installed embedding model (`domain.knowledge.RetrievalEligibility`); keyword hits outside those chunks are dropped; sources name their document; library cards show "Needs re-index". Built and unit-tested; *pending device verification*.
 - **Metadata and measured quality** (Task 3, commit `c0c4522`): schema 7 adds `document.metadata_json` and `document.quality_json`; parsers read title, author and date where the format has them; `DocumentQuality` counts measured facts at index time. Stored but **not shown on any screen**. Built and unit-tested; the 6→7 migration test and PDF metadata are *pending device verification*.
 
-## Phase 3 — Vaagmi becomes a communication coach (approved 2026-12-19; P3.0–P3.3 built, P3.4–P3.5 not started)
+## Phase 3 — Vaagmi becomes a communication coach (approved 2026-12-19; P3.0–P3.4 built, P3.5 not started)
 
 Owner request 2026-12-19: strip out everything about interviews; make the app a complete communication app: better communication, storytelling, understanding the user's communication weaknesses, a plan to break them that adapts daily to performance, and an understanding of how the user's native language shapes their spoken English.
 
@@ -842,6 +842,48 @@ Built as listed, with these points the plan did not spell out:
 - **Read-aloud results are not stored**: they are worked out from the stored transcript each time the lens opens. The texts end with word pairs (thin/tin, vine/wine), so a merged sound can show up as the recogniser hearing the other word.
 - **The Baseline tag** goes only on AI-judged weaknesses whose skill a profile's AI tendency names (grammar, sentence construction); measured weaknesses (pace, fillers) are not tied to the first language.
 - Entry points: a card in Profile and a row in the Practice tab, both shown only when the lens is available.
+
+### P3.4 Weakness plans and the daily loop: where we start (found 2026-12-19 reading code)
+
+- **The planner already builds a 7-day plan** (`LearningPlanner`, decision 61): the ranker is run day by day inside a daily minute budget, history up to the start of today, nothing stored, rebuilt on every change. It is already "rebuilt each day from evidence"; what is missing is that **it does not know the user's baseline weaknesses**. The ranker sees skills, due reviews, slips and context weaknesses, never "fillers were 8 per 100 words at baseline".
+- **Weaknesses are not goals yet.** The baseline report lists weaknesses (measured: fillers, pace; AI: low dimensions) but nothing keeps a target, a current value or a "fixed" state.
+- **Evidence for "improved, slipped, skipped" exists:** `RegressionWatch` (AI skills and measured fillers and pauses), `ExerciseEffect` (a drill's target skills before and since), exercise attempts with dates, and speech reports per recording.
+- **Pace has no drill of its own.** `explain_60s` lists `pace_wpm`; `no_fillers` lists `filler_rate`. Nothing trains slowing down or speeding up on purpose.
+- **Hard Rule 6 binds the AI side.** An AI-judged weakness can only be called improved through the established skill level (3 observations from 2 sessions), never from one recording's bands.
+
+### P3.4 decisions (accepted 2026-12-19, all as recommended: "Accept all and build")
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| WP1 | What is a plan item, and where does it come from | A **weakness plan item** is derived, not stored, from the **latest finished baseline** (`BaselineReport.Ready`): at most **three** items, ranked as the baseline ranks them (measured first by severity, then AI by lowest band, measured and AI kept as separate kinds). Each has: the baseline value, a **target**, the **current value**, the drills that address it, and a status (*in progress*, *reached*, *mastered*). No table, no migration: a new baseline replaces the items, and deleting recordings changes them honestly (decision 92 precedent). Alternative: store items with dates (rejected: a second source of truth that can disagree with the recordings). |
+| WP2 | Targets | Measured: fillers **below 3 per 100 words** (baseline limit 5); pace **between 120 and 160 words a minute** (limits 105 and 170). AI-judged: the established skill level **at or above 3.5** (the baseline's own line). All are first guesses in one tested place, like decision 93, and are shown with their numbers. |
+| WP3 | Current value and mastery rule | Measured: the median of the user's last **3 recordings with that metric**. *Reached* when that median meets the target. **Mastered when it has met the target on 3 separate days** (checked at each of the last 3 days that have a recording), so one good day cannot close an item. AI-judged: current value is the **established skill level**, never a single assessment; *mastered* when it has stayed at or above 3.5 on 2 separate sessions after the item opened (Hard Rule 6). A *mastered* item reopens when `RegressionWatch` reports a slip on it. Mastered items stay visible, in a "done" list, so progress is not hidden. |
+| WP4 | How plan items steer today | **No new planner.** The ranker gains one factor: an activity whose target skills address an *in progress* item scores like a weak skill, scaled by how far the current value is from the target (reason "your plan: fillers", labelled measured or AI opinion). The 7-day plan, whose first day is today, therefore changes with the plan items. At most one drill per open item per day, so three items do not crowd out due reviews and slips. |
+| WP5 | The daily re-plan | Today's session is day 1 of the existing plan, rebuilt on every change (it already is), with a **"time today" choice** (10, 20 or 30 minutes, or the usual budget) held only for the current screen, not saved. Above it, a **"since your last practice" card** from stored data only: items that improved or slipped (`RegressionWatch`, current vs previous value), drills planned and not done yesterday ("skipped"), and the date of the last practice. A single response only moves *today's order*, never a score. |
+| WP6 | Drills for pace | Two new model-free drills, `pace_slow` ("Slow down: 60 seconds at a steady pace", prompt with a metronome-style rhythm of two sentences per breath) and `pace_steady` ("Keep the pace up: explain without long gaps"), target skill `pace_wpm`, in the Delivery area. Without them a pace item has only `explain_60s` to draw on. |
+| WP7 | Weekly review | A card on the plan screen, shown from **7 days after the baseline** and then weekly: per item, **baseline value, now, target**, and a measured/AI label. It compares only with the baseline and says "not enough data" under 3 recordings. It never uses words such as "better" for an AI item unless the established level moved. |
+| WP8 | Where it is shown | The existing **Your plan** screen (opened from Home's plan link) gets, above the 7 days, **weakness items** with progress and the **since last practice** card; Home keeps its single recommendation, with the plan reason when it comes from an item. Home and Progress are redesigned in P3.5 (owner mockups first), so no new tab or Home layout now. With **no baseline yet**, the plan behaves exactly as today and the screen suggests the baseline. |
+
+### P3.4 task list (once WP1–WP8 are settled)
+
+1. Docs: SPEC CC10 (weakness plan rules), ARCHITECTURE decisions 102+ and a plan section, PLAN result, PROGRESS.
+2. Domain `domain.plan` (pure): `WeaknessItem`, `WeaknessTargets`, `WeaknessPlanBuilder` (baseline report + recordings + skills → items with status), `SinceLastPractice`, `WeeklyReview`, `LoadWeaknessPlanUseCase`. JVM tests for each rule, including "one good day does not master" and "an AI item never moves from one assessment".
+3. Ranker: the plan-item factor and `RecommendationReason.PlanItem`; `RankingInput.planItems`. Tests.
+4. Drills `pace_slow` and `pace_steady` in the catalog (Delivery, `pace_wpm`). Tests.
+5. UI: plan screen items, since-last-practice card, time-today chips, weekly review; strings; `PlanViewModel` tests.
+6. `./gradlew build` with the offline guard. Device checks are *pending device verification*.
+
+### Result of P3.4 (2026-12-19)
+
+Built as listed (decisions WP1–WP8 accepted as recommended), with these points the plan did not spell out:
+
+- **No new planner and no table.** The 7-day planner already rebuilds on every change from stored history; the missing input was the baseline. Items are derived (`domain.plan`), the ranker gets a small `PlanFocus` list (so `learning` does not import `plan`), and `LearningPlanner.plan` gained `todayMinutes` and one-drill-per-item-per-day.
+- **Reopening is free.** WP3 said `RegressionWatch` would reopen a mastered item. Status is computed from the latest three days or two sessions, so a fall-back reopens an item with no extra rule. `RegressionWatch` is not used by the plan.
+- **AI-judged items show no change in "since your last practice"**, because skill levels are stored only as of now; they do show in the weekly review (baseline, now, target) and move only with the established level.
+- **"Skipped yesterday"** is the plan rebuilt as of yesterday with today's models and priorities, so it is an approximation.
+- **The weekly review is stateless**: shown whenever the baseline is at least seven days old, not once a week.
+- **Home** also passes the open items to the ranker, so its single recommendation names "Your plan: fillers (measured)" when an item decides it; no Home layout change (P3.5).
+- Plan items do not need the speech-timing aligner: fillers and pace come from the ordinary speech report.
 
 ### Acceptance (P3.0)
 

@@ -112,6 +112,22 @@ data class PracticeExercise(
                 targetSkills = listOf("filler_rate", "articulation")
             ),
             PracticeExercise(
+                id = "pace_slow",
+                title = "Slow down: a steady pace",
+                description = "Speak a little slower than feels natural, pausing at the end of each sentence.",
+                targetDurationSec = 60,
+                prompt = "Explain how you get to work or school, one short sentence at a time. Take a breath after every sentence and keep each sentence calm and even.",
+                targetSkills = listOf("pace_wpm")
+            ),
+            PracticeExercise(
+                id = "pace_steady",
+                title = "Keep the pace up",
+                description = "Explain without long gaps, linking one idea straight to the next.",
+                targetDurationSec = 60,
+                prompt = "Explain something you know well without stopping for more than a moment. If you lose the word, say it another way and keep going.",
+                targetSkills = listOf("pace_wpm")
+            ),
+            PracticeExercise(
                 id = "structured_explanation",
                 title = "Structured explanation",
                 description = "Organize thoughts into clear distinct points: overview, 3 key pillars, conclusion.",
