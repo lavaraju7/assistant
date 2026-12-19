@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.speech.PendingAnalysisStore
 import com.assistant.domain.common.ProcessingProgress
 import com.assistant.R
 import com.assistant.ui.UiText
@@ -144,7 +145,9 @@ class PracticeViewModel @Inject constructor(
      */
     @Named(AppModule.APPLICATION_SCOPE) private val applicationScope: CoroutineScope? = null,
     private val dispatchers: AppDispatchers,
-    private val storyRepository: StoryRepository? = null
+    private val storyRepository: StoryRepository? = null,
+    /** Marks analyses in progress so one cut short by the app being killed is offered again (U2d). */
+    private val pendingAnalyses: PendingAnalysisStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
@@ -462,6 +465,7 @@ class PracticeViewModel @Inject constructor(
         val nudges = recordedNudges
         (applicationScope ?: viewModelScope).launch(dispatchers.default) {
             try {
+                pendingAnalyses?.markStarted(uri, exerciseId, storyId, durationMs)
                 val result = analysisPipeline.analyse(
                     uri = uri,
                     durationMs = durationMs,
@@ -494,6 +498,7 @@ class PracticeViewModel @Inject constructor(
                         storyId = storyId
                     )
                 )
+                pendingAnalyses?.markFinished(uri)
 
                 _uiState.update {
                     it.copy(
@@ -520,6 +525,34 @@ class PracticeViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Reopens a recording whose analysis was cut short by the app being killed (PLAN.md U2d): the
+     * same exercise or story, the take ready to play and to analyse, as if just stopped. Live
+     * nudges shown while it was recorded are not kept, so its report has none.
+     */
+    fun restoreInterruptedTake(audioFileName: String) {
+        val store = pendingAnalyses ?: return
+        val state = _uiState.value
+        if (state.recordingState != RecordingState.IDLE || state.lastRecordingUri != null) return
+        viewModelScope.launch {
+            val pending = store.findInterrupted(audioFileName) ?: return@launch
+            selectExerciseById(pending.exerciseId, pending.storyId)
+            val uri = store.audioPathOf(pending)
+            recordedNudges = emptyList()
+            _uiState.update {
+                it.copy(
+                    recordingState = RecordingState.STOPPED,
+                    lastRecordingUri = uri,
+                    lastRecordingDurationMs = pending.durationMs,
+                    analyzedRecordingId = null,
+                    analysisStages = null,
+                    errorMessage = null
+                )
+            }
+            audioPlayer.prepare(uri)
         }
     }
 

@@ -36,6 +36,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOf
@@ -69,7 +70,9 @@ data class HomeUiState(
     /** Today's planned activities, the first day of the plan (P3.5, HP2); null when none can run. */
     val todayPlan: com.assistant.domain.learning.adaptive.PlanDay? = null,
     /** The weakness plan from the latest baseline (P3.4); null until a baseline is finished (HP3). */
-    val weaknessPlan: com.assistant.domain.plan.WeaknessPlan? = null
+    val weaknessPlan: com.assistant.domain.plan.WeaknessPlan? = null,
+    /** Recordings whose analysis the app being killed cut short, newest first (PLAN.md U2d). */
+    val interruptedTakes: List<com.assistant.domain.practice.PendingAnalysis> = emptyList()
 ) {
     /** Progress is shown once there is something to show: practice done or a level measured. */
     val showProgress: Boolean
@@ -98,7 +101,8 @@ class HomeViewModel @Inject constructor(
     private val learningPreferencesRepository: LearningPreferencesRepository? = null,
     private val residencyManager: ModelResidencyManager? = null,
     private val loadWeaknessPlan: com.assistant.domain.plan.LoadWeaknessPlanUseCase? = null,
-    private val dispatchers: AppDispatchers
+    private val dispatchers: AppDispatchers,
+    private val pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -141,7 +145,30 @@ class HomeViewModel @Inject constructor(
                     build(base, learning, observations, weakness)
                 }
                 .flowOn(dispatchers.default) // where Home is rebuilt (O8)
-                .collect { _uiState.value = it }
+                // The interrupted takes are loaded separately and kept across rebuilds.
+                .collect { built -> _uiState.update { built.copy(interruptedTakes = it.interruptedTakes) } }
+        }
+        refreshInterruptedTakes()
+    }
+
+    /**
+     * Rereads the interrupted takes. Called again each time Home is shown: a take analysed since
+     * then has a marker of this process, or none, and is no longer offered.
+     */
+    fun refreshInterruptedTakes() {
+        val store = pendingAnalyses ?: return
+        viewModelScope.launch {
+            val takes = store.interrupted()
+            _uiState.update { it.copy(interruptedTakes = takes) }
+        }
+    }
+
+    /** Deletes the take: the user chose not to analyse it (they confirmed on screen). */
+    fun discardInterruptedTake(take: com.assistant.domain.practice.PendingAnalysis) {
+        val store = pendingAnalyses ?: return
+        viewModelScope.launch {
+            store.discard(take)
+            _uiState.update { state -> state.copy(interruptedTakes = state.interruptedTakes - take) }
         }
     }
 

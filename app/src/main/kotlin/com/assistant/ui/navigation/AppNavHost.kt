@@ -72,7 +72,7 @@ object Destinations {
     const val MODELS = "models"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
-    const val PRACTICE = "practice?exerciseId={exerciseId}&storyId={storyId}"
+    const val PRACTICE = "practice?exerciseId={exerciseId}&storyId={storyId}&interruptedTake={interruptedTake}"
     const val RECOMMENDATIONS = "recommendations"
     const val PLAN = "plan"
     const val RECORDINGS = "recordings"
@@ -101,6 +101,9 @@ object Destinations {
     const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}"
 
     /** With [storyId] the recording is a telling of that story (P3.2). */
+    /** Practice with a recording whose analysis the app being killed cut short (PLAN.md U2d). */
+    fun interruptedTakeRoute(audioFileName: String): String = "practice?interruptedTake=${android.net.Uri.encode(audioFileName)}"
+
     fun practiceRoute(exerciseId: String? = null, storyId: String? = null): String = when {
         exerciseId.isNullOrBlank() -> "practice"
         storyId.isNullOrBlank() -> "practice?exerciseId=$exerciseId"
@@ -221,7 +224,8 @@ fun AppNavHost(
                     onOpenBaseline = { navController.navigate(Destinations.BASELINE) },
                     onOpenStories = { navController.navigate(Destinations.STORIES) },
                     onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
-                    onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session)) }
+                    onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session)) },
+                    onAnalyseInterruptedTake = { name -> navController.navigate(Destinations.interruptedTakeRoute(name)) }
                 )
             }
         }
@@ -238,15 +242,24 @@ fun AppNavHost(
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
+                },
+                navArgument("interruptedTake") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) { backStackEntry ->
             val exerciseId = backStackEntry.arguments?.getString("exerciseId")
             val storyId = backStackEntry.arguments?.getString("storyId")
+            val interruptedTake = backStackEntry.arguments?.getString("interruptedTake")
             val viewModel: PracticeViewModel = hiltViewModel()
-            androidx.compose.runtime.LaunchedEffect(exerciseId, storyId) {
+            androidx.compose.runtime.LaunchedEffect(exerciseId, storyId, interruptedTake) {
                 if (!exerciseId.isNullOrBlank()) {
                     viewModel.selectExerciseById(exerciseId, storyId)
+                }
+                if (!interruptedTake.isNullOrBlank()) {
+                    viewModel.restoreInterruptedTake(interruptedTake)
                 }
             }
             PracticeScreen(

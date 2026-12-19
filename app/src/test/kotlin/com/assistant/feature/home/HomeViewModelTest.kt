@@ -253,4 +253,34 @@ class HomeViewModelTest {
         assertEquals("fillers", vm.uiState.value.weaknessPlan!!.open.single().key)
         assertTrue(vm.uiState.value.todayPlan!!.items.isNotEmpty())
     }
+
+    @get:org.junit.Rule val folder = org.junit.rules.TemporaryFolder()
+
+    @Test
+    fun aTakeLeftByAKilledAnalysisIsOfferedAndCanBeDeleted() = kotlinx.coroutines.test.runTest(dispatcher) {
+        val recordings = com.assistant.testing.FakeRecordingRepository()
+        val audio = java.io.File(folder.root, "rec_k.encwav").apply { writeBytes(ByteArray(8)) }
+        // An earlier process started the analysis and was killed (PLAN.md U2d).
+        com.assistant.speech.PendingAnalysisStore(folder.root, recordings, testAppDispatchers(dispatcher))
+            .markStarted(audio.path, "ex", null, 5_000L)
+
+        val vm = HomeViewModel(
+            profileRepository = FakeProfiles(),
+            modelRepository = FakeModels(listOf(chatModel, speechModel)),
+            sessionRepository = FakeSessions(emptyList()),
+            learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT),
+            dispatchers = testAppDispatchers(dispatcher),
+            pendingAnalyses = com.assistant.speech.PendingAnalysisStore(folder.root, recordings, testAppDispatchers(dispatcher))
+        ).apply { clock = { now }; zone = this@HomeViewModelTest.zone }
+        advanceUntilIdle()
+
+        val take = vm.uiState.value.interruptedTakes.single()
+        assertEquals("rec_k.encwav", take.audioFileName)
+
+        vm.discardInterruptedTake(take)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.interruptedTakes.isEmpty())
+        assertFalse(audio.exists())
+    }
 }

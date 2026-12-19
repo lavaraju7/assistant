@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,9 +84,12 @@ fun HomeScreen(
     onOpenBaseline: () -> Unit = {},
     onOpenStories: () -> Unit = {},
     onContinueSession: (Session) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAnalyseInterruptedTake: (audioFileName: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Each time Home is shown: a take analysed meanwhile is no longer offered (PLAN.md U2d).
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshInterruptedTakes() }
 
     androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
     Column(
@@ -108,6 +112,14 @@ fun HomeScreen(
                 .padding(top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // A recording whose analysis was cut short comes first: it is the user's work (U2d).
+            uiState.interruptedTakes.firstOrNull()?.let { take ->
+                InterruptedTakeCard(
+                    startedAt = take.startedAt,
+                    onAnalyse = { onAnalyseInterruptedTake(take.audioFileName) },
+                    onDiscard = { viewModel.discardInterruptedTake(take) }
+                )
+            }
             if (uiState.isFirstTime) SetupCard(onOpenPriorities)
             // Today first (P3.5, HP1): the pick, the rest of today's plan, the weaknesses; the
             // baseline card appears only when it is needed (start, continue, repeat due).
@@ -401,5 +413,58 @@ private fun missingModelsText(missing: Set<com.assistant.domain.model.ModelRole>
         speech && chat -> R.string.home_status_no_speech_no_chat
         speech -> R.string.home_status_no_speech
         else -> R.string.home_status_no_model
+    }
+}
+
+/** A recording the app closed on during analysis (PLAN.md U2d): analyse it, or delete it after asking. */
+@Composable
+private fun InterruptedTakeCard(startedAt: Long, onAnalyse: () -> Unit, onDiscard: () -> Unit) {
+    var confirmDiscard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val date = androidx.compose.runtime.remember(startedAt) { com.assistant.ui.components.formatListDateTime(startedAt) }
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.home_interrupted_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Text(
+                text = stringResource(R.string.home_interrupted_body, date),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                androidx.compose.material3.TextButton(onClick = { confirmDiscard = true }) {
+                    Text(stringResource(R.string.home_interrupted_discard))
+                }
+                androidx.compose.material3.Button(onClick = onAnalyse) {
+                    Text(stringResource(R.string.home_interrupted_analyse))
+                }
+            }
+        }
+    }
+    if (confirmDiscard) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.home_interrupted_discard_title)) },
+            text = { Text(stringResource(R.string.home_interrupted_discard_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDiscard = false; onDiscard() }) {
+                    Text(stringResource(R.string.btn_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDiscard = false }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        )
     }
 }

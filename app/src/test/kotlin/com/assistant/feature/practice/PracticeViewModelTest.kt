@@ -144,7 +144,8 @@ class PracticeViewModelTest {
     private fun createViewModel(
         applicationScope: kotlinx.coroutines.CoroutineScope? = null,
         learningRepository: com.assistant.domain.learning.LearningRepository? = null,
-        storyRepository: com.assistant.domain.story.StoryRepository? = null
+        storyRepository: com.assistant.domain.story.StoryRepository? = null,
+        pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null
     ) = PracticeViewModel(
         audioRecorder = fakeRecorder,
         audioPlayer = fakePlayer,
@@ -161,7 +162,8 @@ class PracticeViewModelTest {
         sessionRepository = fakeSessionRepo,
         applicationScope = applicationScope,
         dispatchers = testAppDispatchers(testDispatcher),
-        storyRepository = storyRepository
+        storyRepository = storyRepository,
+        pendingAnalyses = pendingAnalyses
     )
 
     @Test
@@ -465,6 +467,58 @@ class PracticeViewModelTest {
         val report = fakeRecRepo.getSpeechReport(navigatedRecordingId!!)
         assertNotNull(report)
         assertTrue((report?.pace?.value?.overallWpm ?: 0.0) >= 0.0)
+    }
+
+    private fun pendingStore() = com.assistant.speech.PendingAnalysisStore(tempDir, fakeRecRepo, testAppDispatchers(testDispatcher))
+
+    private fun markers() = tempDir.listFiles()!!.filter { it.name.endsWith(com.assistant.speech.PendingAnalysisStore.MARKER_SUFFIX) }
+
+    @Test
+    fun anAnalysisMarksItselfPendingUntilItsReportIsSaved() = runTest(testDispatcher) {
+        // While the analysis runs a marker is on disk (PLAN.md U2d); a saved report removes it.
+        viewModel = createViewModel(pendingAnalyses = pendingStore())
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+
+        viewModel.analyzeRecording { }
+        advanceUntilIdle()
+
+        assertNotNull(viewModel.uiState.value.analyzedRecordingId)
+        assertTrue("the marker is removed once the report is saved", markers().isEmpty())
+    }
+
+    @Test
+    fun aTakeLeftByAKilledAnalysisReopensReadyToAnalyse() = runTest(testDispatcher) {
+        // The app was killed during analysis: an earlier process left the audio and its marker.
+        val audio = File(tempDir, "rec_killed.encwav").apply { writeBytes(ByteArray(32)) }
+        pendingStore().markStarted(audio.path, com.assistant.domain.baseline.BaselineTasks.EXERCISES.first().id, null, 42_000L)
+
+        viewModel = createViewModel(pendingAnalyses = pendingStore())
+        advanceUntilIdle()
+        viewModel.restoreInterruptedTake("rec_killed.encwav")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(RecordingState.STOPPED, state.recordingState)
+        assertEquals(audio.absolutePath, state.lastRecordingUri)
+        assertEquals(42_000L, state.lastRecordingDurationMs)
+        assertEquals(com.assistant.domain.baseline.BaselineTasks.EXERCISES.first().id, state.selectedExercise.id)
+    }
+
+    @Test
+    fun anUnknownTakeChangesNothing() = runTest(testDispatcher) {
+        viewModel = createViewModel(pendingAnalyses = pendingStore())
+        advanceUntilIdle()
+        viewModel.restoreInterruptedTake("missing.encwav")
+        advanceUntilIdle()
+
+        assertEquals(RecordingState.IDLE, viewModel.uiState.value.recordingState)
     }
 
     @Test
