@@ -18,6 +18,9 @@ import com.assistant.domain.speech.live.LiveCoachLevel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.learning.ExerciseAttempt
+import com.assistant.domain.lens.ReadAloudExercises
+import com.assistant.domain.story.StoryExercises
+import com.assistant.domain.story.StoryRepository
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
@@ -88,8 +91,18 @@ data class PracticeUiState(
     /** Whether the screen should vibrate when a nudge appears (decision 51). */
     val vibrateOnNudge: Boolean = false,
     /** True while recording when the live coach is wanted but no VAD model is installed. */
-    val liveCoachNeedsVadModel: Boolean = false
-)
+    val liveCoachNeedsVadModel: Boolean = false,
+    /** The story-bank story being told (P3.2), saved with the attempt; null for ordinary practice. */
+    val storyId: String? = null,
+    /** That story's title, shown above the prompt. */
+    val storyTitle: String? = null
+) {
+    /** A baseline task, a story telling or a read-aloud check is fixed: changing it would break its link. */
+    val canChangeExercise: Boolean
+        get() = storyId == null && !com.assistant.domain.baseline.BaselineTasks.isBaselineId(selectedExercise.id) &&
+            !ReadAloudExercises.isReadAloudId(selectedExercise.id) &&
+            (recordingState == RecordingState.IDLE || recordingState == RecordingState.STOPPED)
+}
 
 /**
  * The live input level, updated once per audio frame. Kept out of [PracticeUiState] so only the
@@ -117,7 +130,7 @@ class PracticeViewModel @Inject constructor(
     private val modelRepository: ModelRepository,
     private val recordingRepository: RecordingRepository,
     private val speechSettingsRepository: SpeechSettingsRepository,
-    /** Shared with interviews (P2.5 Task 8); injected so tests can see it (S10). */
+    /** Injected so tests can see it (S10). */
     private val analysisPipeline: SpeechAnalysisPipeline,
     private val learningRepository: LearningRepository? = null,
     private val sessionRepository: SessionRepository? = null,
@@ -126,7 +139,8 @@ class PracticeViewModel @Inject constructor(
      * Null in tests that do not need it: the analysis then runs in [viewModelScope].
      */
     @Named(AppModule.APPLICATION_SCOPE) private val applicationScope: CoroutineScope? = null,
-    private val dispatchers: AppDispatchers
+    private val dispatchers: AppDispatchers,
+    private val storyRepository: StoryRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PracticeUiState())
@@ -174,10 +188,21 @@ class PracticeViewModel @Inject constructor(
         }
     }
 
-    fun selectExerciseById(exerciseId: String) {
-        val match = _uiState.value.exercises.find { it.id == exerciseId }
-        if (match != null && (_uiState.value.recordingState == RecordingState.IDLE || _uiState.value.recordingState == RecordingState.STOPPED)) {
-            _uiState.update { it.copy(selectedExercise = match) }
+    /**
+     * Opens [exerciseId]; with [storyId] the recording becomes a telling of that story (P3.2). The
+     * baseline tasks (P3.1), the story tellings and the read-aloud checks (P3.3) run through this
+     * screen but are not in the exercise list. An unknown story id is ignored, so the recording is ordinary practice.
+     */
+    fun selectExerciseById(exerciseId: String, storyId: String? = null) {
+        val match = (_uiState.value.exercises + com.assistant.domain.baseline.BaselineTasks.EXERCISES + StoryExercises.TELLINGS +
+            ReadAloudExercises.ALL.map { it.asExercise() })
+            .find { it.id == exerciseId }
+        if (match == null || !(_uiState.value.recordingState == RecordingState.IDLE || _uiState.value.recordingState == RecordingState.STOPPED)) return
+        _uiState.update { it.copy(selectedExercise = match, storyId = null, storyTitle = null) }
+        if (storyId.isNullOrBlank()) return
+        viewModelScope.launch {
+            val story = storyRepository?.getStory(storyId) ?: return@launch
+            _uiState.update { it.copy(storyId = story.id, storyTitle = story.title) }
         }
     }
 
@@ -420,6 +445,7 @@ class PracticeViewModel @Inject constructor(
         if (!claimed) return
 
         val exerciseId = _uiState.value.selectedExercise.id
+        val storyId = _uiState.value.storyId
         val nudges = recordedNudges
         (applicationScope ?: viewModelScope).launch(dispatchers.default) {
             try {
@@ -451,7 +477,8 @@ class PracticeViewModel @Inject constructor(
                         sessionId = sessionId,
                         completedAt = System.currentTimeMillis(),
                         score = null,
-                        notes = "Practice recording $recordingId"
+                        notes = "Practice recording $recordingId",
+                        storyId = storyId
                     )
                 )
 

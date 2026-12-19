@@ -3,7 +3,7 @@ package com.assistant.domain.common
 /**
  * The single list of words about a person's psychology, personality or intelligence that no
  * stored or shown text may contain (Hard Rule 7, F6.9). Evaluation, learning memory and
- * generated interview text all check against this one list (PRAGMA_FINDINGS F13).
+ * generated text all check against this one list (PRAGMA_FINDINGS F13).
  */
 object PsychologicalLanguage {
 

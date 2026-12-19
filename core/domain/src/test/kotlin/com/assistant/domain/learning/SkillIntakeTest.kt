@@ -68,12 +68,6 @@ class SkillIntakeTest {
     }
 
     @Test
-    fun contentAssessmentsFeedInterviewContentSkills() = runTest {
-        intake.record(assessment("a1", mapOf("depth" to 3), kind = AssessmentKind.CONTENT), "s1", names)
-        assertEquals(SkillCategory.INTERVIEW_CONTENT, repo.skills.value.getValue("depth").category)
-    }
-
-    @Test
     fun aSkillBecomesEstablishedAfterThreeObservationsFromTwoSessions() = runTest {
         intake.record(assessment("a1", mapOf("clarity" to 4)), "s1", names)
         intake.record(assessment("a2", mapOf("clarity" to 4)), "s1", names)

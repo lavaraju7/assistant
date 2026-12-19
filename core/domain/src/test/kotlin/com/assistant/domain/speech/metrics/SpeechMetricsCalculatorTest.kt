@@ -511,8 +511,8 @@ class SpeechMetricsCalculatorTest {
     }
 
     @Test
-    fun newReportsAreVersionTwoAndOldOnesDecodeAsVersionOne() {
-        assertEquals(2, pauseReport(false, timestamps = true).metricsVersion)
+    fun newReportsAreVersionThreeAndOldOnesDecodeAsVersionOne() {
+        assertEquals(3, pauseReport(false, timestamps = true).metricsVersion)
 
         // A Phase 1 report stored without the new fields still opens (AS7).
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -522,6 +522,7 @@ class SpeechMetricsCalculatorTest {
         val decoded = json.decodeFromString(SpeechReport.serializer(), old)
         assertEquals(1, decoded.metricsVersion)
         assertEquals(null, decoded.breathGroups)
+        assertEquals(null, decoded.rhythm)
     }
 
     // --- P2.3: live coach fields (decisions 49 and 53) ---

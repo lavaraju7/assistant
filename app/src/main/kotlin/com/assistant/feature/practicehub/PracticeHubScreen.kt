@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Route
@@ -37,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.domain.interview.InterviewMode
 import com.assistant.ui.components.GradientTopBar
 import com.assistant.ui.components.IconBadge
 import com.assistant.ui.components.PillChip
@@ -47,7 +49,7 @@ private val CoralAccent = Color(0xFFF08A6B)
 private val PinkAccent = Color(0xFFE0569B)
 
 /**
- * Practice tab (M10 Task 9, decision 28): every practice mode, grouped by track, then the
+ * Practice tab (M10 Task 9, decision 28): every practice mode, grouped by purpose, then the
  * secondary resources. A mode that needs a missing model is shown disabled with the reason.
  */
 @Composable
@@ -55,8 +57,10 @@ fun PracticeHubScreen(
     viewModel: PracticeHubViewModel,
     onOpenChat: () -> Unit,
     onOpenSpeakingPractice: () -> Unit,
-    onOpenInterview: (InterviewMode) -> Unit,
     onOpenDrills: () -> Unit,
+    onOpenBaseline: () -> Unit,
+    onOpenStories: () -> Unit,
+    onOpenLens: () -> Unit,
     onOpenHistory: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,24 +77,19 @@ fun PracticeHubScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SectionTitle(stringResource(R.string.hub_communication))
+            SectionTitle(stringResource(R.string.hub_practice_modes))
             ModeCard(stringResource(R.string.action_speaking), stringResource(R.string.action_speaking_desc), Icons.Default.Mic, CoralAccent, true, null, onOpenSpeakingPractice)
             ModeCard(stringResource(R.string.action_chat), stringResource(R.string.action_chat_desc), Icons.Default.Chat, CoralAccent, chatOk, chatBadge, onOpenChat)
-
-            SectionTitle(stringResource(R.string.hub_interview))
-            ModeCard(stringResource(R.string.mode_technical), stringResource(R.string.mode_technical_desc), Icons.Default.Psychology, PinkAccent, chatOk, chatBadge) {
-                onOpenInterview(InterviewMode.TECHNICAL)
-            }
-            ModeCard(stringResource(R.string.mode_behavioural), stringResource(R.string.mode_behavioural_desc), Icons.Default.Groups, PinkAccent, chatOk, chatBadge) {
-                onOpenInterview(InterviewMode.BEHAVIOURAL)
-            }
-            ModeCard(stringResource(R.string.mode_scenario), stringResource(R.string.mode_scenario_desc), Icons.Default.Route, PinkAccent, chatOk, chatBadge) {
-                onOpenInterview(InterviewMode.SCENARIO)
-            }
 
             // Practice only (owner, 2026-12-06): Library and Progress have their own tabs; Profile,
             // Models and Coaching packs are in Settings and the Home header.
             SectionTitle(stringResource(R.string.hub_your_practice))
+            ResourceRow(stringResource(R.string.resource_baseline), stringResource(R.string.resource_baseline_desc), Icons.Default.Flag, onOpenBaseline)
+            ResourceRow(stringResource(R.string.resource_stories), stringResource(R.string.resource_stories_desc), Icons.Default.AutoStories, onOpenStories)
+            // Only when the user's first language has a profile (P3.3, CC8).
+            state.lensLanguage?.let { language ->
+                ResourceRow(stringResource(R.string.resource_lens, language), stringResource(R.string.resource_lens_desc), Icons.Default.Translate, onOpenLens)
+            }
             ResourceRow(stringResource(R.string.resource_drills), stringResource(R.string.resource_drills_desc), Icons.Default.FitnessCenter, onOpenDrills)
             ResourceRow(stringResource(R.string.action_history), stringResource(R.string.resource_history_desc), Icons.Default.History, onOpenHistory)
         }

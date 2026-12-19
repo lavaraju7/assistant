@@ -141,7 +141,11 @@ class PracticeViewModelTest {
         override suspend fun clearAll() = Unit
     }
 
-    private fun createViewModel(applicationScope: kotlinx.coroutines.CoroutineScope? = null) = PracticeViewModel(
+    private fun createViewModel(
+        applicationScope: kotlinx.coroutines.CoroutineScope? = null,
+        learningRepository: com.assistant.domain.learning.LearningRepository? = null,
+        storyRepository: com.assistant.domain.story.StoryRepository? = null
+    ) = PracticeViewModel(
         audioRecorder = fakeRecorder,
         audioPlayer = fakePlayer,
         profileRepository = fakeRepo,
@@ -153,10 +157,55 @@ class PracticeViewModelTest {
         analysisPipeline = com.assistant.speech.SpeechAnalysisPipeline(
             fakeCipher, fakeVad, fakeAsr, fakeModelRepo, fakeRecRepo, fakeSpeechSettings, fakeAligner
         ),
+        learningRepository = learningRepository,
         sessionRepository = fakeSessionRepo,
         applicationScope = applicationScope,
-        dispatchers = testAppDispatchers(testDispatcher)
+        dispatchers = testAppDispatchers(testDispatcher),
+        storyRepository = storyRepository
     )
+
+    @Test
+    fun aStoryTellingIsLockedToItsStoryAndItsAttemptIsLinked() = runTest(testDispatcher) {
+        val stories = com.assistant.testing.InMemoryStoryRepository()
+        stories.saveStory(com.assistant.domain.story.Story("s1", "Launch night", com.assistant.domain.story.StoryType.MOMENT, createdAt = 1, updatedAt = 1))
+        val learning = com.assistant.testing.AttemptsLearningRepository()
+        viewModel = createViewModel(learningRepository = learning, storyRepository = stories)
+        advanceUntilIdle()
+
+        viewModel.selectExerciseById("story_tell_moment", storyId = "s1")
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals("story_tell_moment", state.selectedExercise.id)
+        assertEquals("Launch night", state.storyTitle)
+        assertFalse("a telling cannot be switched to another exercise", state.canChangeExercise)
+
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+        viewModel.analyzeRecording { }
+        advanceUntilIdle()
+
+        val attempt = learning.attempts.value.single()
+        assertEquals("story_tell_moment", attempt.exerciseId)
+        assertEquals("s1", attempt.storyId)
+    }
+
+    @Test
+    fun anUnknownStoryLeavesOrdinaryPracticeThatCanChangeExercise() = runTest(testDispatcher) {
+        viewModel = createViewModel(storyRepository = com.assistant.testing.InMemoryStoryRepository())
+        advanceUntilIdle()
+
+        viewModel.selectExerciseById("story_turn", storyId = "gone")
+        advanceUntilIdle()
+
+        assertEquals("story_turn", viewModel.uiState.value.selectedExercise.id)
+        assertEquals(null, viewModel.uiState.value.storyId)
+        assertTrue(viewModel.uiState.value.canChangeExercise)
+    }
 
     @Test
     fun testInitialStateWithoutConsent() = runTest(testDispatcher) {
@@ -170,6 +219,31 @@ class PracticeViewModelTest {
         assertFalse(state.hasAudioPermission)
         assertEquals(0L, state.elapsedSeconds)
         assertEquals(PracticeExercise.BUILT_IN_EXERCISES.first(), state.selectedExercise)
+    }
+
+    @Test
+    fun aBaselineTaskCanBeOpenedByIdEvenThoughItIsNotInTheExerciseList() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val task = com.assistant.domain.baseline.BaselineTasks.ALL[2]
+        viewModel.selectExerciseById(task.id)
+
+        assertEquals(task.id, viewModel.uiState.value.selectedExercise.id)
+        assertFalse(viewModel.uiState.value.exercises.any { it.id == task.id })
+    }
+
+    @Test
+    fun aReadAloudCheckOpensByIdAndCannotBeSwapped() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val reading = com.assistant.domain.lens.ReadAloudExercises.ALL.first()
+        viewModel.selectExerciseById(reading.id)
+
+        assertEquals(reading.text, viewModel.uiState.value.selectedExercise.prompt)
+        assertFalse(viewModel.uiState.value.canChangeExercise)
+        assertFalse(viewModel.uiState.value.exercises.any { it.id == reading.id })
     }
 
     @Test

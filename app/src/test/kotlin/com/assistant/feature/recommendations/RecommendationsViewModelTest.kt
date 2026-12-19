@@ -90,7 +90,9 @@ class RecommendationsViewModelTest {
     private fun withHistory() {
         learningRepository.attemptsState.value = listOf(
             ExerciseAttempt("a1", "explain_60s", null, now - 86_400_000L, null, null),
-            ExerciseAttempt("a2", "explain_120s", null, now - 86_400_000L, null, null)
+            ExerciseAttempt("a2", "star_story", null, now - 86_400_000L, null, null),
+            ExerciseAttempt("a3", "no_fillers", null, now - 86_400_000L, null, null),
+            ExerciseAttempt("a4", "full_sentences", null, now - 86_400_000L, null, null)
         )
     }
 
@@ -148,16 +150,16 @@ class RecommendationsViewModelTest {
     }
 
     @Test
-    fun testTrackFiltersShowOnlyThatTrack() = runTest(testDispatcher) {
+    fun testAreaFiltersShowOnlyThatArea() = runTest(testDispatcher) {
         withHistory()
         viewModel = create()
         advanceUntilIdle()
 
-        viewModel.selectFilter(DrillFilter.INTERVIEW)
-        assertTrue(viewModel.uiState.value.rows.isNotEmpty())
-        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.common.LearningTrack.INTERVIEW })
-        viewModel.selectFilter(DrillFilter.COMMUNICATION)
-        assertTrue(viewModel.uiState.value.rows.all { it.recommendation.track == com.assistant.domain.common.LearningTrack.COMMUNICATION })
+        for (filter in DrillFilter.entries.filter { it.area != null }) {
+            viewModel.selectFilter(filter)
+            assertTrue(filter.name, viewModel.uiState.value.rows.isNotEmpty())
+            assertTrue(filter.name, viewModel.uiState.value.rows.all { it.recommendation.area == filter.area })
+        }
     }
 
     @Test
@@ -166,8 +168,8 @@ class RecommendationsViewModelTest {
         viewModel = create() // no model repository: nothing installed
         advanceUntilIdle()
 
-        val interview = viewModel.uiState.value.allRows.first { it.recommendation.activity.id == "interview:technical" }
-        assertFalse(interview.canStart)
+        val conversation = viewModel.uiState.value.allRows.first { it.recommendation.activity.id == "conversation" }
+        assertFalse(conversation.canStart)
         val drill = viewModel.uiState.value.allRows.first { it.recommendation.activity.id == "drill:no_fillers" }
         assertTrue(drill.canStart)
     }

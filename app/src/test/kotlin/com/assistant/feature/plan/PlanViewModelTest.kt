@@ -4,7 +4,7 @@ import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningRepository
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.learning.MemoryEvidence
 import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus
@@ -63,7 +63,7 @@ class PlanViewModelTest {
         val state = vm.uiState.value
         assertFalse(state.isLoading)
         assertEquals(7, state.plan!!.days.size)
-        assertEquals(LearningPreferences.DEFAULT.tracks.filter { it.enabled }.sumOf { it.preferredMinutes }, state.dailyMinutes)
+        assertEquals(com.assistant.domain.learning.adaptive.LearningPlanner.dailyBudget(LearningPreferences.DEFAULT), state.dailyMinutes)
     }
 
     @Test
@@ -79,9 +79,9 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun aDisabledTrackIsLeftOutOfTheWeek() = runTest(dispatcher) {
-        val vm = create(LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.INTERVIEW, false))
+    fun aDisabledAreaIsLeftOutOfTheWeek() = runTest(dispatcher) {
+        val vm = create(LearningPreferences.DEFAULT.withAreaEnabled(FocusArea.DELIVERY, false))
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.plan!!.days.flatMap { it.items }.none { it.activity.track == LearningTrack.INTERVIEW })
+        assertTrue(vm.uiState.value.plan!!.days.flatMap { it.items }.none { it.activity.area == FocusArea.DELIVERY })
     }
 }

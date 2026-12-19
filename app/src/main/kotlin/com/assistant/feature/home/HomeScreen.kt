@@ -43,20 +43,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.domain.interview.InterviewMode
 import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.CombinedProgress
 import com.assistant.domain.learning.PracticeStats
 import com.assistant.domain.learning.ProgressOverview
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
-import com.assistant.domain.learning.TrackProgress
+import com.assistant.domain.learning.AreaProgress
+import com.assistant.ui.titleRes
 import com.assistant.domain.model.ModelReadiness
 import com.assistant.domain.practice.PracticeActivity
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionType
 import com.assistant.feature.goals.labelRes
-import com.assistant.feature.goals.titleRes
 import com.assistant.ui.components.BandRing
 import com.assistant.ui.components.GradientHeroHeader
 import com.assistant.ui.components.formatBand
@@ -81,6 +80,7 @@ fun HomeScreen(
     onOpenPriorities: () -> Unit,
     onStartActivity: (PracticeActivity) -> Unit,
     onOpenPlan: () -> Unit = {},
+    onOpenBaseline: () -> Unit = {},
     onContinueSession: (Session) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -108,6 +108,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (uiState.isFirstTime) SetupCard(onOpenPriorities)
+            BaselineCard(uiState.baseline, uiState.baselineRepeatDue, onOpenBaseline)
 
             uiState.recommendation?.let {
                 TodayCard(it, onStartActivity)
@@ -243,6 +244,26 @@ private fun SetupCard(onOpenPriorities: () -> Unit) {
     }
 }
 
+/** Invites the first baseline, resumes one under way, or offers the repeat four weeks on (P3.1). Nothing once a recent one is done. */
+@Composable
+private fun BaselineCard(baseline: com.assistant.domain.baseline.BaselineProgress, repeatDue: Boolean, onOpen: () -> Unit) {
+    val (title, body) = when {
+        baseline.isInProgress -> R.string.home_baseline_continue to stringResource(R.string.home_baseline_continue_desc, baseline.doneCount, com.assistant.domain.baseline.BaselineTasks.ALL.size)
+        !baseline.hasCompletedRound -> R.string.home_baseline_start to stringResource(R.string.home_baseline_start_desc)
+        repeatDue -> R.string.home_baseline_repeat to stringResource(R.string.home_baseline_repeat_desc)
+        else -> return
+    }
+    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null)
+        }
+    }
+}
+
 @Composable
 private fun TodayCard(result: RecommendationResult, onStart: (PracticeActivity) -> Unit) {
     // Flat card: an elevated card's shadow shows through this translucent colour (seen on device).
@@ -283,7 +304,7 @@ private fun RecommendedBody(result: RecommendationResult.Recommended, onStart: (
     val rec = result.recommendation
     Text(rec.activity.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
-    DetailLine(stringResource(R.string.home_today_track, stringResource(rec.track.titleRes())))
+    DetailLine(stringResource(R.string.home_today_area, stringResource(rec.area.titleRes)))
     focusName(rec)?.let { DetailLine(stringResource(R.string.home_today_focus, it)) }
     DetailLine(reasonText(rec.reason))
     DetailLine(stringResource(R.string.home_today_minutes, rec.estimatedMinutes))
@@ -318,8 +339,15 @@ private fun ProgressSection(progress: ProgressOverview, stats: PracticeStats, on
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val combined = progress.combined as? CombinedProgress.Shown
             BandRing(stringResource(R.string.home_progress_overall), combined?.level, Modifier.weight(1f), onClick = onOpen)
-            BandRing(stringResource(R.string.priorities_track_communication), progress.communication.levelIfEnabled(), Modifier.weight(1f), onClick = onOpen)
-            BandRing(stringResource(R.string.priorities_track_interview), progress.interview.levelIfEnabled(), Modifier.weight(1f), onClick = onOpen)
+            for (area in progress.areas.take(2)) {
+                BandRing(stringResource(area.area.titleRes), area.levelIfEnabled(), Modifier.weight(1f), onClick = onOpen)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (area in progress.areas.drop(2)) {
+                BandRing(stringResource(area.area.titleRes), area.levelIfEnabled(), Modifier.weight(1f), onClick = onOpen)
+            }
+            Spacer(Modifier.weight(1f))
         }
         Text(stringResource(R.string.home_progress_ai_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if ((progress.combined as? CombinedProgress.Shown)?.isProvisional == true) {
@@ -329,7 +357,7 @@ private fun ProgressSection(progress: ProgressOverview, stats: PracticeStats, on
     }
 }
 
-private fun TrackProgress.levelIfEnabled(): Double? = if (enabled) level else null
+private fun AreaProgress.levelIfEnabled(): Double? = if (enabled) level else null
 
 @Composable
 private fun ContinueCard(session: Session, onContinue: (Session) -> Unit) {
@@ -346,11 +374,7 @@ private fun ContinueCard(session: Session, onContinue: (Session) -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (session.type == SessionType.INTERVIEW) {
-                            stringResource(R.string.home_continue_interview, interviewTitle(session.mode))
-                        } else {
-                            stringResource(R.string.home_continue_chat)
-                        },
+                        text = stringResource(R.string.home_continue_chat),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -365,11 +389,3 @@ private fun ContinueCard(session: Session, onContinue: (Session) -> Unit) {
         }
     }
 }
-
-@Composable
-private fun interviewTitle(mode: String): String =
-    when (runCatching { InterviewMode.valueOf(mode.uppercase()) }.getOrNull()) {
-        InterviewMode.BEHAVIOURAL -> stringResource(R.string.mode_behavioural)
-        InterviewMode.SCENARIO -> stringResource(R.string.mode_scenario)
-        else -> stringResource(R.string.mode_technical)
-    }

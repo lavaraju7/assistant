@@ -2,11 +2,13 @@ package com.assistant.domain.profile
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -20,6 +22,7 @@ object ProfilePreferences {
     const val TEMPERATURE = "temperature"
     const val CONTEXT_LENGTH = "contextLength"
     const val RECORDING_CONSENT = "recordingConsent"
+    const val COMMUNICATION_PROFILE = "communicationProfile"
 
     const val DEFAULT_TEMPERATURE = 0.7f
     const val DEFAULT_CONTEXT_LENGTH = 4096
@@ -50,6 +53,35 @@ object ProfilePreferences {
 
     fun withRecordingConsent(preferencesJson: String, granted: Boolean): String =
         write(parse(preferencesJson) + (RECORDING_CONSENT to JsonPrimitive(granted)))
+
+    /** What the user said about their English (P3.1). Unknown or removed values are dropped on read. */
+    fun communicationProfile(preferencesJson: String): CommunicationProfile {
+        val obj = parse(preferencesJson)[COMMUNICATION_PROFILE] as? JsonObject ?: return CommunicationProfile()
+        return CommunicationProfile(
+            nativeLanguage = obj["nativeLanguage"]?.primitiveOrNull()?.contentOrNull,
+            otherLanguages = obj.strings("otherLanguages"),
+            englishExperience = obj["englishExperience"]?.primitiveOrNull()?.contentOrNull?.let { enumOrNull<EnglishExperience>(it) },
+            englishUses = obj.strings("englishUses").mapNotNull { enumOrNull<EnglishUse>(it) }.toSet(),
+            speakingGoals = obj.strings("speakingGoals").mapNotNull { enumOrNull<SpeakingGoal>(it) }.toSet()
+        ).normalised()
+    }
+
+    fun withCommunicationProfile(preferencesJson: String, profile: CommunicationProfile): String {
+        val p = profile.normalised()
+        val fields = buildMap<String, JsonElement> {
+            p.nativeLanguage?.let { put("nativeLanguage", JsonPrimitive(it)) }
+            put("otherLanguages", JsonArray(p.otherLanguages.sorted().map(::JsonPrimitive)))
+            p.englishExperience?.let { put("englishExperience", JsonPrimitive(it.name)) }
+            put("englishUses", JsonArray(p.englishUses.map { it.name }.sorted().map(::JsonPrimitive)))
+            put("speakingGoals", JsonArray(p.speakingGoals.map { it.name }.sorted().map(::JsonPrimitive)))
+        }
+        return write(parse(preferencesJson) + (COMMUNICATION_PROFILE to JsonObject(fields)))
+    }
+
+    private fun JsonObject.strings(key: String): Set<String> =
+        (this[key] as? JsonArray)?.mapNotNull { it.primitiveOrNull()?.contentOrNull }?.toSet() ?: emptySet()
+
+    private inline fun <reified E : Enum<E>> enumOrNull(name: String): E? = enumValues<E>().firstOrNull { it.name == name }
 
     private fun parse(preferencesJson: String): Map<String, JsonElement> = try {
         Json.parseToJsonElement(preferencesJson) as? JsonObject ?: emptyMap()

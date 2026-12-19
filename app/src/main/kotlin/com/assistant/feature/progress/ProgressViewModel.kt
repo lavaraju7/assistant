@@ -12,7 +12,7 @@ import com.assistant.domain.learning.LearningEngine
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.ProgressAggregator
 import com.assistant.domain.learning.ProgressChange
@@ -65,28 +65,25 @@ data class AiSkillHistory(
 )
 
 /** Dashboard tabs (SPEC.md S1). */
-enum class ProgressTab { OVERVIEW, COMMUNICATION, INTERVIEW }
+enum class ProgressTab { OVERVIEW, SPEECH, SKILLS }
 
-/** Per-track screen tabs (SPEC.md S2). */
-enum class TrackTab { OVERVIEW, SKILLS, TRENDS }
+/** Per-area screen tabs (SPEC.md S2). */
+enum class AreaTab { OVERVIEW, SKILLS, TRENDS }
 
 data class ProgressUiState(
     val selectedTab: ProgressTab = ProgressTab.OVERVIEW,
-    val selectedTrackTab: TrackTab = TrackTab.OVERVIEW,
-    /** Track and combined 1–5 levels (decision 23). Null until loaded. */
+    val selectedAreaTab: AreaTab = AreaTab.OVERVIEW,
+    /** Area and combined 1–5 levels (decision 23). Null until loaded. */
     val overview: ProgressOverview? = null,
     /** 7-day changes that pass S8; null fields mean "show no change". */
     val changes: ProgressChanges? = null,
     /** Established skills whose trend rule says improving. */
     val recentImprovements: List<Skill> = emptyList(),
-    /** Recurring weaknesses split by the track of their skill; unknown skills count as Communication. */
-    val communicationMistakes: List<MemoryItem> = emptyList(),
-    val interviewMistakes: List<MemoryItem> = emptyList(),
     val measuredPaceTrend: MeasuredTrend? = null,
     val measuredPauseTrend: MeasuredTrend? = null,
     val measuredFillerTrend: MeasuredTrend? = null,
-    val communicationSkills: List<AiSkillHistory> = emptyList(),
-    val interviewSkills: List<AiSkillHistory> = emptyList(),
+    /** Every AI-rated communication skill; a focus area's skills are those whose id is in its dimensions. */
+    val skills: List<AiSkillHistory> = emptyList(),
     val recurringMistakes: List<MemoryItem> = emptyList(),
     val totalExercisesCompleted: Int = 0,
     val exerciseAttemptsByTitle: Map<String, Int> = emptyMap(),
@@ -130,8 +127,8 @@ class ProgressViewModel @Inject constructor(
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
-    fun selectTrackTab(tab: TrackTab) {
-        _uiState.update { it.copy(selectedTrackTab = tab) }
+    fun selectAreaTab(tab: AreaTab) {
+        _uiState.update { it.copy(selectedAreaTab = tab) }
     }
 
     fun refresh() {
@@ -140,8 +137,6 @@ class ProgressViewModel @Inject constructor(
 
     private fun loadProgress() {
         viewModelScope.launch {
-            // Topic observations for interviews evaluated before P2.4; a no-op once done.
-            runCatching { insightsUseCase?.backfillTopics() }
             combine(
                 learningRepository.getSkillsFlow(),
                 learningRepository.getMemoryItemsFlow(),
@@ -163,10 +158,6 @@ class ProgressViewModel @Inject constructor(
                 ).let { base ->
                     val now = clock()
                     val preferences = learningPreferencesRepository?.get() ?: LearningPreferences.DEFAULT
-                    val interviewCategories = ProgressAggregator.categoriesFor(LearningTrack.INTERVIEW)
-                    val categoryById = skills.associate { it.id to it.category }
-                    val (interviewMistakes, communicationMistakes) = base.recurringMistakes
-                        .partition { categoryById[it.skillId] in interviewCategories }
                     base.copy(
                         practiceStats = PracticeStatsCalculator.stats(sessions, attempts, now, zone),
                         overview = ProgressAggregator.overview(
@@ -174,15 +165,13 @@ class ProgressViewModel @Inject constructor(
                         ),
                         changes = ProgressChange.changes(preferences, skills, allObservations, now),
                         recentImprovements = ProgressChange.recentImprovements(skills),
-                        communicationMistakes = communicationMistakes,
-                        interviewMistakes = interviewMistakes,
                         insights = insightsUseCase?.load(PracticeActivityCatalog.ALL)
                     )
                 }
             }.collect { state ->
                 // Keep the tab choices made while this state was computed (F20).
                 _uiState.update { current ->
-                    state.copy(selectedTab = current.selectedTab, selectedTrackTab = current.selectedTrackTab)
+                    state.copy(selectedTab = current.selectedTab, selectedAreaTab = current.selectedAreaTab)
                 }
             }
         }
@@ -203,7 +192,6 @@ class ProgressViewModel @Inject constructor(
         // --- 2. AI Evaluated Skills (Hard Rule 5: Labeled as Model Opinion) ---
         val observationsBySkill = observations.groupBy { it.skillId }
         val commSkills = skillHistories(skills, SkillCategory.COMMUNICATION, observationsBySkill)
-        val interviewSkills = skillHistories(skills, SkillCategory.INTERVIEW_CONTENT, observationsBySkill)
 
         // --- 3. Recurring Weaknesses (Confirmed items of type RECURRING_MISTAKE) ---
         val recurringMistakes = memoryItems.filter {
@@ -211,7 +199,7 @@ class ProgressViewModel @Inject constructor(
         }
 
         // --- 4. Exercise Completion Stats ---
-        val exerciseMap = PracticeExercise.BUILT_IN_EXERCISES.associateBy { it.id }
+        val exerciseMap = (PracticeExercise.BUILT_IN_EXERCISES + com.assistant.domain.baseline.BaselineTasks.EXERCISES).associateBy { it.id }
         val attemptsByTitle = attempts
             .groupBy { it.exerciseId }
             .mapKeys { (exId, _) -> exerciseMap[exId]?.title ?: exId.replace('_', ' ') }
@@ -223,8 +211,7 @@ class ProgressViewModel @Inject constructor(
             measuredPaceTrend = paceTrend,
             measuredPauseTrend = pauseTrend,
             measuredFillerTrend = fillerTrend,
-            communicationSkills = commSkills,
-            interviewSkills = interviewSkills,
+            skills = commSkills,
             recurringMistakes = recurringMistakes,
             totalExercisesCompleted = attempts.size,
             exerciseAttemptsByTitle = attemptsByTitle,

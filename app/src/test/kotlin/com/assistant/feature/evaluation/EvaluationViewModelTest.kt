@@ -79,7 +79,10 @@ class EvaluationViewModelTest {
             return LoadResult.Success(model.id)
         }
 
+        val requests = mutableListOf<GenerationRequest>()
+
         override fun generate(request: GenerationRequest): Flow<Token> = flow {
+            requests += request
             output.chunked(10).forEachIndexed { idx, chunk ->
                 emit(Token(text = chunk, index = idx))
             }
@@ -329,6 +332,26 @@ class EvaluationViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf<String?>(session.id), fakeEvaluationRepo.sessionIds)
+    }
+
+    @Test
+    fun aStoryRecordingIsScoredWithTheStoryPromptAndAnOrdinaryOneIsNot() = runTest(testDispatcher) {
+        val story = com.assistant.domain.practice.PracticeSessions.create("rec_s", "story_tell_moment", 0, 60_000)
+        evaluate(SavedStateHandle(mapOf("recordingId" to "rec_s")), FakeSessionRepository(sessions = listOf(story)))
+        advanceUntilIdle()
+        assertEquals(
+            com.assistant.domain.prompt.PromptConstants.STORY_EVALUATION_SYSTEM_PROMPT,
+            fakeLlmEngine.requests.first().messages.first().content
+        )
+
+        fakeLlmEngine.requests.clear()
+        val drill = com.assistant.domain.practice.PracticeSessions.create("rec_d", "explain_60s", 0, 60_000)
+        evaluate(SavedStateHandle(mapOf("recordingId" to "rec_d")), FakeSessionRepository(sessions = listOf(drill)))
+        advanceUntilIdle()
+        assertEquals(
+            com.assistant.domain.prompt.PromptConstants.COMMUNICATION_EVALUATION_SYSTEM_PROMPT,
+            fakeLlmEngine.requests.first().messages.first().content
+        )
     }
 
     @Test

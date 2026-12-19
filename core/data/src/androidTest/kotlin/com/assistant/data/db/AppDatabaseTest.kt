@@ -658,12 +658,53 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun testMigration7To8KeepsAttemptsAndAddsTheStoryBank() {
+        val testDbName = "test_migration_7_8.db"
+        context.deleteDatabase(testDbName)
+
+        val dbV7 = migrationHelper.createDatabase(testDbName, 7)
+        dbV7.execSQL("INSERT INTO exercise_attempt (id, exercise_id, session_id, completed_at, score, notes) VALUES ('att_78', 'star_story', NULL, 1000, NULL, NULL)")
+        dbV7.close()
+
+        val dbV8 = migrationHelper.runMigrationsAndValidate(testDbName, 8, true, AppDatabase.MIGRATION_7_8)
+        dbV8.query("SELECT exercise_id, story_id FROM exercise_attempt WHERE id = 'att_78'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("star_story", c.getString(0))
+            assertTrue(c.isNull(1))
+        }
+        dbV8.execSQL("INSERT INTO story (id, title, type, notes, created_at, updated_at, archived) VALUES ('s1', 'Launch night', 'MOMENT', '', 1, 1, 0)")
+        dbV8.query("SELECT COUNT(*) FROM story").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        dbV8.close()
+        context.deleteDatabase(testDbName)
+    }
+
+    @Test
+    fun testDeletingAStoryKeepsItsTellingsAsOrdinaryAttempts() = runBlocking {
+        val now = 1_000L
+        database.storyDao().upsertStory(
+            com.assistant.data.db.entity.StoryEntity("s1", "Launch night", "MOMENT", "", now, now, false)
+        )
+        database.exerciseAttemptDao().insertAttempt(
+            com.assistant.data.db.entity.ExerciseAttemptEntity("a1", "story_tell_moment", null, now, storyId = "s1")
+        )
+
+        database.storyDao().deleteStory("s1")
+
+        assertEquals(null, database.storyDao().getStory("s1"))
+        val attempt = database.exerciseAttemptDao().getAllAttempts().single { it.id == "a1" }
+        assertEquals(null, attempt.storyId)
+    }
+
+    @Test
     fun testLearningPreferencesRepositoryRoundTripOnRealDatabase() = runBlocking {
         val repo = com.assistant.data.learning.LearningPreferencesRepositoryImpl(database.learningPreferenceDao())
         assertEquals(null, repo.get())
 
         val prefs = com.assistant.domain.learning.LearningPreferences.DEFAULT
-            .withWeight(com.assistant.domain.common.LearningTrack.COMMUNICATION, 60)
+            .withWeight(com.assistant.domain.common.FocusArea.STORYTELLING, 40)
             .withObjective(com.assistant.domain.common.LearningObjective.STRUCTURE_ANSWERS, true)
         assertTrue(repo.save(prefs) is com.assistant.domain.common.DomainResult.Success)
         assertEquals(prefs, repo.get())

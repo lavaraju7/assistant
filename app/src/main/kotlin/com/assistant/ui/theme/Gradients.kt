@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 /**
  * Exactly two fixed accent gradients, independent of light/dark mode — deliberately few so
  * the palette stays rich rather than scattered. [brand] is the dominant plum gradient, used
- * for most headers and badges. [accent] (plum into pink) is reserved for AI/interview-specific
+ * for most headers and badges. [accent] (plum into pink) is reserved for AI-specific
  * emphasis only.
  */
 object AssistantGradients {

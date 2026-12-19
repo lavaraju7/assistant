@@ -1,6 +1,6 @@
-# Offline AI Interview Assistant & Communication Coach
+# Vaagmi: an offline communication coach
 
-An Android app that coaches one person to communicate clearly and perform well in interviews — and runs entirely on the phone. It holds conversations, runs mock technical and behavioural interviews with follow-up questions, listens to spoken answers, measures pace, pauses and filler words from the audio, gives structured feedback, and tracks progress over time.
+An Android app that coaches one person to speak English clearly, tell stories well and fix their own communication weaknesses — and runs entirely on the phone. It holds conversations, listens to spoken answers, measures pace, pauses and filler words from the audio, gives structured feedback, and tracks progress over time. Interview practice was removed on 2026-12-19; old interview sessions stay readable in History. Where the work is heading (storytelling, a plan that adapts daily, and the effect of your first language) is in [PLAN.md](PLAN.md) Phase 3.
 
 No account and no cloud. The only time the app uses the internet is to download its AI models when you ask it to; after that it works in airplane mode. Recordings, transcripts, assessments and documents never leave the device.
 
@@ -28,7 +28,7 @@ To continue the project with any AI model, give it this instruction:
 - **Conversation coach** — open discussion on any topic using the model's own knowledge, with answers grounded in your imported documents when relevant and labelled as such.
 - **Speaking practice** — record an answer; get an offline transcript, speaking rate, pause analysis, filler words and repetitions, pitch and loudness summaries, each with a stated confidence.
 - **Communication feedback** — strengths, specific problems with the reason they matter, a suggested improvement, one improved example, one exercise.
-- **Mock interviews** — technical, behavioural (STAR, CAR, SOAR) and scenario-based, with follow-ups and an optional challenge mode. Correctness and communication are judged separately.
+- **Four focus areas** — clarity and structure, storytelling, delivery and language. You choose how your practice is split between them.
 - **Knowledge library** — import PDF, EPUB, TXT, Markdown and JSON; searched by keyword and meaning; cited when used.
 - **Coaching packs** — versioned sets of instructions, rubrics and exercises.
 - **Personal memory** — strengths, weaknesses and recurring patterns built from evidence across sessions; fully inspectable, correctable and deletable.
@@ -96,7 +96,7 @@ The chosen default models (Gemma 4 E2B Instruct via LiteRT-LM, Whisper `base.en`
 
 1. **First Launch & Models:** Complete onboarding (name and coaching goals), then open **Models** to download or import the Chat (`gemma-4-E2B-it.litertlm`), Speech (`whisper-base.en` + `silero_vad.onnx`), and Embedding (`bge-small-en-v1.5`) weights. Once installed, turn on Airplane Mode — all features work 100% offline.
 2. **Speaking Practice & Analytics:** Tap **Speaking Practice** from Home, choose an exercise prompt, grant microphone permission on first use, and record your answer. View deterministic pace/pause/filler analytics immediately, followed by AI communication evaluation.
-3. **Mock Interviews:** Start a **Technical**, **Behavioural** (STAR/CAR/SOAR), or **Scenario** interview from Home. Toggle **Challenge Mode** to probe your assumptions, or **From my library** to ground questions in your imported documents.
+3. **Focus areas:** Open **Learning priorities** to choose how much of your practice goes to each focus area. Home recommends one activity at a time from that split and from your recent results.
 4. **Knowledge Library & Coaching Packs:** Import PDF, EPUB, TXT, Markdown, or JSON study materials in **Knowledge Library**, and manage or roll back rubrics in **Coaching Packs**.
 5. **Memory, Progress & Data Control:** Inspect or reject memory items in **Profile**, track trends in **Progress Dashboard**, and use **Settings → Export Personal Data (ZIP)** or **Delete Everything** at any time.
 

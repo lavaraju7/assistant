@@ -3,7 +3,7 @@ package com.assistant.feature.home
 import com.assistant.testing.testAppDispatchers
 import com.assistant.domain.common.DomainResult
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
 import com.assistant.domain.model.CatalogModel
@@ -116,7 +116,7 @@ class HomeViewModelTest {
         assertTrue(state.isFirstTime)
         assertFalse(state.showProgress)
         val rec = (state.recommendation as RecommendationResult.Recommended).recommendation
-        assertEquals(RecommendationReason.StartingPoint(LearningTrack.COMMUNICATION), rec.reason)
+        assertEquals(RecommendationReason.StartingPoint(FocusArea.CLARITY_STRUCTURE), rec.reason)
         assertEquals("drill:explain_60s", rec.activity.id)
     }
 
@@ -138,9 +138,10 @@ class HomeViewModelTest {
 
     @Test
     fun theHeaderChecksTheRecommendedActivitysOwnModel() = runTest(dispatcher) {
-        // Interview track only, with history so no starting point: an interview is recommended.
-        val prefs = LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.COMMUNICATION, false)
-        val past = Session("i0", SessionType.INTERVIEW, "technical", startedAt = now - 86_400_000L, endedAt = now - 86_000_000L)
+        // Language only, with a past chat so no starting point applies.
+        val prefs = FocusArea.entries.filter { it != FocusArea.LANGUAGE }
+            .fold(LearningPreferences.DEFAULT) { p, area -> p.withAreaEnabled(area, false) }
+        val past = Session("c0", SessionType.CHAT, "free_chat", startedAt = now - 86_400_000L, endedAt = now - 86_000_000L)
         val vm = viewModel(sessions = listOf(past), preferences = prefs)
         advanceUntilIdle()
         val rec = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation

@@ -6,9 +6,7 @@ import android.app.ActivityManager
 import android.content.Context
 import com.assistant.domain.evaluation.CoachingPackRepository
 import com.assistant.domain.evaluation.EvaluateCommunicationUseCase
-import com.assistant.domain.evaluation.EvaluateInterviewContentUseCase
 import com.assistant.domain.evaluation.EvaluationRepository
-import com.assistant.domain.interview.InterviewEngine
 import com.assistant.domain.knowledge.IndexDocumentUseCase
 import com.assistant.domain.knowledge.KnowledgeRepository
 import com.assistant.domain.retrieval.RetrieveEvidenceUseCase
@@ -192,62 +190,36 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideLoadBaselineUseCase(
+        recordingRepository: com.assistant.domain.speech.RecordingRepository,
+        evaluationRepository: com.assistant.domain.evaluation.EvaluationRepository
+    ): com.assistant.domain.baseline.LoadBaselineUseCase =
+        com.assistant.domain.baseline.LoadBaselineUseCase(recordingRepository, evaluationRepository)
+
+    @Provides
+    @Singleton
+    fun provideLoadStoryTellingsUseCase(
+        recordingRepository: com.assistant.domain.speech.RecordingRepository,
+        evaluationRepository: com.assistant.domain.evaluation.EvaluationRepository
+    ): com.assistant.domain.story.LoadStoryTellingsUseCase =
+        com.assistant.domain.story.LoadStoryTellingsUseCase(recordingRepository, evaluationRepository)
+
+    @Provides
+    @Singleton
+    fun provideLoadLensUseCase(
+        recordingRepository: com.assistant.domain.speech.RecordingRepository,
+        profileRepository: com.assistant.domain.lens.LanguageProfileRepository
+    ): com.assistant.domain.lens.LoadLensUseCase =
+        com.assistant.domain.lens.LoadLensUseCase(recordingRepository, profileRepository)
+
+    @Provides
+    @Singleton
     fun provideLearningInsightsUseCase(
         learningRepository: LearningRepository,
         sessionRepository: SessionRepository,
-        evaluationRepository: EvaluationRepository,
-        recordingRepository: com.assistant.domain.speech.RecordingRepository,
-        skillIntake: SkillIntake
+        recordingRepository: com.assistant.domain.speech.RecordingRepository
     ): com.assistant.domain.learning.adaptive.LearningInsightsUseCase =
         com.assistant.domain.learning.adaptive.LearningInsightsUseCase(
-            learningRepository, sessionRepository, evaluationRepository, recordingRepository, skillIntake
+            learningRepository, sessionRepository, recordingRepository
         )
-
-    @Provides
-    @Singleton
-    fun provideInterviewEngine(
-        sessionRepository: SessionRepository,
-        llmEngine: LlmEngine,
-        modelRepository: ModelRepository,
-        residencyManager: ModelResidencyManager,
-        retrieveEvidenceUseCase: RetrieveEvidenceUseCase,
-        learningRepository: LearningRepository,
-        coachingPackRepository: CoachingPackRepository,
-        evaluationRepository: EvaluationRepository
-    ): InterviewEngine {
-        return InterviewEngine(
-            sessionRepository = sessionRepository,
-            modelRepository = modelRepository,
-            generator = com.assistant.domain.interview.InterviewQuestionGenerator(
-                llmEngine = llmEngine,
-                residencyManager = residencyManager,
-                retrieveEvidenceUseCase = retrieveEvidenceUseCase,
-                profileSource = com.assistant.domain.learning.LearnedProfileSource(learningRepository),
-                evaluationRepository = evaluationRepository
-            ),
-            coachingPackRepository = coachingPackRepository
-        )
-    }
-
-    @Provides
-    @Singleton
-    fun provideEvaluateInterviewContentUseCase(
-        llmEngine: LlmEngine,
-        evaluationRepository: EvaluationRepository,
-        modelRepository: ModelRepository,
-        residencyManager: ModelResidencyManager,
-        skillIntake: SkillIntake
-    ): EvaluateInterviewContentUseCase {
-        return EvaluateInterviewContentUseCase(
-            llmEngine = llmEngine,
-            evaluationRepository = evaluationRepository,
-            modelRepository = modelRepository,
-            residencyManager = residencyManager,
-            skillIntake = skillIntake
-        )
-    }
-
-    /** Spoken interview answers (P2.5 Task 8); an interface so the view model is testable. */
-    @Provides
-    fun provideSpokenAnswerInput(recorder: com.assistant.speech.SpokenAnswerRecorder): com.assistant.speech.SpokenAnswerInput = recorder
 }

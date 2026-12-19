@@ -1,7 +1,7 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.common.LearningObjective
-import com.assistant.domain.common.LearningTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -12,126 +12,148 @@ class LearningPreferencesTest {
 
     private val defaults = LearningPreferences.DEFAULT
 
+    private fun LearningPreferences.share(area: FocusArea) = forArea(area).weightPercent
+
     @Test
-    fun defaultsAreValidBothTracksOnSplitEvenly() {
+    fun defaultsAreValidWithEveryAreaOnSplitEvenly() {
         assertTrue(defaults.problems().toString(), defaults.isValid)
-        assertTrue(defaults.communication.enabled && defaults.interview.enabled)
-        assertEquals(50, defaults.communication.weightPercent)
-        assertEquals(50, defaults.interview.weightPercent)
+        assertEquals(FocusArea.entries, defaults.areas.map { it.area })
+        assertTrue(defaults.areas.all { it.enabled && it.weightPercent == 25 })
     }
 
     @Test
-    fun withWeightGivesTheOtherTrackTheRest() {
-        val prefs = defaults.withWeight(LearningTrack.COMMUNICATION, 60)
-        assertEquals(60, prefs.communication.weightPercent)
-        assertEquals(40, prefs.interview.weightPercent)
+    fun withWeightSharesTheRestAmongTheOthersInProportion() {
+        val prefs = defaults.withWeight(FocusArea.CLARITY_STRUCTURE, 55)
+        assertEquals(55, prefs.share(FocusArea.CLARITY_STRUCTURE))
+        assertEquals(listOf(15, 15, 15), FocusArea.entries.drop(1).map { prefs.share(it) })
         assertTrue(prefs.isValid)
+
+        // Unequal others keep their proportions: 40 / 20 / 20 of the 60 left after STORYTELLING takes 40.
+        val uneven = defaults.withWeight(FocusArea.DELIVERY, 40).withWeight(FocusArea.LANGUAGE, 20)
+        val before = FocusArea.entries.associateWith { uneven.share(it) }
+        val moved = uneven.withWeight(FocusArea.STORYTELLING, 40)
+        assertEquals(100, FocusArea.entries.sumOf { moved.share(it) })
+        assertTrue(moved.isValid)
+        assertEquals(40, moved.share(FocusArea.STORYTELLING))
+        assertTrue("a larger share stays larger", before.getValue(FocusArea.DELIVERY) >= before.getValue(FocusArea.LANGUAGE) &&
+            moved.share(FocusArea.DELIVERY) >= moved.share(FocusArea.LANGUAGE))
     }
 
     @Test
-    fun withWeightRoundsToStepsAndKeepsBothEnabledTracksAboveZero() {
-        assertEquals(70, defaults.withWeight(LearningTrack.INTERVIEW, 67).interview.weightPercent)
-        val maxed = defaults.withWeight(LearningTrack.INTERVIEW, 100)
-        assertEquals(90, maxed.interview.weightPercent)
-        assertEquals(10, maxed.communication.weightPercent)
-        assertEquals(10, defaults.withWeight(LearningTrack.INTERVIEW, -20).interview.weightPercent)
+    fun withWeightRoundsToStepsAndLeavesEveryOtherAreaItsMinimum() {
+        assertEquals(60, defaults.withWeight(FocusArea.STORYTELLING, 62).share(FocusArea.STORYTELLING))
+        val maxed = defaults.withWeight(FocusArea.STORYTELLING, 100)
+        assertEquals(70, maxed.share(FocusArea.STORYTELLING))
+        assertTrue(FocusArea.entries.filter { it != FocusArea.STORYTELLING }.all { maxed.share(it) == 10 })
+        assertEquals(10, defaults.withWeight(FocusArea.STORYTELLING, -20).share(FocusArea.STORYTELLING))
+        assertTrue(maxed.isValid)
     }
 
     @Test
-    fun withWeightIsIgnoredWhenOnlyOneTrackIsOn() {
-        val oneTrack = defaults.withTrackEnabled(LearningTrack.INTERVIEW, false)
-        assertSame(oneTrack, oneTrack.withWeight(LearningTrack.COMMUNICATION, 30))
+    fun withWeightIsIgnoredForADisabledAreaOrWhenOnlyOneIsOn() {
+        val noDelivery = defaults.withAreaEnabled(FocusArea.DELIVERY, false)
+        assertSame(noDelivery, noDelivery.withWeight(FocusArea.DELIVERY, 50))
+        val onlyOne = FocusArea.entries.drop(1).fold(defaults) { p, a -> p.withAreaEnabled(a, false) }
+        assertEquals(100, onlyOne.share(FocusArea.CLARITY_STRUCTURE))
+        assertSame(onlyOne, onlyOne.withWeight(FocusArea.CLARITY_STRUCTURE, 30))
     }
 
     @Test
-    fun disablingATrackGivesTheOtherAllTheWeight() {
-        val prefs = defaults.withWeight(LearningTrack.COMMUNICATION, 70)
-            .withTrackEnabled(LearningTrack.COMMUNICATION, false)
-        assertFalse(prefs.communication.enabled)
-        assertEquals(0, prefs.communication.weightPercent)
-        assertEquals(100, prefs.interview.weightPercent)
-        assertTrue(prefs.isValid)
+    fun disablingAnAreaGivesItsShareToTheOthersAndKeepsTheSplitValid() {
+        val prefs = defaults.withWeight(FocusArea.CLARITY_STRUCTURE, 40).withAreaEnabled(FocusArea.CLARITY_STRUCTURE, false)
+        assertFalse(prefs.forArea(FocusArea.CLARITY_STRUCTURE).enabled)
+        assertEquals(0, prefs.share(FocusArea.CLARITY_STRUCTURE))
+        assertEquals(100, FocusArea.entries.sumOf { prefs.share(it) })
+        assertTrue(prefs.problems().toString(), prefs.isValid)
+        assertTrue(FocusArea.entries.drop(1).all { prefs.share(it) >= LearningPreferences.MIN_ENABLED_WEIGHT })
     }
 
     @Test
-    fun theLastEnabledTrackCannotBeTurnedOff() {
-        val oneTrack = defaults.withTrackEnabled(LearningTrack.INTERVIEW, false)
-        assertSame(oneTrack, oneTrack.withTrackEnabled(LearningTrack.COMMUNICATION, false))
+    fun theLastEnabledAreaCannotBeTurnedOff() {
+        val onlyOne = FocusArea.entries.drop(1).fold(defaults) { p, a -> p.withAreaEnabled(a, false) }
+        assertSame(onlyOne, onlyOne.withAreaEnabled(FocusArea.CLARITY_STRUCTURE, false))
     }
 
     @Test
-    fun reEnablingATrackSplitsEvenlyAndKeepsItsObjectives() {
-        val prefs = defaults
-            .withObjective(LearningObjective.BEHAVIOURAL_STORIES, true)
-            .withTrackEnabled(LearningTrack.INTERVIEW, false)
-            .withTrackEnabled(LearningTrack.INTERVIEW, true)
-        assertEquals(50, prefs.interview.weightPercent)
-        assertEquals(50, prefs.communication.weightPercent)
-        assertEquals(setOf(LearningObjective.BEHAVIOURAL_STORIES), prefs.interview.objectives)
-        assertTrue(prefs.isValid)
+    fun turningAnAreaBackOnGivesItAnEqualShareAndKeepsItsObjectives() {
+        val off = defaults.withObjective(LearningObjective.TELL_STORIES, true).withAreaEnabled(FocusArea.STORYTELLING, false)
+        val on = off.withAreaEnabled(FocusArea.STORYTELLING, true)
+        assertTrue(on.isValid)
+        assertEquals(25, on.share(FocusArea.STORYTELLING))
+        assertEquals(setOf(LearningObjective.TELL_STORIES), on.forArea(FocusArea.STORYTELLING).objectives)
     }
 
     @Test
-    fun objectivesAreFiledUnderTheirOwnTrack() {
-        val prefs = defaults
-            .withObjective(LearningObjective.STRUCTURE_ANSWERS, true)
-            .withObjective(LearningObjective.TECHNICAL_INTERVIEWS, true)
-            .withObjective(LearningObjective.TECHNICAL_INTERVIEWS, false)
-        assertEquals(setOf(LearningObjective.STRUCTURE_ANSWERS), prefs.communication.objectives)
-        assertTrue(prefs.interview.objectives.isEmpty())
+    fun anySequenceOfTogglesAndShareChangesStaysValid() {
+        var prefs = defaults
+        val steps = 400
+        var seed = 7L
+        repeat(steps) {
+            seed = (seed * 6364136223846793005L + 1442695040888963407L)
+            val area = FocusArea.entries[((seed ushr 33) % FocusArea.entries.size).toInt()]
+            prefs = if ((seed ushr 20) % 3L == 0L) {
+                prefs.withAreaEnabled(area, !prefs.forArea(area).enabled)
+            } else {
+                prefs.withWeight(area, ((seed ushr 40) % 101).toInt())
+            }
+            assertTrue("after step $it: ${prefs.problems()}", prefs.isValid)
+        }
     }
 
     @Test
-    fun noTrackEnabledIsAProblem() {
-        val prefs = LearningPreferences(
-            communication = TrackPreference(LearningTrack.COMMUNICATION, enabled = false, weightPercent = 0),
-            interview = TrackPreference(LearningTrack.INTERVIEW, enabled = false, weightPercent = 0)
+    fun anObjectiveIsKeptInItsOwnArea() {
+        val prefs = defaults.withObjective(LearningObjective.SPEAK_CLEARLY, true)
+        assertEquals(setOf(LearningObjective.SPEAK_CLEARLY), prefs.forArea(FocusArea.DELIVERY).objectives)
+        assertTrue(prefs.forArea(FocusArea.LANGUAGE).objectives.isEmpty())
+        assertTrue(prefs.withObjective(LearningObjective.SPEAK_CLEARLY, false).forArea(FocusArea.DELIVERY).objectives.isEmpty())
+    }
+
+    @Test
+    fun everyAreaHasAtLeastOneObjective() {
+        for (area in FocusArea.entries) {
+            assertTrue("$area has no objective", LearningObjective.entries.any { it.area == area })
+        }
+    }
+
+    @Test
+    fun everyCommunicationDimensionBelongsToExactlyOneArea() {
+        val dimensions = listOf(
+            "articulation", "logical_structure", "clarity", "conciseness", "storytelling",
+            "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality"
+        ) + com.assistant.domain.evaluation.StoryRubric.KEYS
+        for (dimension in dimensions) {
+            assertEquals(dimension, 1, FocusArea.entries.count { dimension in it.dimensions })
+        }
+        assertEquals(dimensions.size, FocusArea.entries.sumOf { it.dimensions.size })
+    }
+
+    @Test
+    fun problemsAreReported() {
+        val broken = LearningPreferences(
+            defaults.areas.map { it.copy(weightPercent = 20) }.let { areas ->
+                listOf(
+                    areas[0].copy(objectives = setOf(LearningObjective.TELL_STORIES)),
+                    areas[1].copy(preferredMinutes = 7),
+                    areas[2].copy(enabled = false),
+                    areas[3]
+                )
+            }
         )
-        assertTrue(PreferenceProblem.NoTrackEnabled in prefs.problems())
+        val problems = broken.problems()
+        assertTrue(problems.any { it is PreferenceProblem.ObjectiveInWrongArea })
+        assertTrue(problems.any { it is PreferenceProblem.MinutesNotAllowed })
+        assertTrue(problems.any { it is PreferenceProblem.DisabledAreaHasWeight })
+        assertTrue(problems.any { it is PreferenceProblem.WeightsDoNotAddUp })
+        assertTrue(LearningPreferences(defaults.areas.reversed()).problems().contains(PreferenceProblem.AreaSetMismatch))
     }
 
     @Test
-    fun weightsThatDoNotAddUpTo100AreAProblem() {
-        val prefs = defaults.copy(communication = defaults.communication.copy(weightPercent = 60))
-        assertTrue(PreferenceProblem.WeightsDoNotAddUp(110) in prefs.problems())
-    }
-
-    @Test
-    fun aDisabledTrackWithWeightIsAProblem() {
-        val prefs = defaults.copy(interview = defaults.interview.copy(enabled = false))
-        assertTrue(PreferenceProblem.DisabledTrackHasWeight(LearningTrack.INTERVIEW) in prefs.problems())
-    }
-
-    @Test
-    fun weightsOffTheStepAreAProblem() {
-        val prefs = defaults.copy(
-            communication = defaults.communication.copy(weightPercent = 55),
-            interview = defaults.interview.copy(weightPercent = 45)
-        )
-        assertTrue(PreferenceProblem.WeightNotInSteps(LearningTrack.COMMUNICATION, 55) in prefs.problems())
-    }
-
-    @Test
-    fun anObjectiveFromTheOtherTrackIsAProblem() {
-        val prefs = defaults.copy(
-            communication = defaults.communication.copy(objectives = setOf(LearningObjective.REAL_WORLD_SCENARIOS))
-        )
-        assertTrue(
-            PreferenceProblem.ObjectiveInWrongTrack(LearningObjective.REAL_WORLD_SCENARIOS, LearningTrack.COMMUNICATION)
-                in prefs.problems()
-        )
-    }
-
-    @Test
-    fun minutesOutsideTheAllowedListAreAProblem() {
-        val prefs = defaults.withPreferredMinutes(LearningTrack.INTERVIEW, 7)
-        assertTrue(PreferenceProblem.MinutesNotAllowed(LearningTrack.INTERVIEW, 7) in prefs.problems())
-        assertTrue(defaults.withPreferredMinutes(LearningTrack.INTERVIEW, 15).isValid)
-    }
-
-    @Test
-    fun swappedTracksAreAProblem() {
-        val prefs = LearningPreferences(communication = defaults.interview, interview = defaults.communication)
-        assertTrue(PreferenceProblem.TrackMismatch in prefs.problems())
+    fun distributeAddsUpExactlyAndKeepsTheMinimum() {
+        for (total in 6..16) {
+            val shares = LearningPreferences.distribute(total, listOf(3, 1, 8))
+            assertEquals(total, shares.sum())
+            assertTrue(shares.all { it >= 2 })
+        }
+        assertEquals(listOf(5, 5, 5), LearningPreferences.distribute(15, listOf(0, 0, 0)))
     }
 }

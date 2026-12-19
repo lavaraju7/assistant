@@ -17,6 +17,7 @@ import com.assistant.data.db.dao.SessionDao
 import com.assistant.data.db.dao.SkillDao
 import com.assistant.data.db.dao.SpeechObservationDao
 import com.assistant.data.db.dao.SpeechReportDao
+import com.assistant.data.db.dao.StoryDao
 import com.assistant.data.db.dao.TranscriptWordDao
 import com.assistant.data.db.dao.TurnDao
 import com.assistant.data.db.dao.UserProfileDao
@@ -55,7 +56,8 @@ object DatabaseModule {
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
-                AppDatabase.MIGRATION_6_7
+                AppDatabase.MIGRATION_6_7,
+                AppDatabase.MIGRATION_7_8
             )
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .build()
@@ -105,6 +107,9 @@ object DatabaseModule {
 
     @Provides
     fun provideExerciseAttemptDao(database: AppDatabase): ExerciseAttemptDao = database.exerciseAttemptDao()
+
+    @Provides
+    fun provideStoryDao(database: AppDatabase): StoryDao = database.storyDao()
 
     @Provides
     fun provideLearningPreferenceDao(database: AppDatabase): LearningPreferenceDao = database.learningPreferenceDao()

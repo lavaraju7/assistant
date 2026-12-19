@@ -4,7 +4,7 @@ import com.assistant.domain.model.activeModelFor
 import com.assistant.domain.common.AppDispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.assistant.domain.interview.InterviewEngine
+import com.assistant.domain.baseline.BaselineProgress
 import com.assistant.domain.learning.ActivityRanker
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningPreferences
@@ -53,7 +53,7 @@ data class HomeUiState(
     val isLoading: Boolean = true,
     val userName: String = "",
     val greeting: Greeting = Greeting.MORNING,
-    /** No learning priorities saved yet: show track setup and a starting point, no charts (H9). */
+    /** No learning priorities saved yet: show area setup and a starting point, no charts (H9). */
     val isFirstTime: Boolean = false,
     val modelAvailability: ModelAvailability =
         ModelAvailabilityRule.availability(emptySet(), emptySet(), emptySet()),
@@ -61,7 +61,11 @@ data class HomeUiState(
     val recommendation: RecommendationResult? = null,
     val progress: ProgressOverview? = null,
     val stats: PracticeStats = PracticeStats(0, 0, 0, 0),
-    val continueSession: Session? = null
+    val continueSession: Session? = null,
+    /** Where the baseline stands (P3.1), from the stored attempts. */
+    val baseline: BaselineProgress = BaselineProgress.from(emptyList()),
+    /** Four weeks have passed since the last finished baseline. */
+    val baselineRepeatDue: Boolean = false
 ) {
     /** Progress is shown once there is something to show: practice done or a level measured. */
     val showProgress: Boolean
@@ -89,7 +93,6 @@ class HomeViewModel @Inject constructor(
     private val learningRepository: LearningRepository? = null,
     private val learningPreferencesRepository: LearningPreferencesRepository? = null,
     private val residencyManager: ModelResidencyManager? = null,
-    private val interviewEngine: InterviewEngine? = null,
     private val dispatchers: AppDispatchers
 ) : ViewModel() {
 
@@ -135,6 +138,7 @@ class HomeViewModel @Inject constructor(
         observations: List<com.assistant.domain.learning.SkillObservation>
     ): HomeUiState {
         val now = clock()
+        val baseline = BaselineProgress.from(learning.attempts)
         val preferences = base.preferences ?: LearningPreferences.DEFAULT
         val installed = base.models.filter { it.status == ModelStatus.INSTALLED }
         val installedRoles = installed.map { it.role }.toSet()
@@ -175,7 +179,9 @@ class HomeViewModel @Inject constructor(
                 activities = PracticeActivityCatalog.ALL
             ),
             stats = PracticeStatsCalculator.stats(base.sessions, learning.attempts, now, zone),
-            continueSession = ResumableSessions.mostRecent(base.sessions) { interviewEngine?.isAwaitingAnswer(it) == true }
+            continueSession = ResumableSessions.mostRecent(base.sessions),
+            baseline = baseline,
+            baselineRepeatDue = baseline.isRepeatDue(now)
         )
     }
 

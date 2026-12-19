@@ -26,8 +26,8 @@ object SpeechMetricsCalculator {
 
     const val DEFAULT_PAUSE_THRESHOLD_MS: Long = 250L
 
-    /** Report version written by this calculator; 1 = Phase 1, 2 = P2.2 (AS7). */
-    const val METRICS_VERSION = 2
+    /** Report version written by this calculator; 1 = Phase 1, 2 = P2.2 (AS7), 3 = P3.3 (rhythm field). */
+    const val METRICS_VERSION = 3
     const val DEFAULT_EXTENDED_SILENCE_THRESHOLD_MS: Long = 2000L
     const val MIN_SPEECH_DURATION_FOR_ANALYSIS_SEC: Double = 3.0
     const val CONFIDENCE_DURATION_THRESHOLD_SEC: Double = 20.0

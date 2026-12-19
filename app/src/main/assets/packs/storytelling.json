@@ -1,68 +1,79 @@
 {
   "id": "pack-storytelling",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "name": "Storytelling",
-  "description": "Master the craft of narrative persuasion, dramatic conflict, emotional stakes, sensory immersion, and memorable takeaways.",
-  "instructions": "Evaluate the speaker's narrative technique. Focus on how effectively the speaker hooks the listener, builds tension, describes stakes and sensory details, and extracts an authentic resolution. Never evaluate psychological confidence or personality.",
-  "questionGuidance": "Prompt the user for personal stories of technical breakthroughs, leadership challenges, unexpected crises, or transformative lessons learned.",
+  "description": "Tell stories with a clear shape: a hook, a setting, tension, a turn, a resolution and a point.",
+  "instructions": "Evaluate the speaker's story structure: the hook, the setting, the tension, the turning point, the resolution and the point. Judge only what was said. Never evaluate psychological confidence or personality.",
+  "questionGuidance": "Ask for real stories from everyday life or work: a moment, a problem solved, a lesson learned, an example that explains an idea, or a short pitch.",
   "rubrics": [
     {
-      "id": "rubric-storytelling",
+      "id": "rubric-story-structure",
       "version": "1.0.0",
       "dimensions": [
         {
-          "key": "hook_and_opening",
-          "name": "Hook & Opening",
+          "key": "story_hook",
+          "name": "Hook",
           "bandDescriptors": [
-            "No discernible hook; begins in confusion or flat abstraction.",
-            "Generic or sluggish opening that fails to capture attention.",
-            "Clear opening establishing context and topic promptly.",
-            "Compelling hook that raises immediate curiosity or stakes.",
-            "Unforgettable opening that immediately grips the audience and establishes the core theme."
+            "No opening: starts with background or a list, and the listener does not know why to listen.",
+            "A slow or generic opening; the reason to listen comes late.",
+            "A clear opening that says what the story is about.",
+            "An opening that raises a question or a stake within the first sentences.",
+            "A first line that makes the listener need to hear the rest, and it fits the story's point."
           ]
         },
         {
-          "key": "narrative_arc",
-          "name": "Narrative Arc",
+          "key": "story_setting",
+          "name": "Setting",
           "bandDescriptors": [
-            "Rambling collection of anecdotes without beginning, middle, or end.",
-            "Incomplete arc; missing clear climax or ending abruptly without resolution.",
-            "Standard narrative progression with setup, event, and outcome.",
-            "Well-paced arc with intentional tension, turning point, and satisfying release.",
-            "Masterfully orchestrated dramatic tension, pacing, and transformative climax."
+            "No when, where or who; the listener cannot picture anything.",
+            "Some context, but vague or buried in detail that does not matter.",
+            "Enough when, where and who to follow the story.",
+            "A short, concrete scene with only the details the story needs.",
+            "A vivid scene in very few words; every detail is used later."
           ]
         },
         {
-          "key": "conflict_and_stakes",
-          "name": "Conflict & Stakes",
+          "key": "story_tension",
+          "name": "Tension",
           "bandDescriptors": [
-            "Zero conflict or stakes; event feels trivial or unmotivated.",
-            "Vague obstacle described without clear consequences or difficulty.",
-            "Clear problem or challenge with identifiable consequences.",
-            "Vividly articulated stakes; difficulty and personal or team risk are tangible.",
-            "High-stakes drama with nuanced competing pressures and critical turning decisions."
+            "Nothing is at stake; events are listed with no problem or goal.",
+            "A problem is named but it is unclear why it mattered.",
+            "A clear problem or goal with a stated consequence.",
+            "The difficulty builds; the listener feels what could go wrong.",
+            "Stakes are clear and rise step by step towards the turn."
           ]
         },
         {
-          "key": "sensory_and_detail",
-          "name": "Sensory & Detail",
+          "key": "story_turn",
+          "name": "Turn",
           "bandDescriptors": [
-            "Wholly abstract statements with no concrete details or specifics.",
-            "Sparse detail; generic descriptions without sensory grounding.",
-            "Concrete nouns and specifics that anchor the story in reality.",
-            "Evocative details and dialogue that bring scenes to life.",
-            "Masterful imagery and precise micro-details that make the experience palpable."
+            "No turning point; the story drifts to an end.",
+            "A change happens but is told in passing or out of order.",
+            "A clear moment where something changes or a choice is made.",
+            "The turn is a distinct moment, slowed down with a concrete detail or a line of speech.",
+            "The turn lands as the high point; everything before it leads to it."
           ]
         },
         {
-          "key": "resolution_and_takeaway",
-          "name": "Resolution & Takeaway",
+          "key": "story_resolution",
+          "name": "Resolution",
           "bandDescriptors": [
-            "Story ends abruptly with no point, moral, or lesson learned.",
-            "Cliché takeaway appended without real connection to the story.",
-            "Clear takeaway or reflection connected to the experience.",
-            "Insightful takeaway that extracts broader wisdom or professional insight.",
-            "Profound reflection that illuminates human or organizational nature with enduring impact."
+            "The story stops without saying how it ended.",
+            "An ending is mentioned but loose threads are left or it is rushed.",
+            "A clear ending that says what happened as a result.",
+            "A clear ending with a concrete result or a change shown.",
+            "A satisfying ending that closes the tension in a few precise words."
+          ]
+        },
+        {
+          "key": "story_point",
+          "name": "Point",
+          "bandDescriptors": [
+            "No point: the listener does not know why they heard it.",
+            "A point is attached at the end but does not follow from the story.",
+            "A clear point that follows from what happened.",
+            "A point said in one sentence that the story earns.",
+            "A memorable point that reframes the story and the listener could repeat."
           ]
         }
       ]
@@ -70,49 +81,55 @@
   ],
   "exercises": [
     {
-      "id": "ex-story-hook",
-      "title": "The 15-Second Hook",
-      "prompt": "Open a narrative about a production outage or critical deadline with an immediate, gripping first sentence that creates instant tension.",
+      "id": "story_opening",
+      "title": "Open a story in 20 seconds",
+      "prompt": "Give only the first 20 seconds of a story you know. Start where something is already happening or at stake, not with background.",
       "durationSec": 30,
       "targetSkills": [
-        "hook_and_opening",
-        "conciseness"
+        "story_hook",
+        "story_setting"
       ]
     },
     {
-      "id": "ex-story-stakes",
-      "title": "High Stakes Turning Point",
-      "prompt": "Narrate the exact moment when everything was on the line during a launch or critical decision. Describe the pressure, the sensory details, and the choice you had to make.",
-      "durationSec": 90,
+      "id": "story_scene",
+      "title": "Set the scene in two sentences",
+      "prompt": "Set the scene of a story in two sentences: when, where, who, and one concrete detail. Then say in one sentence what went wrong.",
+      "durationSec": 45,
       "targetSkills": [
-        "conflict_and_stakes",
-        "sensory_and_detail"
+        "story_setting",
+        "story_tension"
       ]
     },
     {
-      "id": "ex-story-resolution",
-      "title": "Insightful Resolution & Takeaway",
-      "prompt": "Describe how a team conflict or setback was finally resolved, ending with the single most important lesson that changed how you operate.",
-      "durationSec": 90,
+      "id": "story_turn",
+      "title": "Slow down the turn",
+      "prompt": "Tell only the turning point of a story: the moment something changed or a choice was made. Slow down and say exactly what you saw, heard or said.",
+      "durationSec": 60,
       "targetSkills": [
-        "resolution_and_takeaway",
-        "narrative_arc"
+        "story_turn",
+        "story_tension"
       ]
     },
     {
-      "id": "ex-story-full",
-      "title": "Complete Three-Minute Story",
-      "prompt": "Tell a complete 3-minute story about a failure that taught you a vital professional lesson. Include a hook, rising tension, stakes, turning point, and reflection.",
-      "durationSec": 180,
+      "id": "story_point",
+      "title": "End on the point",
+      "prompt": "Say how a story ended in two or three sentences, then give its point in one sentence someone could repeat.",
+      "durationSec": 45,
       "targetSkills": [
-        "narrative_arc",
-        "hook_and_opening",
-        "resolution_and_takeaway"
+        "story_resolution",
+        "story_point"
+      ]
+    },
+    {
+      "id": "story_half_time",
+      "title": "The same story in half the time",
+      "prompt": "Retell a story you have told before in about one minute. Keep the hook, the turn and the point; drop everything else.",
+      "durationSec": 60,
+      "targetSkills": [
+        "story_hook",
+        "story_turn",
+        "story_point"
       ]
     }
-  ],
-  "references": [
-    "ref-narrative-arc",
-    "ref-storytelling-stakes"
   ]
 }

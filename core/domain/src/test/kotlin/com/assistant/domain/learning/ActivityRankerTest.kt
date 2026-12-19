@@ -1,11 +1,10 @@
 package com.assistant.domain.learning
 
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.common.LearningObjective
-import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.session.Session
-import com.assistant.domain.session.SessionStatus
 import com.assistant.domain.session.SessionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -19,17 +18,19 @@ class ActivityRankerTest {
     private val now = 100 * day
     private val chat = setOf(ModelRole.CHAT)
 
-    /** Some history in both tracks, a day old, so starting points do not apply. */
-    private val practisedBoth = listOf(
+    /** Some history in every area, a day old, so starting points do not apply. */
+    private val practisedAll = listOf(
         ExerciseAttempt("att-1", "explain_60s", completedAt = now - day),
-        ExerciseAttempt("att-2", "explain_120s", completedAt = now - day)
+        ExerciseAttempt("att-2", "star_story", completedAt = now - day),
+        ExerciseAttempt("att-3", "no_fillers", completedAt = now - day),
+        ExerciseAttempt("att-4", "full_sentences", completedAt = now - day)
     )
 
     private fun input(
         preferences: LearningPreferences = LearningPreferences.DEFAULT,
         skills: List<Skill> = emptyList(),
         cards: List<ReviewCard> = emptyList(),
-        attempts: List<ExerciseAttempt> = practisedBoth,
+        attempts: List<ExerciseAttempt> = practisedAll,
         sessions: List<Session> = emptyList(),
         installed: Set<ModelRole> = chat
     ) = RankingInput(
@@ -55,33 +56,48 @@ class ActivityRankerTest {
     // --- Starting points (SPEC.md H4, decision 24) ---
 
     @Test
-    fun aFirstTimeUserStartsWithTheCommunicationStartingPointOnATie() {
+    fun aFirstTimeUserStartsWithTheFirstAreasStartingPointOnATie() {
         val rec = recommended(ActivityRanker.recommend(input(attempts = emptyList())))
         assertEquals("drill:explain_60s", rec.activity.id)
-        assertEquals(RecommendationReason.StartingPoint(LearningTrack.COMMUNICATION), rec.reason)
+        assertEquals(RecommendationReason.StartingPoint(FocusArea.CLARITY_STRUCTURE), rec.reason)
     }
 
     @Test
-    fun theHigherPriorityTrackGetsItsStartingPointFirst() {
-        val prefs = LearningPreferences.DEFAULT.withWeight(LearningTrack.INTERVIEW, 70)
+    fun theHigherPriorityAreaGetsItsStartingPointFirst() {
+        val prefs = LearningPreferences.DEFAULT.withWeight(FocusArea.DELIVERY, 70)
         val rec = recommended(ActivityRanker.recommend(input(preferences = prefs, attempts = emptyList())))
-        assertEquals("interview:technical", rec.activity.id)
+        assertEquals("drill:no_fillers", rec.activity.id)
+        assertEquals(RecommendationReason.StartingPoint(FocusArea.DELIVERY), rec.reason)
     }
 
     @Test
-    fun theOtherTracksStartingPointFollowsOnceTheFirstIsDone() {
-        val done = listOf(ExerciseAttempt("a", "explain_60s", completedAt = now - day))
-        val rec = recommended(ActivityRanker.recommend(input(attempts = done)))
-        assertEquals("interview:technical", rec.activity.id)
-        assertEquals(RecommendationReason.StartingPoint(LearningTrack.INTERVIEW), rec.reason)
+    fun eachAreasStartingPointFollowsOnceThePreviousOneIsDone() {
+        val order = listOf(
+            "explain_60s" to "drill:star_story",
+            "star_story" to "drill:no_fillers",
+            "no_fillers" to "drill:full_sentences"
+        )
+        var done = emptyList<ExerciseAttempt>()
+        for ((finished, expectedNext) in order) {
+            done = done + ExerciseAttempt("a-$finished", finished, completedAt = now - day)
+            assertEquals(expectedNext, recommended(ActivityRanker.recommend(input(attempts = done))).activity.id)
+        }
     }
 
     @Test
-    fun anInterviewStartingPointIsSkippedWithoutAChatModel() {
-        val done = listOf(ExerciseAttempt("a", "explain_60s", completedAt = now - day))
-        val rec = recommended(ActivityRanker.recommend(input(attempts = done, installed = emptySet())))
-        assertTrue(rec.reason !is RecommendationReason.StartingPoint)
-        assertTrue(rec.activity.isAvailableWith(emptySet()))
+    fun aDisabledAreaHasNoStartingPoint() {
+        val prefs = LearningPreferences.DEFAULT.withAreaEnabled(FocusArea.CLARITY_STRUCTURE, false)
+        val rec = recommended(ActivityRanker.recommend(input(preferences = prefs, attempts = emptyList())))
+        assertEquals("drill:star_story", rec.activity.id)
+    }
+
+    @Test
+    fun everyStartingPointExistsAndRunsWithoutAModel() {
+        for (area in FocusArea.entries) {
+            val start = PracticeActivityCatalog.byId(ActivityRanker.startingActivityId(area))!!
+            assertEquals(area, start.area)
+            assertTrue(start.isAvailableWith(emptySet()))
+        }
     }
 
     // --- Ranking ---
@@ -115,53 +131,60 @@ class ActivityRankerTest {
     }
 
     @Test
-    fun aDisabledTrackIsNeverChosenEvenWithADueReview() {
-        val prefs = LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.INTERVIEW, false)
-        val cards = listOf(ReviewCard("c1", "trade_off_analysis", nextReviewDue = now - 5 * day))
+    fun aDisabledAreaIsNeverChosenEvenWithADueReview() {
+        val prefs = LearningPreferences.DEFAULT.withAreaEnabled(FocusArea.STORYTELLING, false)
+        val cards = listOf(ReviewCard("c1", "storytelling", nextReviewDue = now - 5 * day))
         val ranked = ActivityRanker.rank(input(preferences = prefs, cards = cards))
         assertTrue(ranked.isNotEmpty())
-        assertTrue(ranked.all { it.track == LearningTrack.COMMUNICATION })
+        assertTrue(ranked.all { it.area != FocusArea.STORYTELLING })
     }
 
     @Test
-    fun theHigherPriorityTrackWinsWhenOtherSignalsAreEqual() {
-        val interviewFirst = LearningPreferences.DEFAULT.withWeight(LearningTrack.INTERVIEW, 80)
-        val rec = recommended(ActivityRanker.recommend(input(preferences = interviewFirst)))
-        assertEquals(LearningTrack.INTERVIEW, rec.track)
-        assertEquals(RecommendationReason.TrackPriority(LearningTrack.INTERVIEW, 80), rec.reason)
-        val communicationFirst = LearningPreferences.DEFAULT.withWeight(LearningTrack.COMMUNICATION, 80)
-        assertEquals(LearningTrack.COMMUNICATION, recommended(ActivityRanker.recommend(input(preferences = communicationFirst))).track)
+    fun theHigherPriorityAreaWinsWhenOtherSignalsAreEqual() {
+        val deliveryFirst = LearningPreferences.DEFAULT.withWeight(FocusArea.DELIVERY, 70)
+        val rec = recommended(ActivityRanker.recommend(input(preferences = deliveryFirst)))
+        assertEquals(FocusArea.DELIVERY, rec.area)
+        assertEquals(RecommendationReason.AreaPriority(FocusArea.DELIVERY, 70), rec.reason)
+        val storyFirst = LearningPreferences.DEFAULT.withWeight(FocusArea.STORYTELLING, 70)
+        assertEquals(FocusArea.STORYTELLING, recommended(ActivityRanker.recommend(input(preferences = storyFirst))).area)
     }
 
     @Test
     fun aChosenObjectiveFavoursItsActivities() {
         val prefs = LearningPreferences.DEFAULT
-            .withTrackEnabled(LearningTrack.COMMUNICATION, false)
-            .withObjective(LearningObjective.BEHAVIOURAL_STORIES, true)
-        val sessions = listOf(interviewSession("i1", "technical"))
-        val rec = recommended(ActivityRanker.recommend(input(preferences = prefs, sessions = sessions)))
-        assertTrue(LearningObjective.BEHAVIOURAL_STORIES in rec.activity.objectives)
+            .withAreaEnabled(FocusArea.CLARITY_STRUCTURE, false)
+            .withAreaEnabled(FocusArea.STORYTELLING, false)
+            .withObjective(LearningObjective.SOUND_NATURAL, true)
+        val rec = recommended(ActivityRanker.recommend(input(preferences = prefs)))
+        assertEquals(FocusArea.LANGUAGE, rec.area)
+        assertTrue(LearningObjective.SOUND_NATURAL in rec.activity.objectives)
     }
+
+    /** The two activities of two areas, one of which needs the chat model. */
+    private val conversationAndFillers = PracticeActivityCatalog.ALL.filter { it.id in setOf("conversation", "drill:no_fillers") }
 
     @Test
     fun aMissingModelExcludesTheActivityAndNamesIt() {
-        // A due review on a skill only interviews train makes an interview the best activity.
-        val cards = listOf(ReviewCard("c1", "ownership_and_action", nextReviewDue = now - 3 * day))
+        // A due review on a language skill makes the conversation the best activity.
+        val cards = listOf(ReviewCard("c1", "grammar", nextReviewDue = now - 3 * day))
 
-        val result = ActivityRanker.recommend(input(cards = cards, installed = emptySet()))
+        val result = ActivityRanker.recommend(
+            input(cards = cards, installed = emptySet()).copy(activities = conversationAndFillers)
+        )
 
         assertTrue(result is RecommendationResult.Recommended)
         result as RecommendationResult.Recommended
-        assertEquals("interview:behavioural", result.blocked?.activity?.id)
+        assertEquals("conversation", result.blocked?.activity?.id)
         assertEquals(setOf(ModelRole.CHAT), result.blocked?.missingRoles)
-        assertTrue(result.recommendation.activity.isAvailableWith(emptySet()))
+        assertEquals("drill:no_fillers", result.recommendation.activity.id)
     }
 
     @Test
     fun noBlockedNoteWhenTheBestActivityCanRun() {
-        val cards = listOf(ReviewCard("c1", "ownership_and_action", nextReviewDue = now - 3 * day))
-        val result = ActivityRanker.recommend(input(cards = cards)) as RecommendationResult.Recommended
-        assertEquals("interview:behavioural", result.recommendation.activity.id)
+        val cards = listOf(ReviewCard("c1", "grammar", nextReviewDue = now - 3 * day))
+        val result = ActivityRanker.recommend(input(cards = cards).copy(activities = conversationAndFillers))
+            as RecommendationResult.Recommended
+        assertEquals("conversation", result.recommendation.activity.id)
         assertNull(result.blocked)
     }
 
@@ -174,7 +197,7 @@ class ActivityRankerTest {
 
     @Test
     fun aLongUnpractisedActivityBeatsOneDoneToday() {
-        val prefs = LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.INTERVIEW, false)
+        val prefs = LearningPreferences.DEFAULT
         val catalog = PracticeActivityCatalog.ALL.filter { it.exerciseId in setOf("no_fillers", "summarize_idea") }
         val attempts = listOf(
             ExerciseAttempt("a", "no_fillers", completedAt = now - 10 * day),
@@ -187,7 +210,7 @@ class ActivityRankerTest {
 
     @Test
     fun theSameInputAlwaysGivesTheSameResult() {
-        val skills = listOf(established("clarity", 3.0), established("depth", 3.0, SkillCategory.INTERVIEW_CONTENT))
+        val skills = listOf(established("clarity", 3.0), established("storytelling", 3.0))
         val first = ActivityRanker.rank(input(skills = skills))
         repeat(5) { assertEquals(first, ActivityRanker.rank(input(skills = skills))) }
         assertEquals(first.map { it.activity.id }.distinct(), first.map { it.activity.id })
@@ -201,11 +224,6 @@ class ActivityRankerTest {
         assertEquals(rec.activity.requiredModelRoles, rec.requiredModelRoles)
         assertNotEquals(0.0, rec.score)
     }
-
-    private fun interviewSession(id: String, mode: String) = Session(
-        id = id, type = SessionType.INTERVIEW, mode = mode, startedAt = now - day, endedAt = now - day,
-        status = SessionStatus.COMPLETED
-    )
 
     // --- Adaptive factors (P2.4, decision 60) ---
 
@@ -232,11 +250,11 @@ class ActivityRankerTest {
     fun aWeakSpotInASituationPointsAtThatSituation() {
         val weak = com.assistant.domain.learning.adaptive.ContextWeakness(
             skillId = "clarity", skillName = "Clarity",
-            context = com.assistant.domain.learning.adaptive.ObservationContext(SessionType.INTERVIEW, "behavioural"),
+            context = com.assistant.domain.learning.adaptive.ObservationContext(SessionType.PRACTICE, "practise_transitions"),
             contextMean = 2.0, elsewhereMean = 4.0, contextObservations = 3, contextSessions = 2
         )
         val rec = recommended(ActivityRanker.recommend(input().copy(contextWeaknesses = listOf(weak))))
-        assertEquals("interview:behavioural", rec.activity.id)
+        assertEquals("drill:practise_transitions", rec.activity.id)
         assertEquals(RecommendationReason.WeakInContext("clarity", "Clarity", 2.0, 2), rec.reason)
     }
 }

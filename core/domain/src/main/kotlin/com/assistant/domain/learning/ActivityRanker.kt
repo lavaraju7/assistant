@@ -1,7 +1,7 @@
 package com.assistant.domain.learning
 
 import com.assistant.domain.common.LearningObjective
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.learning.adaptive.ContextWeakness
 import com.assistant.domain.learning.adaptive.contextKey
 import com.assistant.domain.model.ModelRole
@@ -19,7 +19,7 @@ sealed interface RecommendationReason {
     data class WeakSkill(val skillId: String, val skillName: String, val level: Double, val sessionCount: Int) :
         RecommendationReason
     data class FocusObjective(val objective: LearningObjective) : RecommendationReason
-    data class TrackPriority(val track: LearningTrack, val weightPercent: Int) : RecommendationReason
+    data class AreaPriority(val area: FocusArea, val weightPercent: Int) : RecommendationReason
     data class NotPractisedRecently(val days: Int) : RecommendationReason
     data object NewActivity : RecommendationReason
     /** An established skill this activity trains has slipped recently (P2.4, decision 60). AI rating. */
@@ -27,8 +27,8 @@ sealed interface RecommendationReason {
     /** A skill is weaker in this activity's situation than elsewhere (P2.4, AL1). AI rating. */
     data class WeakInContext(val skillId: String, val skillName: String, val contextMean: Double, val sessions: Int) :
         RecommendationReason
-    /** The first activity in a track the user has not practised yet (SPEC.md H4, decision 24). */
-    data class StartingPoint(val track: LearningTrack) : RecommendationReason
+    /** The first activity in a focus area the user has not practised yet (SPEC.md H4, decision 24). */
+    data class StartingPoint(val area: FocusArea) : RecommendationReason
 }
 
 /** One recommended activity with everything SPEC.md H3 asks for. */
@@ -39,7 +39,7 @@ data class ActivityRecommendation(
     val score: Double,
     val computedAt: Long
 ) {
-    val track: LearningTrack get() = activity.track
+    val area: FocusArea get() = activity.area
     val estimatedMinutes: Int get() = activity.estimatedMinutes
     val requiredModelRoles: Set<ModelRole> get() = activity.requiredModelRoles
     val requiredPackId: String? get() = activity.requiredPackId
@@ -88,7 +88,7 @@ object ActivityRanker {
     const val DUE_REVIEW_PER_DAY_OVERDUE = 2.0
     const val DUE_REVIEW_OVERDUE_CAP_DAYS = 5
     const val WEAKNESS_PER_BAND_BELOW_TOP = 8.0
-    const val TRACK_PRIORITY = 30.0
+    const val AREA_PRIORITY = 30.0
     const val FOCUS_OBJECTIVE = 10.0
     const val BALANCE_PER_DAY = 1.0
     const val BALANCE_CAP_DAYS = 7
@@ -98,7 +98,7 @@ object ActivityRanker {
     private const val TOP_BAND = 5.0
 
     fun recommend(input: RankingInput): RecommendationResult {
-        val eligible = input.activities.filter { input.preferences.forTrack(it.track).enabled }
+        val eligible = input.activities.filter { input.preferences.forArea(it.area).enabled }
         if (eligible.isEmpty()) return RecommendationResult.NothingEligible(emptySet())
 
         val history = PracticeHistory(input.exerciseAttempts, input.sessions)
@@ -118,9 +118,9 @@ object ActivityRanker {
         return RecommendationResult.Recommended(best, blocked)
     }
 
-    /** Every activity in an enabled track, best first, ignoring model availability. */
+    /** Every activity in an enabled area, best first, ignoring model availability. */
     fun rank(input: RankingInput): List<ActivityRecommendation> {
-        val eligible = input.activities.filter { input.preferences.forTrack(it.track).enabled }
+        val eligible = input.activities.filter { input.preferences.forArea(it.area).enabled }
         return rank(input, eligible, PracticeHistory(input.exerciseAttempts, input.sessions))
     }
 
@@ -133,26 +133,26 @@ object ActivityRanker {
             .sortedWith(compareByDescending<ActivityRecommendation> { it.score }.thenBy { it.activity.id })
 
     /**
-     * The first enabled track, in priority order (Communication on a tie), with no practice
-     * history gets its starting activity, if that activity can run.
+     * Each enabled area, in priority order (the earlier in the list on a tie), with no practice
+     * history gets its starting activity, one at a time, if that activity can run.
      */
     private fun startingPoint(
         input: RankingInput,
         eligible: List<PracticeActivity>,
         history: PracticeHistory
     ): ActivityRecommendation? {
-        val tracks = input.preferences.tracks
+        val areas = input.preferences.areas
             .filter { it.enabled }
-            .sortedWith(compareByDescending<TrackPreference> { it.weightPercent }.thenBy { it.track.ordinal })
-        for (pref in tracks) {
-            val trackActivities = eligible.filter { it.track == pref.track }
-            if (trackActivities.any { history.lastPractised(it) != null }) continue
-            val start = trackActivities.firstOrNull { it.id == startingActivityId(pref.track) } ?: continue
+            .sortedWith(compareByDescending<AreaPreference> { it.weightPercent }.thenBy { it.area.ordinal })
+        for (pref in areas) {
+            val areaActivities = eligible.filter { it.area == pref.area }
+            if (areaActivities.any { history.lastPractised(it) != null }) continue
+            val start = areaActivities.firstOrNull { it.id == startingActivityId(pref.area) } ?: continue
             if (!start.isAvailableWith(input.installedRoles)) continue
             return ActivityRecommendation(
                 activity = start,
                 targetSkillId = start.targetSkills.firstOrNull(),
-                reason = RecommendationReason.StartingPoint(pref.track),
+                reason = RecommendationReason.StartingPoint(pref.area),
                 score = 0.0,
                 computedAt = input.nowMs
             )
@@ -160,16 +160,18 @@ object ActivityRanker {
         return null
     }
 
-    fun startingActivityId(track: LearningTrack): String = when (track) {
-        LearningTrack.COMMUNICATION -> "drill:explain_60s"
-        LearningTrack.INTERVIEW -> "interview:technical"
+    fun startingActivityId(area: FocusArea): String = when (area) {
+        FocusArea.CLARITY_STRUCTURE -> "drill:explain_60s"
+        FocusArea.STORYTELLING -> "drill:star_story"
+        FocusArea.DELIVERY -> "drill:no_fillers"
+        FocusArea.LANGUAGE -> "drill:full_sentences"
     }
 
-/** [reason] is null for a factor that is never shown as the reason (duration fit). */
+    /** [reason] is null for a factor that is never shown as the reason (duration fit). */
     private data class Contribution(val points: Double, val reason: RecommendationReason?, val skillId: String? = null)
 
     private fun score(activity: PracticeActivity, input: RankingInput, history: PracticeHistory): ActivityRecommendation {
-        val pref = input.preferences.forTrack(activity.track)
+        val pref = input.preferences.forArea(activity.area)
         val skillsById = input.skills.associateBy { it.id }
         val contributions = mutableListOf<Contribution>()
 
@@ -223,8 +225,8 @@ object ActivityRanker {
             }
 
         contributions += Contribution(
-            TRACK_PRIORITY * pref.weightPercent / LearningPreferences.MAX_WEIGHT,
-            RecommendationReason.TrackPriority(activity.track, pref.weightPercent)
+            AREA_PRIORITY * pref.weightPercent / LearningPreferences.MAX_WEIGHT,
+            RecommendationReason.AreaPriority(activity.area, pref.weightPercent)
         )
 
         activity.objectives.firstOrNull { it in pref.objectives }?.let {
@@ -236,9 +238,9 @@ object ActivityRanker {
             contributions += Contribution(EXPLORATION, RecommendationReason.NewActivity)
         } else {
             val activityDays = daysBetween(lastActivity, input.nowMs)
-            val trackDays = history.lastPractisedTrack(activity.track, input.activities)?.let { daysBetween(it, input.nowMs) }
+            val areaDays = history.lastPractisedArea(activity.area, input.activities)?.let { daysBetween(it, input.nowMs) }
                 ?: BALANCE_CAP_DAYS
-            val points = BALANCE_PER_DAY * (minOf(activityDays, BALANCE_CAP_DAYS) + minOf(trackDays, BALANCE_CAP_DAYS))
+            val points = BALANCE_PER_DAY * (minOf(activityDays, BALANCE_CAP_DAYS) + minOf(areaDays, BALANCE_CAP_DAYS))
             if (points > 0.0) {
                 contributions += Contribution(points, RecommendationReason.NotPractisedRecently(activityDays))
             }
@@ -251,7 +253,7 @@ object ActivityRanker {
         return ActivityRecommendation(
             activity = activity,
             targetSkillId = contributions.firstNotNullOfOrNull { it.skillId } ?: activity.targetSkills.firstOrNull(),
-            reason = reasonFor(contributions.mapNotNull { it.reason }, activity.track, input.preferences),
+            reason = reasonFor(contributions.mapNotNull { it.reason }, activity.area, input.preferences),
             score = contributions.sumOf { it.points },
             computedAt = input.nowMs
         )
@@ -259,13 +261,13 @@ object ActivityRanker {
 
     /**
      * The reason shown follows the brief's precedence, not the largest score term: due review,
-     * recent slip, weak spot in this situation, weak skill, chosen objective, then track priority, but only when it set this track apart
-     * (both tracks on and this one weighted higher). Otherwise the gap since it was last practised,
+     * recent slip, weak spot in this situation, weak skill, chosen objective, then area priority, but only when it set this area apart
+     * (another area is on and this one is weighted higher than all of them). Otherwise the gap since it was last practised,
      * or that it is new.
      */
     private fun reasonFor(
         reasons: List<RecommendationReason>,
-        track: LearningTrack,
+        area: FocusArea,
         preferences: LearningPreferences
     ): RecommendationReason {
         reasons.firstOrNull { it is RecommendationReason.ReviewDue }?.let { return it }
@@ -273,10 +275,10 @@ object ActivityRanker {
         reasons.firstOrNull { it is RecommendationReason.WeakInContext }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.WeakSkill }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.FocusObjective }?.let { return it }
-        val own = preferences.forTrack(track)
-        val other = preferences.tracks.first { it.track != track }
-        val priority = RecommendationReason.TrackPriority(track, own.weightPercent)
-        if (other.enabled && own.weightPercent > other.weightPercent) return priority
+        val own = preferences.forArea(area)
+        val others = preferences.areas.filter { it.enabled && it.area != area }
+        val priority = RecommendationReason.AreaPriority(area, own.weightPercent)
+        if (others.isNotEmpty() && others.all { own.weightPercent > it.weightPercent }) return priority
         reasons.firstOrNull { it is RecommendationReason.NotPractisedRecently }?.let { return it }
         reasons.firstOrNull { it is RecommendationReason.NewActivity }?.let { return it }
         return priority
@@ -290,17 +292,14 @@ object ActivityRanker {
         private val lastAttemptByExercise: Map<String, Long> =
             attempts.groupBy { it.exerciseId }.mapValues { (_, list) -> list.maxOf { it.completedAt } }
         private val lastChat: Long? = sessions.filter { it.type == SessionType.CHAT }.maxOfOrNull { it.lastActivityAt() }
-        private val lastInterviewByMode: Map<String, Long> = sessions.filter { it.type == SessionType.INTERVIEW }
-            .groupBy { it.mode.lowercase() }.mapValues { (_, list) -> list.maxOf { it.lastActivityAt() } }
 
         fun lastPractised(activity: PracticeActivity): Long? = when (activity.type) {
             ActivityType.DRILL -> activity.exerciseId?.let { lastAttemptByExercise[it] }
             ActivityType.CONVERSATION -> lastChat
-            ActivityType.INTERVIEW -> activity.interviewSessionMode?.let { lastInterviewByMode[it] }
         }
 
-        fun lastPractisedTrack(track: LearningTrack, catalog: List<PracticeActivity>): Long? =
-            catalog.filter { it.track == track }.mapNotNull { lastPractised(it) }.maxOrNull()
+        fun lastPractisedArea(area: FocusArea, catalog: List<PracticeActivity>): Long? =
+            catalog.filter { it.area == area }.mapNotNull { lastPractised(it) }.maxOrNull()
 
         private fun Session.lastActivityAt(): Long = endedAt ?: startedAt
     }

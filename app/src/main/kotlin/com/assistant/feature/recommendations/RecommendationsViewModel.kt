@@ -7,7 +7,7 @@ import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
 import com.assistant.domain.learning.LearningRepository
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.RecommendationResult
@@ -26,8 +26,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Filters on Recommended drills (SPEC.md S5). Revision = a review card is due for it. */
-enum class DrillFilter { ALL, COMMUNICATION, INTERVIEW, REVISION }
+/** Filters on Recommended drills (SPEC.md S5, CC1): all, one focus area, or revision (a review card is due for it). */
+enum class DrillFilter(val area: FocusArea?) {
+    ALL(null),
+    CLARITY_STRUCTURE(FocusArea.CLARITY_STRUCTURE),
+    STORYTELLING(FocusArea.STORYTELLING),
+    DELIVERY(FocusArea.DELIVERY),
+    LANGUAGE(FocusArea.LANGUAGE),
+    REVISION(null)
+}
 
 /** One row: the ranked activity and the model roles it is missing, if any. */
 data class DrillRow(val recommendation: ActivityRecommendation, val missingRoles: Set<ModelRole>) {
@@ -44,9 +51,8 @@ data class RecommendationsUiState(
         get() = allRows.filter {
             when (filter) {
                 DrillFilter.ALL -> true
-                DrillFilter.COMMUNICATION -> it.recommendation.track == LearningTrack.COMMUNICATION
-                DrillFilter.INTERVIEW -> it.recommendation.track == LearningTrack.INTERVIEW
                 DrillFilter.REVISION -> it.recommendation.reason is RecommendationReason.ReviewDue
+                else -> it.recommendation.area == filter.area
             }
         }
 }

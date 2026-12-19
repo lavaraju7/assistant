@@ -25,7 +25,7 @@ import javax.inject.Inject
 
 /** F8.14: the library's closed category vocabulary. */
 val KNOWLEDGE_CATEGORIES = listOf(
-    "technical knowledge", "interview preparation", "communication techniques",
+    "technical knowledge", "storytelling", "communication techniques",
     "evaluation rubrics", "coaching methodologies", "user notes"
 )
 

@@ -11,6 +11,7 @@ import com.assistant.domain.model.ModelRole
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.session.ChatStreamEvent
 import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionType
 import com.assistant.domain.session.SessionOrchestrator
 import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.session.Turn
@@ -35,7 +36,10 @@ data class ConversationUiState(
     val debugPrompt: String? = null,
     val isStopped: Boolean = false,
     val citedChunksByTurnId: Map<String, Map<Int, com.assistant.domain.knowledge.DocumentChunk>> = emptyMap()
-)
+) {
+    /** An old interview session (SPEC.md CC3): its transcript is shown, nothing can be added. */
+    val isReadOnly: Boolean get() = session?.type == SessionType.INTERVIEW
+}
 
 @HiltViewModel
 class ConversationViewModel @Inject constructor(
@@ -101,7 +105,7 @@ class ConversationViewModel @Inject constructor(
 
     fun sendMessage(userText: String) {
         val trimmed = userText.trim()
-        if (trimmed.isBlank() || _uiState.value.isGenerating) return
+        if (trimmed.isBlank() || _uiState.value.isGenerating || _uiState.value.isReadOnly) return
 
         val currentSession = _uiState.value.session ?: return
 
@@ -143,7 +147,7 @@ class ConversationViewModel @Inject constructor(
     }
 
     fun retryLastTurn() {
-        if (_uiState.value.isGenerating) return
+        if (_uiState.value.isGenerating || _uiState.value.isReadOnly) return
         val currentSession = _uiState.value.session ?: return
 
         generationJob?.cancel()

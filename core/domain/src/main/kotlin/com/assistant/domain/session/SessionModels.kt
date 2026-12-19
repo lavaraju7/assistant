@@ -3,6 +3,7 @@ package com.assistant.domain.session
 enum class SessionType {
     CHAT,
     PRACTICE,
+    /** Only old sessions: interviews were removed on 2026-12-19; they stay as read-only history (SPEC.md CC3). */
     INTERVIEW
 }
 

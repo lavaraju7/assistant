@@ -22,7 +22,8 @@ import androidx.room.PrimaryKey
     indices = [
         Index("exercise_id"),
         Index("session_id"),
-        Index("completed_at")
+        Index("completed_at"),
+        Index("story_id")
     ]
 )
 data class ExerciseAttemptEntity(
@@ -35,5 +36,8 @@ data class ExerciseAttemptEntity(
     @ColumnInfo(name = "completed_at")
     val completedAt: Long,
     val score: Double? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    /** The story-bank story this attempt told (schema 8); no foreign key, cleared when the story is deleted. */
+    @ColumnInfo(name = "story_id")
+    val storyId: String? = null
 )

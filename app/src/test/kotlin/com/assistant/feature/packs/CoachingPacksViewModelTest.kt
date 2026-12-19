@@ -102,7 +102,7 @@ class CoachingPacksViewModelTest {
         val state = viewModel.uiState.value
 
         assertFalse(state.isLoading)
-        assertEquals(6, state.packGroups.size)
+        assertEquals(2, state.packGroups.size)
 
         // Active pack is Communication Mastery and it is placed first
         val firstGroup = state.packGroups.first()
@@ -143,12 +143,12 @@ class CoachingPacksViewModelTest {
     fun testActivatePackUpdatesActivePointerAndUiState() = runTest {
         advanceUntilIdle()
 
-        viewModel.activatePack("pack-storytelling", "1.0.0")
+        viewModel.activatePack("pack-storytelling", "2.0.0")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals("pack-storytelling", state.activePackId)
-        assertEquals("1.0.0", state.activePackVersion)
+        assertEquals("2.0.0", state.activePackVersion)
         assertEquals(UiText.of(R.string.packs_msg_active_updated), state.userMessage)
 
         val storytellingGroup = state.packGroups.first { it.id == "pack-storytelling" }

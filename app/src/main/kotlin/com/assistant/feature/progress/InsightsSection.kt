@@ -15,7 +15,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.learning.adaptive.LearningInsights
 import com.assistant.domain.learning.adaptive.SlipMetric
 import com.assistant.domain.practice.PracticeActivityCatalog
@@ -23,8 +22,8 @@ import com.assistant.domain.learning.adaptive.contextKey
 import com.assistant.ui.components.formatBand
 
 /**
- * Progress "Insights" (P2.4 Task 10): weak spots by situation, recent slips, topics to work on,
- * difficulty range and drill effects. Every group says whether it is measured or an AI opinion,
+ * Progress "Insights" (P2.4 Task 10): weak spots by situation, recent slips
+ * and drill effects. Every group says whether it is measured or an AI opinion,
  * and every line says how much history it rests on (Hard Rule 5, SPEC AL1–AL5).
  */
 fun LazyListScope.insightsItems(insights: LearningInsights?) {
@@ -79,33 +78,6 @@ fun LazyListScope.insightsItems(insights: LearningInsights?) {
             }
         }
     }
-    if (insights.weakTopics.isNotEmpty()) {
-        item {
-            InsightCard(stringResource(R.string.insights_topics_title), stringResource(R.string.insights_label_ai)) {
-                insights.weakTopics.forEach { topic ->
-                    Line(stringResource(R.string.insights_topic_line, topic.name, formatBand(topic.level ?: 0.0), topic.sessionCount))
-                }
-            }
-        }
-    }
-    val range = insights.difficultyRange
-    if (range.byDifficulty.isNotEmpty()) {
-        item {
-            InsightCard(stringResource(R.string.insights_difficulty_title), stringResource(R.string.insights_label_ai)) {
-                Line(
-                    range.highestHolding?.let { stringResource(R.string.insights_difficulty_holding, difficultyName(it)) }
-                        ?: stringResource(R.string.insights_difficulty_none)
-                )
-                InterviewDifficulty.entries.forEach { level ->
-                    range.byDifficulty[level]?.let { stats ->
-                        Line(stringResource(
-                            R.string.insights_difficulty_line, difficultyName(level), formatBand(stats.meanBand), stats.answers, stats.interviews
-                        ))
-                    }
-                }
-            }
-        }
-    }
     if (insights.drillEffects.isNotEmpty()) {
         item {
             InsightCard(stringResource(R.string.insights_drills_title), stringResource(R.string.insights_label_association)) {
@@ -122,18 +94,9 @@ fun LazyListScope.insightsItems(insights: LearningInsights?) {
     }
 }
 
-/** The situation in words: the matching activity's title, e.g. "Behavioural interview". */
+/** The situation in words: the matching activity's title, e.g. "Tell a story". */
 private fun situationName(key: String): String =
     PracticeActivityCatalog.ALL.firstOrNull { it.contextKey == key }?.title ?: key.substringAfter(':').replace('_', ' ')
-
-@Composable
-private fun difficultyName(level: InterviewDifficulty): String = stringResource(
-    when (level) {
-        InterviewDifficulty.EASY -> R.string.insights_difficulty_easy
-        InterviewDifficulty.MEDIUM -> R.string.insights_difficulty_medium
-        InterviewDifficulty.HARD -> R.string.insights_difficulty_hard
-    }
-)
 
 @Composable
 private fun InsightCard(title: String, label: String, content: @Composable () -> Unit) {

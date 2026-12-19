@@ -312,7 +312,8 @@ fun PracticeContent(
                     contentColor = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                if (uiState.recordingState == RecordingState.IDLE || uiState.recordingState == RecordingState.STOPPED) {
+                // A baseline task or a story telling is fixed: changing it would break its link.
+                if (uiState.canChangeExercise) {
                     TextButton(onClick = { showExercisePicker = true }) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -331,6 +332,15 @@ fun PracticeContent(
                         .padding(horizontal = 20.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    uiState.storyTitle?.let { title ->
+                        Text(
+                            text = stringResource(R.string.practice_story_label, title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     Text(
                         text = uiState.selectedExercise.prompt,
                         style = MaterialTheme.typography.headlineSmall,

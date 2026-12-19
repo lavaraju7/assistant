@@ -43,11 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.common.FocusArea
+import com.assistant.ui.titleRes
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.practice.ActivityType
 import com.assistant.domain.practice.PracticeActivity
-import com.assistant.feature.goals.titleRes
 import com.assistant.feature.home.reasonText
 import com.assistant.ui.components.GradientTopBar
 import com.assistant.ui.components.PillChip
@@ -57,7 +57,7 @@ private val PinkAccent = Color(0xFFE0569B)
 
 /**
  * Recommended drills (M11 Task 6, SPEC.md S5): filters, then every eligible activity in the same
- * order Home uses. Each row shows track, minutes, a reason tag and its full reason; activities that
+ * order Home uses. Each row shows focus area, minutes, a reason tag and its full reason; activities that
  * need a missing model are shown but cannot start.
  */
 @Composable
@@ -123,7 +123,7 @@ private fun DrillCard(row: DrillRow, isTopPick: Boolean, onStart: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(rec.activity.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    stringResource(R.string.drills_row_meta, stringResource(rec.track.titleRes()), rec.estimatedMinutes),
+                    stringResource(R.string.drills_row_meta, stringResource(rec.area.titleRes), rec.estimatedMinutes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -153,8 +153,10 @@ private fun DrillCard(row: DrillRow, isTopPick: Boolean, onStart: () -> Unit) {
 
 private fun DrillFilter.labelRes(): Int = when (this) {
     DrillFilter.ALL -> R.string.drills_filter_all
-    DrillFilter.COMMUNICATION -> R.string.drills_filter_communication
-    DrillFilter.INTERVIEW -> R.string.drills_filter_interview
+    DrillFilter.CLARITY_STRUCTURE -> FocusArea.CLARITY_STRUCTURE.titleRes
+    DrillFilter.STORYTELLING -> FocusArea.STORYTELLING.titleRes
+    DrillFilter.DELIVERY -> FocusArea.DELIVERY.titleRes
+    DrillFilter.LANGUAGE -> FocusArea.LANGUAGE.titleRes
     DrillFilter.REVISION -> R.string.drills_filter_revision
 }
 
@@ -164,7 +166,7 @@ private fun RecommendationReason.tagRes(): Int = when (this) {
     is RecommendationReason.RecentSlip -> R.string.drills_tag_slip
     is RecommendationReason.WeakInContext -> R.string.drills_tag_context
     is RecommendationReason.FocusObjective -> R.string.drills_tag_focus
-    is RecommendationReason.TrackPriority -> R.string.drills_tag_priority
+    is RecommendationReason.AreaPriority -> R.string.drills_tag_priority
     is RecommendationReason.NotPractisedRecently -> R.string.drills_tag_recent
     RecommendationReason.NewActivity -> R.string.drills_tag_new
     is RecommendationReason.StartingPoint -> R.string.drills_tag_start
@@ -173,9 +175,4 @@ private fun RecommendationReason.tagRes(): Int = when (this) {
 private fun PracticeActivity.icon(): ImageVector = when (type) {
     ActivityType.DRILL -> Icons.Default.Mic
     ActivityType.CONVERSATION -> Icons.Default.Chat
-    ActivityType.INTERVIEW -> if (loopId != null) Icons.Default.Route else when (interviewMode) {
-        InterviewMode.BEHAVIOURAL -> Icons.Default.Groups
-        InterviewMode.SCENARIO -> Icons.Default.Route
-        else -> Icons.Default.Psychology
-    }
 }

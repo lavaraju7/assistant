@@ -3,10 +3,10 @@ package com.assistant.feature.home
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.assistant.R
+import com.assistant.ui.titleRes
 import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.feature.goals.labelRes
-import com.assistant.feature.goals.titleRes
 import com.assistant.ui.components.formatBand
 
 /*
@@ -33,10 +33,10 @@ fun reasonText(reason: RecommendationReason): String = when (reason) {
     is RecommendationReason.WeakInContext ->
         stringResource(R.string.reason_weak_in_context, reason.skillName, formatBand(reason.contextMean), reason.sessions)
     is RecommendationReason.FocusObjective -> stringResource(R.string.reason_focus_objective, stringResource(reason.objective.labelRes()))
-    is RecommendationReason.TrackPriority ->
-        stringResource(R.string.reason_track_priority, stringResource(reason.track.titleRes()), reason.weightPercent)
+    is RecommendationReason.AreaPriority ->
+        stringResource(R.string.reason_area_priority, stringResource(reason.area.titleRes), reason.weightPercent)
     is RecommendationReason.NotPractisedRecently ->
         if (reason.days > 0) stringResource(R.string.reason_not_practised, reason.days) else stringResource(R.string.reason_not_practised_today)
     RecommendationReason.NewActivity -> stringResource(R.string.reason_new_activity)
-    is RecommendationReason.StartingPoint -> stringResource(R.string.reason_starting_point, stringResource(reason.track.titleRes()))
+    is RecommendationReason.StartingPoint -> stringResource(R.string.reason_starting_point, stringResource(reason.area.titleRes))
 }

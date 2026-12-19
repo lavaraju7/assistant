@@ -4,7 +4,7 @@ import com.assistant.domain.common.DomainResult
 import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -56,7 +56,7 @@ class LearningPrioritiesViewModelTest {
 
     @Test
     fun savedPreferencesAreLoaded() = runTest(dispatcher) {
-        val saved = LearningPreferences.DEFAULT.withWeight(LearningTrack.INTERVIEW, 70)
+        val saved = LearningPreferences.DEFAULT.withWeight(FocusArea.DELIVERY, 70)
         val viewModel = LearningPrioritiesViewModel(FakeLearningPreferencesRepository(saved))
         advanceUntilIdle()
         assertEquals(saved, viewModel.uiState.value.preferences)
@@ -68,15 +68,16 @@ class LearningPrioritiesViewModelTest {
         val viewModel = LearningPrioritiesViewModel(repository)
         advanceUntilIdle()
 
-        viewModel.onCommunicationShareChanged(60)
+        viewModel.onAreaShareChanged(FocusArea.CLARITY_STRUCTURE, 55)
         viewModel.onObjectiveChanged(LearningObjective.STRUCTURE_ANSWERS, true)
-        viewModel.onPreferredMinutesChanged(LearningTrack.INTERVIEW, 15)
-        viewModel.onTrackEnabledChanged(LearningTrack.INTERVIEW, false)
+        viewModel.onPreferredMinutesChanged(FocusArea.LANGUAGE, 15)
+        viewModel.onAreaEnabledChanged(FocusArea.LANGUAGE, false)
 
         val prefs = viewModel.uiState.value.preferences
-        assertEquals(100, prefs.communication.weightPercent)
-        assertFalse(prefs.interview.enabled)
-        assertEquals(setOf(LearningObjective.STRUCTURE_ANSWERS), prefs.communication.objectives)
+        assertTrue(prefs.isValid)
+        assertEquals(55, prefs.forArea(FocusArea.CLARITY_STRUCTURE).weightPercent)
+        assertFalse(prefs.forArea(FocusArea.LANGUAGE).enabled)
+        assertEquals(setOf(LearningObjective.STRUCTURE_ANSWERS), prefs.forArea(FocusArea.CLARITY_STRUCTURE).objectives)
         assertNull("nothing stored before Save", repository.stored.value)
     }
 
@@ -85,23 +86,22 @@ class LearningPrioritiesViewModelTest {
         val repository = FakeLearningPreferencesRepository()
         val viewModel = LearningPrioritiesViewModel(repository)
         advanceUntilIdle()
-        viewModel.onCommunicationShareChanged(30)
+        viewModel.onAreaShareChanged(FocusArea.STORYTELLING, 40)
 
         viewModel.save()
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.isSaved)
-        assertEquals(30, repository.stored.value?.communication?.weightPercent)
-        assertEquals(70, repository.stored.value?.interview?.weightPercent)
+        assertEquals(40, repository.stored.value?.forArea(FocusArea.STORYTELLING)?.weightPercent)
+        assertEquals(100, repository.stored.value?.areas?.sumOf { it.weightPercent })
     }
 
     @Test
-    fun theLastTrackCannotBeTurnedOff() = runTest(dispatcher) {
+    fun theLastAreaCannotBeTurnedOff() = runTest(dispatcher) {
         val viewModel = LearningPrioritiesViewModel(FakeLearningPreferencesRepository())
         advanceUntilIdle()
-        viewModel.onTrackEnabledChanged(LearningTrack.INTERVIEW, false)
-        viewModel.onTrackEnabledChanged(LearningTrack.COMMUNICATION, false)
-        assertTrue(viewModel.uiState.value.preferences.communication.enabled)
+        FocusArea.entries.forEach { viewModel.onAreaEnabledChanged(it, false) }
+        assertEquals(1, viewModel.uiState.value.preferences.areas.count { it.enabled })
     }
 
     @Test

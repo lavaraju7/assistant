@@ -149,7 +149,16 @@ fun ConversationContent(
             )
         },
         bottomBar = {
-            ConversationInputBar(
+            if (uiState.isReadOnly) {
+                Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.conversation_read_only),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.navigationBarsPadding().readableContentWidth().padding(16.dp)
+                    )
+                }
+            } else ConversationInputBar(
                 text = inputText,
                 onTextChanged = { inputText = it },
                 onSend = {

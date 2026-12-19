@@ -19,7 +19,7 @@ class KnowledgeLibraryUiStateTest {
     private val docs = listOf(
         doc("1", "CAP theorem notes", "technical knowledge"),
         doc("2", "Indexes", "Technical Knowledge"), // stored with different case
-        doc("3", "STAR examples", "interview preparation"),
+        doc("3", "STAR examples", "storytelling"),
         doc("4", "Old import", "misc")              // outside the F8.14 list
     )
 

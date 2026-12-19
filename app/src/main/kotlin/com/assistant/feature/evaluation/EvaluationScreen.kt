@@ -741,7 +741,7 @@ fun AssessmentFeedbackCard(
                 ) {
                     Icon(
                         imageVector = if (quality == EvidenceQuality.POSITIVE) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
-                        contentDescription = stringResource(R.string.interview_report_helpful),
+                        contentDescription = stringResource(R.string.evaluation_feedback_helpful),
                         tint = if (quality == EvidenceQuality.POSITIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -755,7 +755,7 @@ fun AssessmentFeedbackCard(
                 ) {
                     Icon(
                         imageVector = if (quality == EvidenceQuality.NEGATIVE) Icons.Default.ThumbDown else Icons.Outlined.ThumbDown,
-                        contentDescription = stringResource(R.string.interview_report_inaccurate),
+                        contentDescription = stringResource(R.string.evaluation_feedback_inaccurate),
                         tint = if (quality == EvidenceQuality.NEGATIVE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

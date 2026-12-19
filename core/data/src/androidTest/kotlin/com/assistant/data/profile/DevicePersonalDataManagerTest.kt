@@ -15,8 +15,6 @@ import com.assistant.data.db.entity.TurnEntity
 import com.assistant.data.db.entity.UserProfileEntity
 import com.assistant.data.db.security.DatabaseKeyManager
 import com.assistant.domain.common.DomainResult
-import com.assistant.domain.interview.InterviewPreferencesRepository
-import com.assistant.domain.interview.InterviewerStyle
 import com.assistant.domain.profile.EncryptedAudioHelper
 import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.domain.speech.SpeechSettingsRepository
@@ -108,14 +106,6 @@ class DevicePersonalDataManagerTest {
         override suspend fun setLiveCoachVibration(enabled: Boolean) { vibrationFlow.value = enabled }
     }
 
-    private val fakeInterviewPreferences = object : InterviewPreferencesRepository {
-        override suspend fun styleFor(sessionMode: String): InterviewerStyle? = null
-        override suspend fun setStyle(sessionMode: String, style: InterviewerStyle?) = Unit
-        override suspend fun liveCoachInInterviews(): Boolean = false
-        override suspend fun setLiveCoachInInterviews(enabled: Boolean) = Unit
-        override suspend fun reset() = Unit
-    }
-
     @Before
     fun setUp() {
         System.loadLibrary("sqlcipher")
@@ -136,7 +126,6 @@ class DevicePersonalDataManagerTest {
             database = database,
             encryptedAudioHelper = fakeAudioHelper,
             speechSettingsRepository = fakeSpeechSettings,
-            interviewPreferencesRepository = fakeInterviewPreferences,
             coachingPackRepository = object : com.assistant.domain.evaluation.CoachingPackRepository {
                 override fun getInstalledPacks() = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.CoachingPack>())
                 override suspend fun getPack(id: String, version: String?) = null

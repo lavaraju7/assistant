@@ -84,7 +84,8 @@ fun OnboardingScreen(
                             onNameChanged = viewModel::onNameChanged,
                             onGoalsChanged = viewModel::onGoalsChanged
                         )
-                        3 -> PrioritiesStep(preferences = uiState.priorities, actions = viewModel)
+                        3 -> AboutStep(profile = uiState.about, actions = viewModel)
+                        4 -> PrioritiesStep(preferences = uiState.priorities, actions = viewModel)
                         else -> ModelGuideStep()
                     }
                 }
@@ -96,7 +97,7 @@ fun OnboardingScreen(
                         onClick = { viewModel.nextStep() },
                         enabled = when (uiState.step) {
                             2 -> uiState.canProceed
-                            3 -> uiState.priorities.isValid
+                            4 -> uiState.priorities.isValid
                             else -> true
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -116,8 +117,30 @@ fun OnboardingScreen(
     }
 }
 
-/** Welcome, profile, learning priorities, model guide. */
-private const val LAST_STEP = 4
+/** Welcome, profile, about your English, learning priorities, model guide. */
+private const val LAST_STEP = 5
+
+@Composable
+private fun AboutStep(
+    profile: com.assistant.domain.profile.CommunicationProfile,
+    actions: com.assistant.feature.profile.CommunicationProfileActions
+) {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Text(
+            text = stringResource(R.string.about_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.about_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        com.assistant.feature.profile.CommunicationProfileEditor(profile = profile, actions = actions)
+    }
+}
 
 @Composable
 private fun PrioritiesStep(

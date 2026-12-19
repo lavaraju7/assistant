@@ -34,8 +34,8 @@ class PackValidatorTest {
         val valid = result as PackValidationResult.Valid
         assertEquals("pack-storytelling", valid.pack.id)
         assertEquals(1, valid.pack.rubrics.size)
-        assertEquals(5, valid.pack.rubrics[0].dimensions.size)
-        assertEquals(4, valid.pack.exercises.size)
+        assertEquals(6, valid.pack.rubrics[0].dimensions.size)
+        assertEquals(5, valid.pack.exercises.size)
     }
 
     @Test
@@ -45,66 +45,10 @@ class PackValidatorTest {
     }
 
     @Test
-    fun testBuiltInTechnicalInterviewPackIsValid() {
-        val result = PackValidator.validate(BuiltInPacks.TECHNICAL_INTERVIEW_PACK)
-        assertTrue("Technical Interview pack must be valid: $result", result is PackValidationResult.Valid)
-        val valid = result as PackValidationResult.Valid
-        assertEquals("pack-technical-interview", valid.pack.id)
-        assertEquals(6, valid.pack.rubrics[0].dimensions.size)
-    }
-
-    @Test
-    fun testBuiltInTechnicalInterviewJsonParsesAndValidates() {
-        val result = PackValidator.parseAndValidate(BuiltInPacks.TECHNICAL_INTERVIEW_JSON)
-        assertTrue("Technical Interview JSON must parse and validate", result is PackValidationResult.Valid)
-    }
-
-    @Test
-    fun testBuiltInSystemDesignInterviewPackIsValid() {
-        val result = PackValidator.validate(BuiltInPacks.SYSTEM_DESIGN_INTERVIEW_PACK)
-        assertTrue("System Design Interview pack must be valid: $result", result is PackValidationResult.Valid)
-        assertEquals("pack-system-design-interview", (result as PackValidationResult.Valid).pack.id)
-    }
-
-    @Test
-    fun testBuiltInSystemDesignInterviewJsonParsesAndValidates() {
-        val result = PackValidator.parseAndValidate(BuiltInPacks.SYSTEM_DESIGN_INTERVIEW_JSON)
-        assertTrue("System Design Interview JSON must parse and validate", result is PackValidationResult.Valid)
-    }
-
-    @Test
-    fun testBuiltInSeniorEngineerInterviewPackIsValid() {
-        val result = PackValidator.validate(BuiltInPacks.SENIOR_ENGINEER_INTERVIEW_PACK)
-        assertTrue("Senior Engineer Interview pack must be valid: $result", result is PackValidationResult.Valid)
-        assertEquals("pack-senior-engineer-interview", (result as PackValidationResult.Valid).pack.id)
-    }
-
-    @Test
-    fun testBuiltInSeniorEngineerInterviewJsonParsesAndValidates() {
-        val result = PackValidator.parseAndValidate(BuiltInPacks.SENIOR_ENGINEER_INTERVIEW_JSON)
-        assertTrue("Senior Engineer Interview JSON must parse and validate", result is PackValidationResult.Valid)
-    }
-
-    @Test
-    fun testBuiltInLeadershipCommunicationPackIsValid() {
-        val result = PackValidator.validate(BuiltInPacks.LEADERSHIP_COMMUNICATION_PACK)
-        assertTrue("Leadership Communication pack must be valid: $result", result is PackValidationResult.Valid)
-        val valid = result as PackValidationResult.Valid
-        assertEquals("pack-leadership-communication", valid.pack.id)
-        assertEquals(5, valid.pack.rubrics[0].dimensions.size)
-    }
-
-    @Test
-    fun testBuiltInLeadershipCommunicationJsonParsesAndValidates() {
-        val result = PackValidator.parseAndValidate(BuiltInPacks.LEADERSHIP_COMMUNICATION_JSON)
-        assertTrue("Leadership Communication JSON must parse and validate", result is PackValidationResult.Valid)
-    }
-
-    @Test
     fun testAllBuiltInPacksHaveUniqueIds() {
         val ids = BuiltInPacks.ALL_BUILT_IN_PACKS.map { it.id }
         assertEquals("Built-in pack ids must be unique", ids.size, ids.toSet().size)
-        assertEquals(6, BuiltInPacks.ALL_BUILT_IN_PACKS.size)
+        assertEquals(2, BuiltInPacks.ALL_BUILT_IN_PACKS.size)
     }
 
     @Test

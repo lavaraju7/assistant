@@ -1,6 +1,5 @@
 package com.assistant.domain.learning.adaptive
 
-import com.assistant.domain.interview.InterviewDifficulty
 import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.practice.ActivityType
 import com.assistant.domain.practice.PracticeActivity
@@ -10,25 +9,23 @@ import com.assistant.domain.session.SessionType
 /**
  * The situation an observation came from (P2.4, decision 55), derived from its session; nothing
  * extra is stored. [key] names the situation for weak-spot grouping and matches
- * [PracticeActivity.contextKey]. Difficulty is kept apart from [key] so situations are not split
- * into groups too small to judge; [DifficultyRange] uses it instead.
+ * [PracticeActivity.contextKey].
  */
 data class ObservationContext(
     val type: SessionType,
-    /** Drill id for practice, interview mode (lower case) for interviews, null for chat. */
-    val activity: String?,
-    val difficulty: InterviewDifficulty? = null
+    /** Drill id for practice, null for chat (and for old interview sessions, which have no drill). */
+    val activity: String?
 ) {
     val key: String get() = if (activity == null) type.name else "${type.name}:$activity"
 
     companion object {
-        fun of(session: Session, difficulty: InterviewDifficulty? = null) = ObservationContext(
+        fun of(session: Session) = ObservationContext(
             type = session.type,
             activity = when (session.type) {
                 SessionType.CHAT -> null
-                SessionType.PRACTICE, SessionType.INTERVIEW -> session.mode.lowercase()
-            },
-            difficulty = difficulty
+                SessionType.PRACTICE -> session.mode.lowercase()
+                SessionType.INTERVIEW -> null
+            }
         )
 
         /** Each observation's context; observations whose session is unknown are left out. */
@@ -42,5 +39,4 @@ val PracticeActivity.contextKey: String
     get() = when (type) {
         ActivityType.DRILL -> "${SessionType.PRACTICE.name}:${exerciseId.orEmpty().lowercase()}"
         ActivityType.CONVERSATION -> SessionType.CHAT.name
-        ActivityType.INTERVIEW -> "${SessionType.INTERVIEW.name}:${interviewSessionMode.orEmpty()}"
     }

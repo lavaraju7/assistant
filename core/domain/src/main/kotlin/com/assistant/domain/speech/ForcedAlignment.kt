@@ -87,8 +87,11 @@ object TranscriptAligner {
         return AlignedTranscript(result, matched)
     }
 
-    /** For each index of [a], the index of [b] it is paired with, or null. */
-    private fun lcsMatches(a: List<String>, b: List<String>): Array<Int?> {
+    /**
+     * For each index of [a], the index of [b] it is paired with, or null: the longest common
+     * subsequence of two normalised word lists. Also used by the read-aloud checks (P3.3).
+     */
+    internal fun lcsMatches(a: List<String>, b: List<String>): Array<Int?> {
         val n = a.size
         val m = b.size
         val dp = Array(n + 1) { IntArray(m + 1) }

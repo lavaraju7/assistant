@@ -32,10 +32,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
+import com.assistant.ui.titleRes
 import com.assistant.domain.learning.adaptive.PlanDay
 import com.assistant.domain.learning.adaptive.PlannedItem
 import com.assistant.domain.practice.PracticeActivity
-import com.assistant.feature.goals.titleRes
 import com.assistant.feature.home.reasonText
 import com.assistant.ui.components.GradientTopBar
 import com.assistant.ui.components.readableContentWidth
@@ -118,7 +118,7 @@ private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.activity.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    stringResource(R.string.drills_row_meta, stringResource(item.activity.track.titleRes()), item.activity.estimatedMinutes),
+                    stringResource(R.string.drills_row_meta, stringResource(item.activity.area.titleRes), item.activity.estimatedMinutes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

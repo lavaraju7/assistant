@@ -2,7 +2,6 @@ package com.assistant.feature.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.assistant.domain.interview.InterviewEngine
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,8 +18,7 @@ data class HistoryUiState(
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
-    private val sessionRepository: SessionRepository,
-    private val interviewEngine: InterviewEngine? = null
+    private val sessionRepository: SessionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HistoryUiState())
@@ -36,9 +34,6 @@ class HistoryViewModel @Inject constructor(
             }
         }
     }
-
-    /** Whether an interview in the list can be continued rather than only reviewed. */
-    fun isAwaitingAnswer(session: Session): Boolean = interviewEngine?.isAwaitingAnswer(session) ?: false
 
     fun deleteSession(sessionId: String) {
         viewModelScope.launch {

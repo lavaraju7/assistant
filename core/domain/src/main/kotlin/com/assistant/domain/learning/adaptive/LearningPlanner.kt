@@ -26,9 +26,9 @@ data class LearningPlan(val days: List<PlanDay>)
 
 /**
  * The 7-day plan (P2.4 Task 9, decision 61, SPEC AL7). Built with [ActivityRanker] day by day:
- * each day takes activities until the daily budget (the enabled tracks' preferred minutes added
- * up) is used, and each pick counts as practised for the rest of the plan, so days vary and the
- * tracks share the week by their priority weights. A due review answered by a pick is not
+ * each day takes activities until the daily budget (the enabled areas' preferred minutes,
+ * averaged by their priority weights) is used, and each pick counts as practised for the rest of
+ * the plan, so days vary and the areas share the week by their priority weights. A due review answered by a pick is not
  * planned again within the week.
  *
  * Not stored: it is rebuilt from history each time. Selection uses history up to the start of
@@ -39,10 +39,17 @@ object LearningPlanner {
     const val DAYS = 7
     private const val PLAN_HOUR = 9L
 
+    /** Minutes a day: the enabled areas' preferred minutes, averaged by their shares of the split. */
+    fun dailyBudget(preferences: com.assistant.domain.learning.LearningPreferences): Int {
+        val enabled = preferences.areas.filter { it.enabled }
+        if (enabled.isEmpty()) return 0
+        return Math.round(enabled.sumOf { it.weightPercent * it.preferredMinutes } / enabled.sumOf { it.weightPercent }.toDouble()).toInt()
+    }
+
     fun plan(input: RankingInput, zone: ZoneId): LearningPlan {
         val today = Instant.ofEpochMilli(input.nowMs).atZone(zone).toLocalDate()
         val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val budget = input.preferences.tracks.filter { it.enabled }.sumOf { it.preferredMinutes }
+        val budget = dailyBudget(input.preferences)
 
         var attempts = input.exerciseAttempts.filter { it.completedAt < todayStart }
         var sessions = input.sessions.filter { it.startedAt < todayStart }
@@ -89,9 +96,6 @@ object LearningPlanner {
             when (activity.type) {
                 ActivityType.DRILL -> activity.exerciseId in exercises
                 ActivityType.CONVERSATION -> todaySessions.any { it.type == SessionType.CHAT }
-                ActivityType.INTERVIEW -> todaySessions.any {
-                    it.type == SessionType.INTERVIEW && it.mode.equals(activity.interviewSessionMode, ignoreCase = true)
-                }
             }
         }.map { it.id }.toSet()
     }
@@ -106,9 +110,5 @@ object LearningPlanner {
     private fun practisedSession(activity: PracticeActivity, at: Long): Session? = when (activity.type) {
         ActivityType.DRILL -> null
         ActivityType.CONVERSATION -> Session(id = "plan:${activity.id}:$at", type = SessionType.CHAT, mode = "chat", startedAt = at, endedAt = at, status = SessionStatus.COMPLETED)
-        ActivityType.INTERVIEW -> Session(
-            id = "plan:${activity.id}:$at", type = SessionType.INTERVIEW,
-            mode = activity.interviewSessionMode.orEmpty(), startedAt = at, endedAt = at, status = SessionStatus.COMPLETED
-        )
     }
 }

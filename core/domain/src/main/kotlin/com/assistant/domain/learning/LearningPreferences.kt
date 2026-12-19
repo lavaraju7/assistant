@@ -1,16 +1,16 @@
 package com.assistant.domain.learning
 
-import com.assistant.domain.common.LearningObjective
-import com.assistant.domain.common.LearningTrack
 import com.assistant.domain.common.DomainResult
+import com.assistant.domain.common.FocusArea
+import com.assistant.domain.common.LearningObjective
 import kotlinx.coroutines.flow.Flow
 
 /**
- * One track's settings. [weightPercent] is this track's share of the priority split; the
- * enabled tracks' shares always add up to 100 and a disabled track's share is 0.
+ * One focus area's settings. [weightPercent] is this area's share of the priority split; the
+ * enabled areas' shares always add up to 100 and a disabled area's share is 0.
  */
-data class TrackPreference(
-    val track: LearningTrack,
+data class AreaPreference(
+    val area: FocusArea,
     val enabled: Boolean,
     val weightPercent: Int,
     val objectives: Set<LearningObjective> = emptySet(),
@@ -18,46 +18,38 @@ data class TrackPreference(
 )
 
 /**
- * The user's learning priorities across both tracks (SPEC.md H1, ARCHITECTURE.md section 11).
- * Build changed values through [withWeight] and [withTrackEnabled] so the split stays valid.
+ * The user's learning priorities across the four focus areas (SPEC.md CC1, ARCHITECTURE.md
+ * section 11). Build changed values through [withWeight] and [withAreaEnabled] so the split stays
+ * valid. [areas] holds exactly one entry per [FocusArea], in enum order.
  */
-data class LearningPreferences(
-    val communication: TrackPreference,
-    val interview: TrackPreference
-) {
-    val tracks: List<TrackPreference> get() = listOf(communication, interview)
+data class LearningPreferences(val areas: List<AreaPreference>) {
 
-    fun forTrack(track: LearningTrack): TrackPreference = when (track) {
-        LearningTrack.COMMUNICATION -> communication
-        LearningTrack.INTERVIEW -> interview
-    }
+    fun forArea(area: FocusArea): AreaPreference = areas.first { it.area == area }
 
     /** Every rule this value breaks; empty when valid. */
     fun problems(): List<PreferenceProblem> {
         val problems = mutableListOf<PreferenceProblem>()
-        if (communication.track != LearningTrack.COMMUNICATION || interview.track != LearningTrack.INTERVIEW) {
-            problems += PreferenceProblem.TrackMismatch
-        }
-        if (tracks.none { it.enabled }) problems += PreferenceProblem.NoTrackEnabled
-        for (pref in tracks) {
+        if (areas.map { it.area } != FocusArea.entries) problems += PreferenceProblem.AreaSetMismatch
+        if (areas.none { it.enabled }) problems += PreferenceProblem.NoAreaEnabled
+        for (pref in areas) {
             if (pref.enabled && pref.weightPercent !in MIN_ENABLED_WEIGHT..MAX_WEIGHT) {
-                problems += PreferenceProblem.WeightOutOfRange(pref.track, pref.weightPercent)
+                problems += PreferenceProblem.WeightOutOfRange(pref.area, pref.weightPercent)
             }
             if (!pref.enabled && pref.weightPercent != 0) {
-                problems += PreferenceProblem.DisabledTrackHasWeight(pref.track)
+                problems += PreferenceProblem.DisabledAreaHasWeight(pref.area)
             }
             if (pref.weightPercent % WEIGHT_STEP != 0) {
-                problems += PreferenceProblem.WeightNotInSteps(pref.track, pref.weightPercent)
+                problems += PreferenceProblem.WeightNotInSteps(pref.area, pref.weightPercent)
             }
-            pref.objectives.filter { it.track != pref.track }.forEach {
-                problems += PreferenceProblem.ObjectiveInWrongTrack(it, pref.track)
+            pref.objectives.filter { it.area != pref.area }.forEach {
+                problems += PreferenceProblem.ObjectiveInWrongArea(it, pref.area)
             }
             if (pref.preferredMinutes !in ALLOWED_MINUTES) {
-                problems += PreferenceProblem.MinutesNotAllowed(pref.track, pref.preferredMinutes)
+                problems += PreferenceProblem.MinutesNotAllowed(pref.area, pref.preferredMinutes)
             }
         }
-        val enabledSum = tracks.filter { it.enabled }.sumOf { it.weightPercent }
-        if (tracks.any { it.enabled } && enabledSum != MAX_WEIGHT) {
+        val enabledSum = areas.filter { it.enabled }.sumOf { it.weightPercent }
+        if (areas.any { it.enabled } && enabledSum != MAX_WEIGHT) {
             problems += PreferenceProblem.WeightsDoNotAddUp(enabledSum)
         }
         return problems
@@ -66,79 +58,114 @@ data class LearningPreferences(
     val isValid: Boolean get() = problems().isEmpty()
 
     /**
-     * Sets [track]'s share of the split. With both tracks enabled the other track takes the rest;
-     * the value is rounded to the nearest step and kept within [MIN_ENABLED_WEIGHT]..(100 − that).
-     * Does nothing when only one track is enabled (its share is always 100) or [track] is disabled.
+     * Sets [area]'s share of the split. The other enabled areas share the rest in proportion to
+     * what they had, each keeping at least [MIN_ENABLED_WEIGHT]. The value is rounded to the nearest
+     * step and kept where the others can still have their minimum. Does nothing when [area] is
+     * disabled or is the only enabled area (its share is always 100).
      */
-    fun withWeight(track: LearningTrack, percent: Int): LearningPreferences {
-        if (!communication.enabled || !interview.enabled) return this
-        val rounded = Math.round(percent / WEIGHT_STEP.toDouble()).toInt() * WEIGHT_STEP
-        val clamped = rounded.coerceIn(MIN_ENABLED_WEIGHT, MAX_WEIGHT - MIN_ENABLED_WEIGHT)
-        return replace(track) { it.copy(weightPercent = clamped) }
-            .replace(other(track)) { it.copy(weightPercent = MAX_WEIGHT - clamped) }
+    fun withWeight(area: FocusArea, percent: Int): LearningPreferences {
+        val current = forArea(area)
+        val others = areas.filter { it.enabled && it.area != area }
+        if (!current.enabled || others.isEmpty()) return this
+        val units = Math.round(percent / WEIGHT_STEP.toDouble()).toInt()
+            .coerceIn(MIN_UNITS, TOTAL_UNITS - MIN_UNITS * others.size)
+        val shares = distribute(TOTAL_UNITS - units, others.map { it.weightPercent / WEIGHT_STEP })
+        val newWeights = others.map { it.area }.zip(shares).toMap() + (area to units)
+        return withWeights(newWeights)
     }
 
     /**
-     * Turns [track] on or off. Turning one off gives the other 100; turning one on splits 50/50.
-     * Turning off the last enabled track is refused (returns this unchanged): one must stay on.
+     * Turns [area] on or off. Turning one on gives it an equal share (rounded down to a step) and the
+     * others keep their proportions; turning one off gives its share to the others in proportion.
+     * Turning off the last enabled area is refused (returns this unchanged): one must stay on.
      * Objectives are kept, so re-enabling restores them.
      */
-    fun withTrackEnabled(track: LearningTrack, enabled: Boolean): LearningPreferences {
-        val current = forTrack(track)
+    fun withAreaEnabled(area: FocusArea, enabled: Boolean): LearningPreferences {
+        val current = forArea(area)
         if (current.enabled == enabled) return this
-        return if (enabled) {
-            replace(track) { it.copy(enabled = true, weightPercent = MAX_WEIGHT / 2) }
-                .replace(other(track)) { it.copy(weightPercent = MAX_WEIGHT / 2) }
+        val others = areas.filter { it.enabled && it.area != area }
+        if (!enabled && others.isEmpty()) return this
+        val weights: Map<FocusArea, Int> = if (enabled) {
+            val ownUnits = maxOf(MIN_UNITS, TOTAL_UNITS / (others.size + 1))
+            val shares = if (others.isEmpty()) emptyList() else {
+                distribute(TOTAL_UNITS - ownUnits, others.map { it.weightPercent / WEIGHT_STEP })
+            }
+            others.map { it.area }.zip(shares).toMap() + (area to ownUnits)
         } else {
-            if (!forTrack(other(track)).enabled) return this
-            replace(track) { it.copy(enabled = false, weightPercent = 0) }
-                .replace(other(track)) { it.copy(weightPercent = MAX_WEIGHT) }
+            others.map { it.area }.zip(distribute(TOTAL_UNITS, others.map { it.weightPercent / WEIGHT_STEP })).toMap()
         }
+        return LearningPreferences(
+            areas.map { pref ->
+                when {
+                    pref.area == area -> pref.copy(enabled = enabled, weightPercent = (weights[area] ?: 0) * WEIGHT_STEP)
+                    pref.enabled || weights.containsKey(pref.area) ->
+                        pref.copy(weightPercent = (weights[pref.area] ?: 0) * WEIGHT_STEP)
+                    else -> pref
+                }
+            }
+        )
     }
 
     fun withObjective(objective: LearningObjective, selected: Boolean): LearningPreferences =
-        replace(objective.track) {
+        replace(objective.area) {
             it.copy(objectives = if (selected) it.objectives + objective else it.objectives - objective)
         }
 
-    fun withPreferredMinutes(track: LearningTrack, minutes: Int): LearningPreferences =
-        replace(track) { it.copy(preferredMinutes = minutes) }
+    fun withPreferredMinutes(area: FocusArea, minutes: Int): LearningPreferences =
+        replace(area) { it.copy(preferredMinutes = minutes) }
 
-    private fun replace(track: LearningTrack, change: (TrackPreference) -> TrackPreference) = when (track) {
-        LearningTrack.COMMUNICATION -> copy(communication = change(communication))
-        LearningTrack.INTERVIEW -> copy(interview = change(interview))
-    }
+    private fun withWeights(unitsByArea: Map<FocusArea, Int>): LearningPreferences =
+        LearningPreferences(areas.map { pref ->
+            unitsByArea[pref.area]?.let { pref.copy(weightPercent = it * WEIGHT_STEP) } ?: pref
+        })
 
-    private fun other(track: LearningTrack) = when (track) {
-        LearningTrack.COMMUNICATION -> LearningTrack.INTERVIEW
-        LearningTrack.INTERVIEW -> LearningTrack.COMMUNICATION
-    }
+    private fun replace(area: FocusArea, change: (AreaPreference) -> AreaPreference) =
+        LearningPreferences(areas.map { if (it.area == area) change(it) else it })
 
     companion object {
-        const val WEIGHT_STEP = 10
+        const val WEIGHT_STEP = 5
         const val MIN_ENABLED_WEIGHT = 10
         const val MAX_WEIGHT = 100
         const val DEFAULT_MINUTES = 10
         val ALLOWED_MINUTES: List<Int> = listOf(5, 10, 15, 20, 30)
 
-        /** Used until the user saves their own: both tracks on, split evenly, no objectives chosen. */
+        private const val MIN_UNITS = MIN_ENABLED_WEIGHT / WEIGHT_STEP
+        private const val TOTAL_UNITS = MAX_WEIGHT / WEIGHT_STEP
+
+        /** Used until the user saves their own: every area on, split evenly, no objectives chosen. */
         val DEFAULT = LearningPreferences(
-            communication = TrackPreference(LearningTrack.COMMUNICATION, enabled = true, weightPercent = 50),
-            interview = TrackPreference(LearningTrack.INTERVIEW, enabled = true, weightPercent = 50)
+            FocusArea.entries.map { AreaPreference(it, enabled = true, weightPercent = MAX_WEIGHT / FocusArea.entries.size) }
         )
+
+        /**
+         * Splits [totalUnits] among areas that now hold [currentUnits] each, in proportion to those,
+         * every one keeping at least [MIN_UNITS]. The result adds up to [totalUnits] exactly (largest
+         * remainder, ties to the earlier area).
+         */
+        internal fun distribute(totalUnits: Int, currentUnits: List<Int>): List<Int> {
+            val count = currentUnits.size
+            val extra = totalUnits - MIN_UNITS * count
+            val weightSum = currentUnits.sum().takeIf { it > 0 } ?: count
+            val raw = currentUnits.map { extra.toDouble() * (if (currentUnits.sum() > 0) it else 1) / weightSum }
+            val floors = raw.map { it.toInt() }.toMutableList()
+            var left = extra - floors.sum()
+            raw.withIndex().sortedWith(compareByDescending<IndexedValue<Double>> { it.value - floors[it.index] }.thenBy { it.index })
+                .forEach { if (left > 0) { floors[it.index]++; left-- } }
+            return floors.map { it + MIN_UNITS }
+        }
     }
 }
 
 /** A rule a [LearningPreferences] value breaks. */
 sealed interface PreferenceProblem {
-    data object TrackMismatch : PreferenceProblem
-    data object NoTrackEnabled : PreferenceProblem
-    data class WeightOutOfRange(val track: LearningTrack, val weightPercent: Int) : PreferenceProblem
-    data class DisabledTrackHasWeight(val track: LearningTrack) : PreferenceProblem
-    data class WeightNotInSteps(val track: LearningTrack, val weightPercent: Int) : PreferenceProblem
+    data object AreaSetMismatch : PreferenceProblem
+    data object NoAreaEnabled : PreferenceProblem
+    data class WeightOutOfRange(val area: FocusArea, val weightPercent: Int) : PreferenceProblem
+    data class DisabledAreaHasWeight(val area: FocusArea) : PreferenceProblem
+    data class WeightNotInSteps(val area: FocusArea, val weightPercent: Int) : PreferenceProblem
     data class WeightsDoNotAddUp(val enabledSum: Int) : PreferenceProblem
-    data class ObjectiveInWrongTrack(val objective: LearningObjective, val track: LearningTrack) : PreferenceProblem
-    data class MinutesNotAllowed(val track: LearningTrack, val minutes: Int) : PreferenceProblem
+    data class ObjectiveInWrongArea(val objective: LearningObjective, val area: FocusArea) : PreferenceProblem
+    data class MinutesNotAllowed(val area: FocusArea, val minutes: Int) : PreferenceProblem
 }
 
 /**

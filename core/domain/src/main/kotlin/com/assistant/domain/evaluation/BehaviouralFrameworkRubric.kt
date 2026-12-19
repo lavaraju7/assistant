@@ -10,7 +10,7 @@ import com.assistant.domain.common.BehaviouralFramework
  * concern for Call B, not a content-correctness concern for Call A (P4).
  *
  * The extension is applied at evaluation time, not baked into a pack's static rubric, because the
- * framework is chosen per interview (or per pack), not fixed to one communication pack.
+ * framework is chosen per pack, not fixed to one communication pack.
  */
 object BehaviouralFrameworkRubric {
 

@@ -2,7 +2,7 @@ package com.assistant.domain.learning.adaptive
 
 import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.learning.RankingInput
 import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.learning.ReviewCard
@@ -11,6 +11,8 @@ import com.assistant.domain.learning.SkillCategory
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.practice.ActivityType
 import com.assistant.domain.practice.PracticeActivityCatalog
+import com.assistant.domain.session.Session
+import com.assistant.domain.session.SessionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,8 +27,12 @@ class LearningPlannerTest {
 
     private val history = listOf(
         ExerciseAttempt("h1", "explain_60s", completedAt = now - 2 * day),
-        ExerciseAttempt("h2", "explain_120s", completedAt = now - 2 * day)
+        ExerciseAttempt("h2", "star_story", completedAt = now - 2 * day),
+        ExerciseAttempt("h3", "no_fillers", completedAt = now - 2 * day),
+        ExerciseAttempt("h4", "full_sentences", completedAt = now - 2 * day)
     )
+
+    private val chatTwoDaysAgo = Session("chat0", SessionType.CHAT, "free_chat", startedAt = now - 2 * day, endedAt = now - 2 * day)
 
     private fun input(
         preferences: LearningPreferences = LearningPreferences.DEFAULT,
@@ -35,13 +41,13 @@ class LearningPlannerTest {
         skills: List<Skill> = emptyList()
     ) = RankingInput(
         preferences = preferences, activities = PracticeActivityCatalog.ALL, skills = skills, reviewCards = cards,
-        exerciseAttempts = attempts, sessions = emptyList(), installedRoles = setOf(ModelRole.CHAT), nowMs = now
+        exerciseAttempts = attempts, sessions = listOf(chatTwoDaysAgo), installedRoles = setOf(ModelRole.CHAT), nowMs = now
     )
 
     @Test
     fun theWeekHasSevenDaysEachWithinTheBudgetAndWithoutRepeats() {
         val plan = LearningPlanner.plan(input(), zone)
-        val budget = LearningPreferences.DEFAULT.tracks.filter { it.enabled }.sumOf { it.preferredMinutes }
+        val budget = LearningPlanner.dailyBudget(LearningPreferences.DEFAULT)
         assertEquals(LearningPlanner.DAYS, plan.days.size)
         assertEquals((0 until 7).map { java.time.LocalDate.ofEpochDay(100L + it) }, plan.days.map { it.date })
         plan.days.forEach { d ->
@@ -52,19 +58,29 @@ class LearningPlannerTest {
     }
 
     @Test
-    fun bothTracksAppearInTheWeekAndDaysVary() {
+    fun everyAreaAppearsInTheWeekAndDaysVary() {
         val plan = LearningPlanner.plan(input(), zone)
         val all = plan.days.flatMap { it.items }
-        assertTrue(all.any { it.activity.track == LearningTrack.COMMUNICATION })
-        assertTrue(all.any { it.activity.track == LearningTrack.INTERVIEW })
+        for (area in FocusArea.entries) assertTrue("$area is never planned", all.any { it.activity.area == area })
         assertTrue(plan.days.map { d -> d.items.map { it.activity.id } }.distinct().size > 1)
     }
 
     @Test
-    fun aDisabledTrackIsNeverPlanned() {
-        val prefs = LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.INTERVIEW, false)
+    fun aDisabledAreaIsNeverPlanned() {
+        val prefs = LearningPreferences.DEFAULT.withAreaEnabled(FocusArea.DELIVERY, false)
         val plan = LearningPlanner.plan(input(preferences = prefs), zone)
-        assertTrue(plan.days.flatMap { it.items }.none { it.activity.track == LearningTrack.INTERVIEW })
+        assertTrue(plan.days.flatMap { it.items }.none { it.activity.area == FocusArea.DELIVERY })
+    }
+
+    @Test
+    fun theDailyBudgetIsTheShareWeightedAverageOfPreferredMinutes() {
+        assertEquals(LearningPreferences.DEFAULT_MINUTES, LearningPlanner.dailyBudget(LearningPreferences.DEFAULT))
+        val prefs = LearningPreferences.DEFAULT
+            .withPreferredMinutes(FocusArea.CLARITY_STRUCTURE, 30)
+            .withAreaEnabled(FocusArea.STORYTELLING, false)
+            .withAreaEnabled(FocusArea.DELIVERY, false)
+            .withAreaEnabled(FocusArea.LANGUAGE, false)
+        assertEquals(30, LearningPlanner.dailyBudget(prefs))
     }
 
     @Test

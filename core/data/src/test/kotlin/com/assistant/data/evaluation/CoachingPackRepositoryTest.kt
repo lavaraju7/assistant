@@ -64,7 +64,7 @@ class CoachingPackRepositoryTest {
 
     @Test
     fun testSetActivePackChangesActivePack() = testScope.runTest {
-        val result = repository.setActivePack("pack-storytelling", "1.0.0")
+        val result = repository.setActivePack("pack-storytelling", "2.0.0")
         assertTrue(result is DomainResult.Success)
 
         val active = repository.getActivePack().first()
@@ -80,13 +80,13 @@ class CoachingPackRepositoryTest {
 
     @Test
     fun testGetPackByIdAndVersion() = testScope.runTest {
-        val pack = repository.getPack("pack-storytelling", "1.0.0")
+        val pack = repository.getPack("pack-storytelling", "2.0.0")
         assertNotNull(pack)
         assertEquals("Storytelling", pack?.name)
 
         val latest = repository.getPack("pack-storytelling")
         assertNotNull(latest)
-        assertEquals("1.0.0", latest?.version)
+        assertEquals("2.0.0", latest?.version)
 
         val nonExistent = repository.getPack("missing-pack")
         assertNull(nonExistent)
@@ -383,10 +383,10 @@ class CoachingPackRepositoryTest {
 
     @Test
     fun importCannotReplaceABuiltInPack() = testScope.runTest {
-        val result = repository.installPack(packJson("pack-storytelling", "1.0.0"))
+        val result = repository.installPack(packJson("pack-storytelling", "2.0.0"))
 
         assertTrue(result is DomainResult.Failure)
-        assertEquals("Storytelling", repository.getPack("pack-storytelling", "1.0.0")?.name)
+        assertEquals("Storytelling", repository.getPack("pack-storytelling", "2.0.0")?.name)
     }
 
     @Test

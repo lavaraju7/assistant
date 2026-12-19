@@ -7,6 +7,7 @@ import com.assistant.domain.llm.LoadResult
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.speech.AlignedInterval
 import com.assistant.domain.speech.AsrChunk
 import com.assistant.domain.speech.AsrChunkPlanner
 import com.assistant.domain.speech.AsrEngine
@@ -21,6 +22,7 @@ import com.assistant.domain.speech.SpeechSettingsRepository
 import com.assistant.domain.speech.TranscriptAligner
 import com.assistant.domain.speech.VadEngine
 import com.assistant.domain.speech.live.LiveNudge
+import com.assistant.domain.speech.metrics.RhythmMetrics
 import com.assistant.domain.speech.metrics.SpeechMetricsCalculator
 import com.assistant.domain.speech.metrics.SpeechReport
 import com.assistant.engine.speech.audio.AudioStorageCipher
@@ -31,7 +33,7 @@ import javax.inject.Inject
 
 /**
  * Recording → VAD → ASR → optional word timing → speech report → saved recording (P2.5 Task 8,
- * decision 67). Moved unchanged from `PracticeViewModel` so Practice and interviews share it.
+ * decision 67). Moved unchanged from `PracticeViewModel`.
  * The caller owns everything around it: sessions, exercise attempts and UI state.
  */
 class SpeechAnalysisPipeline @Inject constructor(
@@ -126,6 +128,7 @@ class SpeechAnalysisPipeline @Inject constructor(
                 .firstOrNull { it.status == ModelStatus.INSTALLED }
         }
         var alignedShare: Double? = null
+        var phones = emptyList<AlignedInterval>()
         var timedWords = chunkResults.flatMap { it.second.words }
         if (alignmentEngine != null && alignerModel != null && timedWords.isNotEmpty()) {
             onProgress(UiText.of(R.string.speech_step_timing))
@@ -134,6 +137,7 @@ class SpeechAnalysisPipeline @Inject constructor(
                 try {
                     val aligned = chunkResults.map { (chunk, part) ->
                         val alignment = alignmentEngine.align(chunkPcm(chunk), chunk.startMs, part.text)
+                        phones = phones + alignment.phones
                         TranscriptAligner.apply(part.words, alignment.words)
                     }
                     timedWords = aligned.flatMap { it.words }
@@ -159,7 +163,12 @@ class SpeechAnalysisPipeline @Inject constructor(
             fillerLexicon = fillerLexicon,
             // Aligned times count as real timestamps for pace windows and pauses (AS6).
             capabilities = asrEngine.capabilities.let { if (timingMeasured) it.copy(wordTimestamps = true) else it }
-        ).copy(alignedWordShare = alignedShare, liveNudges = liveNudges)
+        ).copy(
+            alignedWordShare = alignedShare,
+            liveNudges = liveNudges,
+            // Rhythm from the phone tier (P3.3, CC9); null without the speech-timing model.
+            rhythm = RhythmMetrics.from(phones, alignedShare)
+        )
 
         onProgress(UiText.of(R.string.speech_step_saving))
 

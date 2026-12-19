@@ -16,8 +16,8 @@ class ContextWeaknessesTest {
     private val sessions = listOf(
         Session("chat1", SessionType.CHAT, "chat"),
         Session("chat2", SessionType.CHAT, "chat"),
-        Session("int1", SessionType.INTERVIEW, "behavioural"),
-        Session("int2", SessionType.INTERVIEW, "behavioural")
+        Session("int1", SessionType.PRACTICE, "explain_60s"),
+        Session("int2", SessionType.PRACTICE, "explain_60s")
     ).associateBy { it.id }
 
     private var n = 0
@@ -28,16 +28,16 @@ class ContextWeaknessesTest {
         ContextWeaknesses.find(skills, observations, ObservationContext.resolve(observations, sessions))
 
     @Test
-    fun aSkillClearlyWeakerInInterviewsIsFoundWithItsCounts() {
+    fun aSkillClearlyWeakerInOneDrillIsFoundWithItsCounts() {
         val observations = listOf(obs("chat1", 4.0), obs("chat1", 4.0), obs("chat2", 4.0), obs("int1", 2.0), obs("int1", 2.0), obs("int2", 3.0))
         val weak = find(observations).single()
-        assertEquals("INTERVIEW:behavioural", weak.context.key)
+        assertEquals("PRACTICE:explain_60s", weak.context.key)
         assertEquals(7.0 / 3, weak.contextMean, 1e-9)
         assertEquals(4.0, weak.elsewhereMean, 1e-9)
         assertEquals(3, weak.contextObservations)
         assertEquals(2, weak.contextSessions)
         // The weak spot points the ranker at the matching activity.
-        assertEquals(PracticeActivityCatalog.byId("interview:behavioural")!!.contextKey, weak.context.key)
+        assertEquals(PracticeActivityCatalog.byId("drill:explain_60s")!!.contextKey, weak.context.key)
     }
 
     @Test
@@ -72,11 +72,7 @@ class ContextWeaknessesTest {
         assertEquals("CHAT", PracticeActivityCatalog.byId("conversation")!!.contextKey)
         assertEquals("PRACTICE:explain_60s", PracticeActivityCatalog.byId("drill:explain_60s")!!.contextKey)
         assertEquals("PRACTICE:explain_60s", ObservationContext.of(Session("p", SessionType.PRACTICE, "explain_60s")).key)
-        assertEquals("INTERVIEW:technical", ObservationContext.of(Session("i", SessionType.INTERVIEW, "technical")).key)
-        // P2.5 loops record their loop id as the session mode.
-        assertEquals(
-            ObservationContext.of(Session("l", SessionType.INTERVIEW, "loop_senior_lead")).key,
-            PracticeActivityCatalog.byId("loop:senior_lead")!!.contextKey
-        )
+        // Old interview sessions have no activity, so they group under their type alone.
+        assertEquals("INTERVIEW", ObservationContext.of(Session("i", SessionType.INTERVIEW, "technical")).key)
     }
 }

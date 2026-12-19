@@ -11,6 +11,7 @@ import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus
 import com.assistant.domain.learning.MemoryItemType
 import com.assistant.domain.learning.Skill
+import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.profile.UserProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +40,9 @@ data class ProfileUiState(
     val editingItem: MemoryItem? = null,
     val showAddDialog: Boolean = false,
     val showClearAllDialog: Boolean = false,
-    val errorMessage: UiText? = null
+    val errorMessage: UiText? = null,
+    /** The first language's name when it has a lens profile (P3.3); null hides the lens card. */
+    val lensLanguage: String? = null
 )
 
 @HiltViewModel
@@ -73,6 +76,8 @@ class ProfileViewModel @Inject constructor(
                         userGoals = profile?.goals.orEmpty(),
                         skills = skills.sortedBy { it.name },
                         memoryItems = itemsWithEvidence,
+                        lensLanguage = ProfilePreferences.communicationProfile(profile?.preferencesJson ?: "{}")
+                            .let { c -> c.knownNativeLanguage?.name?.takeIf { c.lensAvailable } },
                         isLoading = false
                     )
                 }

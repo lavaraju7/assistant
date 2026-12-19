@@ -4,10 +4,8 @@ package com.assistant.domain.learning
  * Skill categories representing dimensions evaluated in the system (ARCHITECTURE.md section 11).
  */
 enum class SkillCategory {
-    COMMUNICATION,     // The 10 F4 communication dimensions (clarity, conciseness, etc.)
-    INTERVIEW_CONTENT, // The 6 technical + 5 behavioural content dimensions
-    SPEECH,            // Measured speech metrics (pace_wpm, pause_duration, filler_rate, etc.)
-    TOPIC_KNOWLEDGE    // Per-topic knowledge (e.g. distributed_systems, algorithms)
+    COMMUNICATION, // The 10 F4 communication dimensions (clarity, conciseness, etc.)
+    SPEECH         // Measured speech metrics (pace_wpm, pause_duration, filler_rate, etc.)
 }
 
 /**
@@ -138,6 +136,8 @@ data class ReviewCard(
 
 /**
  * Historical record of an exercise attempt (F10.1).
+ *
+ * @property storyId the story-bank story this attempt told (SPEC.md CC6), null for anything else.
  */
 data class ExerciseAttempt(
     val id: String,
@@ -145,7 +145,8 @@ data class ExerciseAttempt(
     val sessionId: String? = null,
     val completedAt: Long,
     val score: Double? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val storyId: String? = null
 )
 
 /**

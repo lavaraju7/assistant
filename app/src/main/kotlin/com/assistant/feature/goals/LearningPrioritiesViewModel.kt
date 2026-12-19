@@ -6,7 +6,7 @@ import com.assistant.domain.common.DomainResult
 import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +23,7 @@ data class LearningPrioritiesUiState(
     val errorMessage: String? = null
 )
 
-/** Edits and saves the user's learning priorities (M10 Task 8, SPEC.md H1). */
+/** Edits and saves the user's learning priorities (M10 Task 8, SPEC.md CC1). */
 @HiltViewModel
 class LearningPrioritiesViewModel @Inject constructor(
     private val repository: LearningPreferencesRepository
@@ -39,17 +39,17 @@ class LearningPrioritiesViewModel @Inject constructor(
         }
     }
 
-    override fun onTrackEnabledChanged(track: LearningTrack, enabled: Boolean) =
-        edit { it.withTrackEnabled(track, enabled) }
+    override fun onAreaEnabledChanged(area: FocusArea, enabled: Boolean) =
+        edit { it.withAreaEnabled(area, enabled) }
 
-    override fun onCommunicationShareChanged(percent: Int) =
-        edit { it.withWeight(LearningTrack.COMMUNICATION, percent) }
+    override fun onAreaShareChanged(area: FocusArea, percent: Int) =
+        edit { it.withWeight(area, percent) }
 
     override fun onObjectiveChanged(objective: LearningObjective, selected: Boolean) =
         edit { it.withObjective(objective, selected) }
 
-    override fun onPreferredMinutesChanged(track: LearningTrack, minutes: Int) =
-        edit { it.withPreferredMinutes(track, minutes) }
+    override fun onPreferredMinutesChanged(area: FocusArea, minutes: Int) =
+        edit { it.withPreferredMinutes(area, minutes) }
 
     fun save() {
         val preferences = _uiState.value.preferences

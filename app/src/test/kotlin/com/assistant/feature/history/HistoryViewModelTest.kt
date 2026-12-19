@@ -60,10 +60,4 @@ class HistoryViewModelTest {
 
         assertEquals(listOf("b"), vm.uiState.value.sessions.map { it.id })
     }
-
-    @Test
-    fun withoutAnInterviewEngineNothingIsResumable() = runTest(dispatcher) {
-        val vm = HistoryViewModel(sessions)
-        assertFalse(vm.isAwaitingAnswer(session("a", 1)))
-    }
 }

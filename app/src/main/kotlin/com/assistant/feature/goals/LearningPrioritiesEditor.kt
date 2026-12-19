@@ -24,45 +24,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.assistant.R
 import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
+import com.assistant.ui.descriptionRes
+import com.assistant.ui.titleRes
 
 /** Everything a learning-priorities editor can change; the owning view model applies it. */
 interface LearningPrioritiesActions {
-    fun onTrackEnabledChanged(track: LearningTrack, enabled: Boolean)
-    fun onCommunicationShareChanged(percent: Int)
+    fun onAreaEnabledChanged(area: FocusArea, enabled: Boolean)
+    fun onAreaShareChanged(area: FocusArea, percent: Int)
     fun onObjectiveChanged(objective: LearningObjective, selected: Boolean)
-    fun onPreferredMinutesChanged(track: LearningTrack, minutes: Int)
-}
-
-@StringRes
-fun LearningTrack.titleRes(): Int = when (this) {
-    LearningTrack.COMMUNICATION -> R.string.priorities_track_communication
-    LearningTrack.INTERVIEW -> R.string.priorities_track_interview
-}
-
-@StringRes
-private fun LearningTrack.descriptionRes(): Int = when (this) {
-    LearningTrack.COMMUNICATION -> R.string.priorities_track_communication_desc
-    LearningTrack.INTERVIEW -> R.string.priorities_track_interview_desc
+    fun onPreferredMinutesChanged(area: FocusArea, minutes: Int)
 }
 
 @StringRes
 fun LearningObjective.labelRes(): Int = when (this) {
-    LearningObjective.SPEAK_CLEARLY -> R.string.objective_speak_clearly
     LearningObjective.STRUCTURE_ANSWERS -> R.string.objective_structure_answers
-    LearningObjective.TECHNICAL_INTERVIEWS -> R.string.objective_technical_interviews
-    LearningObjective.BEHAVIOURAL_STORIES -> R.string.objective_behavioural_stories
-    LearningObjective.REAL_WORLD_SCENARIOS -> R.string.objective_real_world_scenarios
+    LearningObjective.EXPLAIN_SIMPLY -> R.string.objective_explain_simply
+    LearningObjective.TELL_STORIES -> R.string.objective_tell_stories
+    LearningObjective.SPEAK_CLEARLY -> R.string.objective_speak_clearly
+    LearningObjective.SOUND_NATURAL -> R.string.objective_sound_natural
 }
 
 /**
- * Stateless editor for SPEC.md H1, shared by onboarding and the Learning priorities screen.
- * The split edits only the Communication share; the domain gives Interview the rest.
+ * Stateless editor for SPEC.md CC1, shared by onboarding and the Learning priorities screen.
+ * Each enabled area has its own share slider; the domain rebalances the others to keep 100%.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,65 +60,47 @@ fun LearningPrioritiesEditor(
     actions: LearningPrioritiesActions,
     modifier: Modifier = Modifier
 ) {
+    val enabledCount = preferences.areas.count { it.enabled }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (pref in preferences.tracks) {
-            val bothOn = preferences.tracks.all { it.enabled }
-            // The last enabled track cannot be turned off (the domain refuses it); say why.
-            val locked = pref.enabled && !bothOn
-            TrackCard(
-                track = pref.track,
+        for (pref in preferences.areas) {
+            // The last enabled area cannot be turned off (the domain refuses it); say why.
+            val locked = pref.enabled && enabledCount == 1
+            AreaCard(
+                area = pref.area,
                 enabled = pref.enabled,
                 locked = locked,
-                onToggle = { actions.onTrackEnabledChanged(pref.track, !pref.enabled) }
+                onToggle = { actions.onAreaEnabledChanged(pref.area, !pref.enabled) }
             )
         }
-        if (preferences.tracks.count { it.enabled } == 1) {
+        if (enabledCount == 1) {
             Text(
-                text = stringResource(R.string.priorities_one_track_required),
+                text = stringResource(R.string.priorities_one_area_required),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Text(stringResource(R.string.priorities_split_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (preferences.tracks.all { it.enabled }) {
+        if (enabledCount > 1) {
             Text(
                 text = stringResource(R.string.priorities_split_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            // Each label gets half the width so long track names wrap instead of running together.
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val maxShare = LearningPreferences.MAX_WEIGHT - LearningPreferences.MIN_ENABLED_WEIGHT * (enabledCount - 1)
+            for (pref in preferences.areas.filter { it.enabled }) {
                 Text(
-                    stringResource(
-                        R.string.priorities_split_value,
-                        stringResource(LearningTrack.COMMUNICATION.titleRes()),
-                        preferences.communication.weightPercent
-                    ),
+                    stringResource(R.string.priorities_split_value, stringResource(pref.area.titleRes), pref.weightPercent),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+                    fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    stringResource(
-                        R.string.priorities_split_value,
-                        stringResource(LearningTrack.INTERVIEW.titleRes()),
-                        preferences.interview.weightPercent
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f)
+                Slider(
+                    value = pref.weightPercent.toFloat(),
+                    onValueChange = { actions.onAreaShareChanged(pref.area, it.toInt()) },
+                    valueRange = LearningPreferences.MIN_ENABLED_WEIGHT.toFloat()..maxShare.toFloat(),
+                    steps = (maxShare - LearningPreferences.MIN_ENABLED_WEIGHT) / LearningPreferences.WEIGHT_STEP - 1
                 )
             }
-            Slider(
-                value = preferences.communication.weightPercent.toFloat(),
-                onValueChange = { actions.onCommunicationShareChanged(it.toInt()) },
-                valueRange = LearningPreferences.MIN_ENABLED_WEIGHT.toFloat()..
-                    (LearningPreferences.MAX_WEIGHT - LearningPreferences.MIN_ENABLED_WEIGHT).toFloat(),
-                steps = (LearningPreferences.MAX_WEIGHT - 2 * LearningPreferences.MIN_ENABLED_WEIGHT) /
-                    LearningPreferences.WEIGHT_STEP - 1
-            )
         } else {
             Text(
                 text = stringResource(R.string.priorities_split_single),
@@ -139,8 +110,8 @@ fun LearningPrioritiesEditor(
         }
 
         Text(stringResource(R.string.priorities_objectives_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        for (objective in LearningObjective.entries.filter { preferences.forTrack(it.track).enabled }) {
-            val selected = objective in preferences.forTrack(objective.track).objectives
+        for (objective in LearningObjective.entries.filter { preferences.forArea(it.area).enabled }) {
+            val selected = objective in preferences.forArea(objective.area).objectives
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -154,13 +125,13 @@ fun LearningPrioritiesEditor(
         }
 
         Text(stringResource(R.string.priorities_minutes_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        for (pref in preferences.tracks.filter { it.enabled }) {
-            Text(stringResource(pref.track.titleRes()), style = MaterialTheme.typography.bodySmall)
+        for (pref in preferences.areas.filter { it.enabled }) {
+            Text(stringResource(pref.area.titleRes), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (minutes in LearningPreferences.ALLOWED_MINUTES) {
                     FilterChip(
                         selected = pref.preferredMinutes == minutes,
-                        onClick = { actions.onPreferredMinutesChanged(pref.track, minutes) },
+                        onClick = { actions.onPreferredMinutesChanged(pref.area, minutes) },
                         label = { Text(stringResource(R.string.priorities_minutes_value, minutes)) }
                     )
                 }
@@ -170,7 +141,7 @@ fun LearningPrioritiesEditor(
 }
 
 @Composable
-private fun TrackCard(track: LearningTrack, enabled: Boolean, locked: Boolean, onToggle: () -> Unit) {
+private fun AreaCard(area: FocusArea, enabled: Boolean, locked: Boolean, onToggle: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -181,9 +152,9 @@ private fun TrackCard(track: LearningTrack, enabled: Boolean, locked: Boolean, o
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(track.titleRes()), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(area.titleRes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    stringResource(track.descriptionRes()),
+                    stringResource(area.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

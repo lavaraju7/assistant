@@ -3,7 +3,6 @@ package com.assistant.domain.learning
 import com.assistant.domain.evaluation.AssessmentListener
 import com.assistant.domain.evaluation.AssessmentKind
 import com.assistant.domain.evaluation.AssessmentRecord
-import com.assistant.domain.learning.adaptive.TopicKnowledge
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -26,10 +25,9 @@ class SkillIntake(
     override suspend fun onAssessmentStored(
         assessment: AssessmentRecord,
         sessionId: String,
-        dimensionNames: Map<String, String>,
-        topic: String?
+        dimensionNames: Map<String, String>
     ) {
-        record(assessment, sessionId, dimensionNames, topic)
+        record(assessment, sessionId, dimensionNames)
     }
 
     data class Summary(
@@ -47,15 +45,11 @@ class SkillIntake(
     suspend fun record(
         assessment: AssessmentRecord,
         sessionId: String,
-        dimensionNames: Map<String, String>,
-        /** The interview's topic; adds one topic-knowledge observation for content (P2.4, AL3). */
-        topic: String? = null
+        dimensionNames: Map<String, String>
     ): Summary {
         val now = clock()
         val category = categoryFor(assessment.kind)
         val newObservations = observationsFor(assessment, sessionId)
-        val topicObservation = TopicKnowledge.observationFor(assessment, sessionId, topic)
-        topicObservation?.let { recordTopic(it, topic.orEmpty()) }
         if (newObservations.isEmpty()) return Summary(0, 0, 0, 0, 0)
 
         val existingSkills = learningRepository.getSkillsFlowSnapshot()
@@ -96,7 +90,7 @@ class SkillIntake(
 
         val mistakes = recordRecurringMistakes(now)
         return Summary(
-            observationsRecorded = newObservations.size + (if (topicObservation != null) 1 else 0),
+            observationsRecorded = newObservations.size,
             skillsUpdated = newObservations.map { it.skillId }.distinct().size,
             reviewCardsCreated = cardsCreated,
             reviewCardsReviewed = cardsReviewed,
@@ -104,27 +98,8 @@ class SkillIntake(
         )
     }
 
-    /**
-     * Saves a topic-knowledge observation and recomputes its skill (decision 57). Topic skills get
-     * no review card and are not recurring mistakes: no activity targets them and they carry no
-     * quote; they inform Insights and topic suggestions.
-     */
-    suspend fun recordTopic(observation: SkillObservation, topic: String) {
-        val history = learningRepository.getObservationsForSkill(observation.skillId)
-        if (history.any { it.id == observation.id }) return
-        val existing = learningRepository.getSkillsFlowSnapshot()[observation.skillId]
-        val skill = LearningEngine.computeSkillStatus(
-            skillId = observation.skillId,
-            category = SkillCategory.TOPIC_KNOWLEDGE,
-            name = existing?.name ?: TopicKnowledge.displayName(topic),
-            observations = history + observation
-        )
-        learningRepository.saveSkill(skill)
-        learningRepository.recordObservations(listOf(observation))
-    }
-
     private suspend fun recordRecurringMistakes(now: Long): Int {
-        val all = learningRepository.getAllObservations().filterNot { it.skillId.startsWith(TopicKnowledge.SKILL_PREFIX) }
+        val all = learningRepository.getAllObservations()
         val occurrences = all.filter { it.score <= LOW_SCORE }.map {
             ProblemOccurrence(problemKey = it.skillId, sessionId = it.sessionId, quote = it.evidence, timestamp = it.timestamp)
         }
@@ -193,7 +168,6 @@ class SkillIntake(
 
         fun categoryFor(kind: AssessmentKind): SkillCategory = when (kind) {
             AssessmentKind.COMMUNICATION -> SkillCategory.COMMUNICATION
-            AssessmentKind.CONTENT -> SkillCategory.INTERVIEW_CONTENT
         }
 
         /**

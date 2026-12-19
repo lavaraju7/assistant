@@ -41,7 +41,10 @@ class SpeechAnalysisPipelineTest {
     private val events = mutableListOf<String>()
     private val words = listOf(AsrWord("Hello", 100, 400), AsrWord("world", 500, 900))
 
-    private inner class FakeAligner(private val loads: Boolean = true) : ForcedAlignmentEngine {
+    private inner class FakeAligner(
+        private val loads: Boolean = true,
+        private val phones: List<AlignedInterval> = emptyList()
+    ) : ForcedAlignmentEngine {
         override var isLoaded = false
         override suspend fun load(model: InstalledModel): LoadResult {
             events += "aligner.load"
@@ -49,11 +52,11 @@ class SpeechAnalysisPipelineTest {
             return if (loads) LoadResult.Success(model.id) else LoadResult.Failed("no memory")
         }
         override suspend fun align(pcm: ShortArray, offsetMs: Long, transcript: String) =
-            ForcedAlignment(words.map { AlignedInterval(it.word.lowercase(), it.startMs + 50, it.endMs + 50) }, emptyList())
+            ForcedAlignment(words.map { AlignedInterval(it.word.lowercase(), it.startMs + 50, it.endMs + 50) }, phones)
         override suspend fun unload() { events += "aligner.unload"; isLoaded = false }
     }
 
-    private fun recording(): String = writeEncryptedTone(cipher, tempFolder.newFile("rec.encwav")).absolutePath
+    private fun recording(): String = writeEncryptedTone(cipher, tempFolder.newFile()).absolutePath
 
     private fun pipeline(aligner: ForcedAlignmentEngine? = null) =
         SpeechAnalysisPipeline(cipher, WholeClipVad(), FakeAsrEngine(words, events), models, recordings, settings, aligner)
@@ -112,6 +115,21 @@ class SpeechAnalysisPipelineTest {
         assertEquals("asr-large", saved.asrModelId)
         assertEquals(listOf(150L, 550L), saved.words.map { it.startMs })
         assertEquals(1.0, result.report.alignedWordShare!!, 1e-9)
+    }
+
+    @Test
+    fun thePhoneTierBecomesTheReportsRhythm() = runTest {
+        models.models.value = listOf(installedModel(ModelRole.ASR), installedModel(ModelRole.ASR_ALIGNER))
+        val phones = (0 until 20).flatMap { i ->
+            listOf(AlignedInterval("t", i * 200L, i * 200L + 100), AlignedInterval("ə", i * 200L + 100, i * 200L + 200))
+        }
+
+        val withPhones = pipeline(FakeAligner(phones = phones)).run(recording())
+        val withoutPhones = pipeline(FakeAligner()).run(recording())
+
+        assertEquals(20, withPhones.report.rhythm!!.value.vowelCount)
+        assertEquals(50.0, withPhones.report.rhythm!!.value.vowelPercent, 1e-9)
+        assertNull(withoutPhones.report.rhythm)
     }
 
     @Test

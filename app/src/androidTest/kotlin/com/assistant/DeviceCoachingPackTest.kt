@@ -63,14 +63,14 @@ class DeviceCoachingPackTest {
         assertTrue(storyResult is PackValidationResult.Valid)
         val storyPack = (storyResult as PackValidationResult.Valid).pack
         assertEquals("pack-storytelling", storyPack.id)
-        assertEquals("1.0.0", storyPack.version)
+        assertEquals("2.0.0", storyPack.version)
         assertEquals(1, storyPack.rubrics.size)
         val storyRubric = storyPack.rubrics[0]
-        assertEquals(5, storyRubric.dimensions.size)
+        assertEquals(6, storyRubric.dimensions.size)
         storyRubric.dimensions.forEach { dim ->
             assertEquals(5, dim.bandDescriptors.size)
         }
-        assertEquals(4, storyPack.exercises.size)
+        assertEquals(5, storyPack.exercises.size)
     }
 
     @Test
@@ -86,7 +86,7 @@ class DeviceCoachingPackTest {
         assertEquals("pack-communication-mastery", initialActive?.id)
 
         // Switch to Storytelling
-        val switchRes = repository.setActivePack("pack-storytelling", "1.0.0")
+        val switchRes = repository.setActivePack("pack-storytelling", "2.0.0")
         assertTrue(switchRes is DomainResult.Success)
 
         val updatedActive = repository.getActivePack().first()

@@ -1,0 +1,114 @@
+{
+  "id": "lens_te",
+  "languageCode": "te",
+  "version": "1.0.0",
+  "about": "Most research describes Indian English as a whole rather than Telugu speakers alone. One study measured Hindi and Telugu speakers' English and found the two groups very similar. These are common patterns, not a description of you: the checks show what applies to your own speech.",
+  "tendencies": [
+    {
+      "id": "rhythm",
+      "title": "Even syllable lengths",
+      "description": "Many speakers of Indian English give syllables more similar lengths than British or American speakers do, so stressed and unstressed syllables differ less. In one study of read speech, vowel variability (nPVI-V) averaged about 56 for Indian English and about 63 for British English.",
+      "whyItMatters": "Listeners used to British or American English rely on the long-short pattern to find the important words. When syllables are similar in length, some words may be harder to pick out.",
+      "check": "RHYTHM",
+      "drill": "Say a sentence with the stressed syllables a little longer and the small words short: 'I WANT to GO to the MARket.' Your value is measured from your normal recordings; values depend on how they are measured, so the app shows your own number and its change, not a comparison.",
+      "sources": [
+        "Fuchs, R. (2014). Towards a perceptual model of speech rhythm: integrating the influence of f0 on perceived duration. Proc. Interspeech 2014, 1949-1953. doi:10.21437/Interspeech.2014-440",
+        "Sirsa, H. & Redford, M. A. (2013). The effects of native language on Indian English sounds and timing patterns. Journal of Phonetics 41(6), 393-406. doi:10.1016/j.wocn.2013.07.004"
+      ]
+    },
+    {
+      "id": "word_stress",
+      "title": "Where the stress falls in a word",
+      "description": "Stressed syllables are often marked differently in Indian English, with a smaller length difference and a different pitch movement, and some words carry the stress on another syllable.",
+      "whyItMatters": "Stress on an unexpected syllable may make a familiar word harder to recognise for some listeners.",
+      "check": "EXPLAINED_ONLY",
+      "drill": "When you learn a new word, look up where its stress falls and say it three times with that syllable a little longer and louder: PHOtograph, phoTOgraphy, photoGRAphic.",
+      "sources": [
+        "Wiltshire, C. R. & Moon, R. (2003). Phonetic stress in Indian English vs. American English. World Englishes 22(3), 291-303.",
+        "Wiltshire, C. R. & Harnsberger, J. D. (2006). The influence of Gujarati and Tamil L1s on Indian English: a preliminary study. World Englishes 25(1), 91-104. doi:10.1111/j.0083-2919.2006.00448.x"
+      ]
+    },
+    {
+      "id": "th_sound",
+      "title": "The th sound",
+      "description": "In Indian English the th of 'thin' and 'this' is usually said as a t or d made with the tongue against the teeth, without the soft hiss.",
+      "whyItMatters": "Pairs such as 'thin' and 'tin', or 'three' and 'tree', may sound alike to some listeners.",
+      "check": "READ_ALOUD",
+      "readAloudId": "read_aloud_th",
+      "drill": "Put the tip of your tongue lightly between your teeth and let the air flow: thin, three, think. Then read the short text and see which words the speech recogniser heard as written.",
+      "sources": [
+        "Wiltshire, C. R. & Harnsberger, J. D. (2006). The influence of Gujarati and Tamil L1s on Indian English: a preliminary study. World Englishes 25(1), 91-104. doi:10.1111/j.0083-2919.2006.00448.x",
+        "Sailaja, P. (2009). Indian English. Edinburgh University Press (Dialects of English)."
+      ]
+    },
+    {
+      "id": "w_v",
+      "title": "w and v",
+      "description": "Many speakers of Indian English use one sound, between w and v, for both letters. In one study, Tamil and Gujarati speakers did so in about 70% of words with w or v.",
+      "whyItMatters": "Pairs such as 'vine' and 'wine', or 'vest' and 'west', may sound alike to some listeners.",
+      "check": "READ_ALOUD",
+      "readAloudId": "read_aloud_w_v",
+      "drill": "For v, touch your top teeth to your lower lip: very, van. For w, round your lips without touching your teeth: we, west. Then read the short text and see which words the speech recogniser heard as written.",
+      "sources": [
+        "Wiltshire, C. R. & Harnsberger, J. D. (2006). The influence of Gujarati and Tamil L1s on Indian English: a preliminary study. World Englishes 25(1), 91-104. doi:10.1111/j.0083-2919.2006.00448.x",
+        "Sailaja, P. (2009). Indian English. Edinburgh University Press (Dialects of English)."
+      ]
+    },
+    {
+      "id": "retroflex_t_d",
+      "title": "t and d with the tongue curled back",
+      "description": "English t and d are often made with the tongue tip curled back, as in many Indian languages. This was measured in the English of Hindi, Telugu and Tamil speakers.",
+      "whyItMatters": "Most listeners understand this easily. It is listed because it is common and you may want to know about it.",
+      "check": "EXPLAINED_ONLY",
+      "drill": "Say 'tea', 'time' and 'do' with the tongue tip on the ridge just behind the top teeth instead of curled back, and compare a recording of yourself with a news reader.",
+      "sources": [
+        "Sirsa, H. & Redford, M. A. (2013). The effects of native language on Indian English sounds and timing patterns. Journal of Phonetics 41(6), 393-406. doi:10.1016/j.wocn.2013.07.004",
+        "Wiltshire, C. R. & Harnsberger, J. D. (2006). The influence of Gujarati and Tamil L1s on Indian English: a preliminary study. World Englishes 25(1), 91-104. doi:10.1111/j.0083-2919.2006.00448.x"
+      ]
+    },
+    {
+      "id": "articles",
+      "title": "a, an and the",
+      "description": "Telugu has no words like 'a' and 'the'. Indian English often leaves 'the' out where British English uses it ('working in kitchen') and adds it where British English has none.",
+      "whyItMatters": "The meaning usually stays clear, but in formal speaking some listeners notice a missing or extra 'the'.",
+      "check": "AI_LANGUAGE",
+      "relatedDimensions": [
+        "grammar"
+      ],
+      "drill": "After a recording, read your transcript and check each noun: does it need 'a', 'the' or nothing? 'I work in an office', 'I went to the bank', 'I like music'.",
+      "sources": [
+        "Kortmann, B., Lunkenheimer, K. & Ehret, K. (eds.) (2020). The Electronic World Atlas of Varieties of English (eWAVE 3.0), Indian English, features 62 and 64.",
+        "Sharma, D. (2005). Language transfer and discourse universals in Indian English article use. Studies in Second Language Acquisition 27(4)."
+      ]
+    },
+    {
+      "id": "stative_ing",
+      "title": "The -ing form with 'know', 'want' and 'have'",
+      "description": "Indian English often uses the -ing form with verbs of knowing, wanting and having: 'We are knowing each other.'",
+      "whyItMatters": "The meaning is usually clear; some listeners notice it as unusual, especially in formal settings.",
+      "check": "AI_LANGUAGE",
+      "relatedDimensions": [
+        "grammar"
+      ],
+      "drill": "Keep these verbs simple when they describe a state: 'I know him', 'I want this', 'I have a car'. Say three sentences about yourself with each.",
+      "sources": [
+        "Kortmann, B., Lunkenheimer, K. & Ehret, K. (eds.) (2020). The Electronic World Atlas of Varieties of English (eWAVE 3.0), Indian English, features 88."
+      ]
+    },
+    {
+      "id": "question_order",
+      "title": "Word order in questions",
+      "description": "Questions in Indian English sometimes keep the order of a statement: 'Where you will go?' Studies disagree on how common this is in careful speech.",
+      "whyItMatters": "The meaning is usually clear; in formal settings some listeners notice it.",
+      "check": "AI_LANGUAGE",
+      "relatedDimensions": [
+        "grammar",
+        "sentence_construction"
+      ],
+      "drill": "Ask three questions about someone's day aloud with the helper verb first: 'Where will you go?', 'What are you doing?', 'Did you eat?'",
+      "sources": [
+        "Kortmann, B., Lunkenheimer, K. & Ehret, K. (eds.) (2020). The Electronic World Atlas of Varieties of English (eWAVE 3.0), Indian English, features 228."
+      ]
+    }
+  ]
+}

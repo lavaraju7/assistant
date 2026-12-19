@@ -45,11 +45,6 @@ import com.assistant.feature.history.HistoryScreen
 import com.assistant.feature.history.HistoryViewModel
 import com.assistant.feature.home.HomeScreen
 import com.assistant.feature.home.HomeViewModel
-import com.assistant.feature.interview.InterviewReportScreen
-import com.assistant.feature.interview.InterviewReportViewModel
-import com.assistant.feature.interview.InterviewScreen
-import com.assistant.feature.interview.InterviewViewModel
-import com.assistant.domain.interview.InterviewMode
 import com.assistant.feature.knowledge.KnowledgeLibraryScreen
 import com.assistant.feature.knowledge.KnowledgeLibraryViewModel
 import com.assistant.feature.modelmanager.ModelManagerScreen
@@ -77,7 +72,7 @@ object Destinations {
     const val MODELS = "models"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
-    const val PRACTICE = "practice?exerciseId={exerciseId}"
+    const val PRACTICE = "practice?exerciseId={exerciseId}&storyId={storyId}"
     const val RECOMMENDATIONS = "recommendations"
     const val PLAN = "plan"
     const val RECORDINGS = "recordings"
@@ -85,10 +80,17 @@ object Destinations {
     const val PACKS = "packs"
     const val PROFILE = "profile"
     const val LEARNING_PRIORITIES = "learning_priorities"
+    const val COMMUNICATION_PROFILE = "communication_profile"
+    const val BASELINE = "baseline"
     const val PRACTICE_HUB = "practice_hub"
-    const val TRACK_PROGRESS = "track_progress/{track}"
+    const val STORIES = "stories"
+    const val STORY = "story/{storyId}"
+    const val LENS = "lens"
 
-    fun trackProgressRoute(track: com.assistant.domain.common.LearningTrack): String = "track_progress/${track.name}"
+    fun storyRoute(storyId: String): String = "story/${android.net.Uri.encode(storyId)}"
+    const val AREA_PROGRESS = "area_progress/{area}"
+
+    fun areaProgressRoute(area: com.assistant.domain.common.FocusArea): String = "area_progress/${area.name}"
 
     /** The four bottom-bar destinations (decision 28). */
     val TOP_LEVEL = listOf(HOME, PRACTICE_HUB, PROGRESS, KNOWLEDGE)
@@ -97,27 +99,20 @@ object Destinations {
     const val REPLAY = "replay/{recordingId}"
     const val CHAT = "chat?sessionId={sessionId}"
     const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}"
-    const val INTERVIEW = "interview?mode={mode}&sessionId={sessionId}&loop={loop}"
-    const val INTERVIEW_REPORT = "interview_report/{sessionId}"
 
-    fun practiceRoute(exerciseId: String? = null): String =
-        if (!exerciseId.isNullOrBlank()) "practice?exerciseId=$exerciseId" else "practice"
-
-    /** With [sessionId], the interview screen continues that unfinished interview (M10 Task 6). */
-    fun interviewRoute(mode: InterviewMode, sessionId: String? = null, loopId: String? = null): String =
-        "interview?mode=${mode.name}" + (sessionId?.let { "&sessionId=$it" } ?: "") + (loopId?.let { "&loop=$it" } ?: "")
-
-    fun interviewReportRoute(sessionId: String): String = "interview_report/$sessionId"
+    /** With [storyId] the recording is a telling of that story (P3.2). */
+    fun practiceRoute(exerciseId: String? = null, storyId: String? = null): String = when {
+        exerciseId.isNullOrBlank() -> "practice"
+        storyId.isNullOrBlank() -> "practice?exerciseId=$exerciseId"
+        else -> "practice?exerciseId=$exerciseId&storyId=${android.net.Uri.encode(storyId)}"
+    }
 
     /**
-     * Where a stored session opens, for History and Continue learning: chat in Chat, an unfinished
-     * interview at its waiting question, a finished one at its report, practice at its analytics.
+     * Where a stored session opens, for History and Continue learning: chat in Chat (an old
+     * interview opens there too, read-only: SPEC.md CC3), practice at its analytics.
      */
-    fun sessionRoute(session: Session, interviewAwaitingAnswer: Boolean): String = when (session.type) {
-        SessionType.CHAT -> chatRoute(session.id)
-        SessionType.INTERVIEW ->
-            if (interviewAwaitingAnswer) interviewRoute(interviewModeOf(session.mode), session.id)
-            else interviewReportRoute(session.id)
+    fun sessionRoute(session: Session): String = when (session.type) {
+        SessionType.CHAT, SessionType.INTERVIEW -> chatRoute(session.id)
         SessionType.PRACTICE ->
             PracticeSessions.recordingIdFor(session.id)?.let { analyticsRoute(it) } ?: RECORDINGS
     }
@@ -126,11 +121,7 @@ object Destinations {
     fun activityRoute(activity: PracticeActivity): String = when (activity.type) {
         ActivityType.DRILL -> practiceRoute(activity.exerciseId)
         ActivityType.CONVERSATION -> chatRoute()
-        ActivityType.INTERVIEW -> interviewRoute(activity.interviewMode ?: InterviewMode.TECHNICAL, loopId = activity.loopId)
     }
-
-    private fun interviewModeOf(mode: String): InterviewMode =
-        runCatching { InterviewMode.valueOf(mode.uppercase()) }.getOrDefault(InterviewMode.TECHNICAL)
 
     fun analyticsRoute(recordingId: String): String = "analytics/$recordingId"
 
@@ -227,9 +218,9 @@ fun AppNavHost(
                     onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
                     onOpenPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
                     onOpenPlan = { navController.navigate(Destinations.PLAN) },
+                    onOpenBaseline = { navController.navigate(Destinations.BASELINE) },
                     onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
-                    // Home only offers a session that can be continued, so an interview is always waiting.
-                    onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session, true)) }
+                    onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session)) }
                 )
             }
         }
@@ -241,14 +232,20 @@ fun AppNavHost(
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
+                },
+                navArgument("storyId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) { backStackEntry ->
             val exerciseId = backStackEntry.arguments?.getString("exerciseId")
+            val storyId = backStackEntry.arguments?.getString("storyId")
             val viewModel: PracticeViewModel = hiltViewModel()
-            androidx.compose.runtime.LaunchedEffect(exerciseId) {
+            androidx.compose.runtime.LaunchedEffect(exerciseId, storyId) {
                 if (!exerciseId.isNullOrBlank()) {
-                    viewModel.selectExerciseById(exerciseId)
+                    viewModel.selectExerciseById(exerciseId, storyId)
                 }
             }
             PracticeScreen(
@@ -381,49 +378,6 @@ fun AppNavHost(
             )
         }
 
-        composable(
-            route = Destinations.INTERVIEW,
-            arguments = listOf(
-                navArgument("mode") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = InterviewMode.TECHNICAL.name
-                },
-                navArgument("sessionId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument("loop") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                }
-            )
-        ) {
-            val viewModel: InterviewViewModel = hiltViewModel()
-            InterviewScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToReport = { sessionId ->
-                    navController.navigate(Destinations.interviewReportRoute(sessionId)) {
-                        popUpTo(Destinations.HOME)
-                    }
-                }
-            )
-        }
-
-        composable(
-            route = Destinations.INTERVIEW_REPORT,
-            arguments = listOf(navArgument("sessionId") { type = NavType.StringType })
-        ) {
-            val viewModel: InterviewReportViewModel = hiltViewModel()
-            InterviewReportScreen(
-                viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack(Destinations.HOME, inclusive = false) }
-            )
-        }
-
         composable(Destinations.KNOWLEDGE) {
             val viewModel: KnowledgeLibraryViewModel = hiltViewModel()
             KnowledgeLibraryScreen(viewModel = viewModel)
@@ -454,7 +408,36 @@ fun AppNavHost(
                 onSetShowClearAllDialog = viewModel::setShowClearAllDialog,
                 onClearAllMemory = viewModel::clearAllPersonalMemory,
                 onClearErrorMessage = viewModel::clearErrorMessage,
-                onOpenLearningPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) }
+                onOpenLearningPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
+                onOpenCommunicationProfile = { navController.navigate(Destinations.COMMUNICATION_PROFILE) },
+                onOpenLens = { navController.navigate(Destinations.LENS) }
+            )
+        }
+
+        composable(Destinations.LENS) {
+            val viewModel: com.assistant.feature.lens.LensViewModel = hiltViewModel()
+            com.assistant.feature.lens.LensScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onPractise = { exerciseId -> navController.navigate(Destinations.practiceRoute(exerciseId)) }
+            )
+        }
+
+        composable(Destinations.COMMUNICATION_PROFILE) {
+            val viewModel: com.assistant.feature.profile.CommunicationProfileViewModel = hiltViewModel()
+            com.assistant.feature.profile.CommunicationProfileScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Destinations.BASELINE) {
+            val viewModel: com.assistant.feature.baseline.BaselineViewModel = hiltViewModel()
+            com.assistant.feature.baseline.BaselineScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onStartTask = { taskId -> navController.navigate(Destinations.practiceRoute(taskId)) },
+                onOpenEvaluation = { recordingId -> navController.navigate(Destinations.evaluationRoute(recordingId = recordingId)) }
             )
         }
 
@@ -470,32 +453,55 @@ fun AppNavHost(
             val viewModel: ProgressViewModel = hiltViewModel()
             ProgressDashboardScreen(
                 viewModel = viewModel,
-                onOpenTrack = { track -> navController.navigate(Destinations.trackProgressRoute(track)) },
+                onOpenArea = { area -> navController.navigate(Destinations.areaProgressRoute(area)) },
                 onOpenPlan = { navController.navigate(Destinations.PLAN) }
             )
         }
 
         composable(
-            route = Destinations.TRACK_PROGRESS,
-            arguments = listOf(navArgument("track") { type = NavType.StringType })
+            route = Destinations.AREA_PROGRESS,
+            arguments = listOf(navArgument("area") { type = NavType.StringType })
         ) { backStackEntry ->
-            // An unknown track is refused, not shown as Communication (S9).
-            val track = backStackEntry.arguments?.getString("track")
-                ?.let { name -> com.assistant.domain.common.LearningTrack.entries.firstOrNull { it.name == name } }
-            if (track == null) {
+            // An unknown area is refused, not shown as another one (S9).
+            val area = backStackEntry.arguments?.getString("area")
+                ?.let { name -> com.assistant.domain.common.FocusArea.entries.firstOrNull { it.name == name } }
+            if (area == null) {
                 LaunchedEffect(Unit) { navController.popBackStack() }
                 return@composable
             }
             // Shares the dashboard's ViewModel so Progress is computed once, not per screen (S4).
-            // The track screen opens only from the dashboard; its own entry is a safe fallback.
+            // The area screen opens only from the dashboard; its own entry is a safe fallback.
             val owner = remember(backStackEntry) {
                 runCatching { navController.getBackStackEntry(Destinations.PROGRESS) }.getOrDefault(backStackEntry)
             }
             val viewModel: ProgressViewModel = hiltViewModel(owner)
-            com.assistant.feature.progress.TrackProgressScreen(
-                track = track,
+            com.assistant.feature.progress.AreaProgressScreen(
+                area = area,
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Destinations.STORIES) {
+            val viewModel: com.assistant.feature.story.StoryBankViewModel = hiltViewModel()
+            com.assistant.feature.story.StoryBankScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenStory = { storyId -> navController.navigate(Destinations.storyRoute(storyId)) }
+            )
+        }
+
+        composable(
+            route = Destinations.STORY,
+            arguments = listOf(navArgument("storyId") { type = NavType.StringType })
+        ) {
+            val viewModel: com.assistant.feature.story.StoryViewModel = hiltViewModel()
+            com.assistant.feature.story.StoryScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onPractise = { exerciseId, storyId -> navController.navigate(Destinations.practiceRoute(exerciseId, storyId)) },
+                onOpenAnalytics = { recordingId -> navController.navigate(Destinations.analyticsRoute(recordingId)) },
+                onOpenEvaluation = { recordingId -> navController.navigate(Destinations.evaluationRoute(recordingId = recordingId)) }
             )
         }
 
@@ -505,8 +511,10 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onOpenChat = { navController.navigate(Destinations.chatRoute()) },
                 onOpenSpeakingPractice = { navController.navigate(Destinations.practiceRoute(null)) },
-                onOpenInterview = { mode -> navController.navigate(Destinations.interviewRoute(mode)) },
                 onOpenDrills = { navController.navigate(Destinations.RECOMMENDATIONS) },
+                onOpenBaseline = { navController.navigate(Destinations.BASELINE) },
+                onOpenStories = { navController.navigate(Destinations.STORIES) },
+                onOpenLens = { navController.navigate(Destinations.LENS) },
                 onOpenHistory = { navController.navigate(Destinations.HISTORY) }
             )
         }
@@ -517,7 +525,7 @@ fun AppNavHost(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onSessionClick = { session ->
-                    navController.navigate(Destinations.sessionRoute(session, viewModel.isAwaitingAnswer(session)))
+                    navController.navigate(Destinations.sessionRoute(session))
                 }
             )
         }

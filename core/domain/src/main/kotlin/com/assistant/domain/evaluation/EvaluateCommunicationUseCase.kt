@@ -19,8 +19,17 @@ data class EvaluationRequest(
     val speechFacts: SpeechFactsContext? = null,
     val asrConfidenceLow: Boolean = false,
     /** When set (F7.2, ARCHITECTURE.md section 9), one dimension per framework element is added to the rubric. */
-    val behaviouralFramework: BehaviouralFramework? = null
+    val behaviouralFramework: BehaviouralFramework? = null,
+    /** Which rubric scores the answer: the active pack's, or the story rubric for story recordings (SPEC.md CC7). */
+    val rubricChoice: RubricChoice = RubricChoice.ACTIVE_PACK
 )
+
+enum class RubricChoice {
+    /** The active pack's first rubric (F9). */
+    ACTIVE_PACK,
+    /** [StoryRubric], whatever pack is active, with the story prompt (PLAN.md P3.2 ST2). */
+    STORY
+}
 
 sealed interface EvaluationProgress {
     data object Starting : EvaluationProgress
@@ -72,18 +81,21 @@ class EvaluateCommunicationUseCase(
         }
 
         val builtIn = BuiltInPacks.COMMUNICATION_MASTERY_PACK
-        val activePack = coachingPackRepository.getActivePack().first() ?: builtIn
-        val baseRubric = activePack.rubrics.firstOrNull() ?: builtIn.rubrics.first()
+        val isStory = request.rubricChoice == RubricChoice.STORY
+        // A story is scored by the built-in Storytelling pack's rubric, which is StoryRubric.
+        val pack = if (isStory) BuiltInPacks.STORYTELLING_PACK else coachingPackRepository.getActivePack().first() ?: builtIn
+        val baseRubric = if (isStory) StoryRubric.RUBRIC else pack.rubrics.firstOrNull() ?: builtIn.rubrics.first()
         val rubric = BehaviouralFrameworkRubric.extend(baseRubric, request.behaviouralFramework)
         // A pack without exercises still gets recommendations: the built-in pack's (S8).
-        val exercises = activePack.exercises.ifEmpty { builtIn.exercises }
+        val exercises = pack.exercises.ifEmpty { builtIn.exercises }
 
         val messages = EvaluationPromptBuilder.buildCommunicationEvaluationPrompt(
             userAnswer = request.userAnswer,
             questionOrPrompt = request.questionOrPrompt,
             rubric = rubric,
-            exercises = activePack.exercises,
-            speechFacts = request.speechFacts
+            exercises = exercises,
+            speechFacts = request.speechFacts,
+            systemPrompt = if (isStory) PromptConstants.STORY_EVALUATION_SYSTEM_PROMPT else PromptConstants.COMMUNICATION_EVALUATION_SYSTEM_PROMPT
         )
 
         with(runner) {
@@ -91,10 +103,10 @@ class EvaluateCommunicationUseCase(
                 StructuredEvaluationRunner.Spec(
                     kind = AssessmentKind.COMMUNICATION,
                     rubric = rubric,
-                    packId = activePack.id,
-                    packVersion = activePack.version,
+                    packId = pack.id,
+                    packVersion = pack.version,
                     allowedExerciseIds = exercises.map { it.id },
-                    promptVersion = PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL,
+                    promptVersion = if (isStory) PromptConstants.PROMPT_VERSION_STORY_EVAL else PromptConstants.PROMPT_VERSION_COMMUNICATION_EVAL,
                     sampling = samplingParams,
                     messages = messages,
                     answer = request.userAnswer,

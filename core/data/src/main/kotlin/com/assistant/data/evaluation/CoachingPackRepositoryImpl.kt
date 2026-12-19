@@ -118,11 +118,7 @@ class CoachingPackRepositoryImpl @Inject constructor(
         val loaded = mutableListOf<CoachingPack>()
         val assetPacks = listOf(
             "communication_mastery.json",
-            "storytelling.json",
-            "technical_interview.json",
-            "system_design_interview.json",
-            "senior_engineer_interview.json",
-            "leadership_communication.json"
+            "storytelling.json"
         )
 
         val assets = context?.assets

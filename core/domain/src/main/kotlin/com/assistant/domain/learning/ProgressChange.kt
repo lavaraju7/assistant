@@ -1,6 +1,6 @@
 package com.assistant.domain.learning
 
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 /**
  * 7-day changes in AI ratings (M11 Task 3, SPEC.md S8, decision 30).
  *
@@ -13,8 +13,8 @@ import com.assistant.domain.common.LearningTrack
  */
 data class ProgressChanges(
     val combined: Double?,
-    val communication: Double?,
-    val interview: Double?,
+    /** Per focus area, only where a change passes the threshold. */
+    val byArea: Map<FocusArea, Double>,
     /** Per established skill, only where a change passes the threshold. */
     val bySkill: Map<String, Double>
 )
@@ -38,11 +38,9 @@ object ProgressChange {
         val thenOverview = overview(preferences, then)
 
         val recent = observations.filter { it.timestamp > cutoff }
-        val categoryById = skills.associate { it.id to it.category }
         fun enoughNewEvidence(filter: (SkillObservation) -> Boolean) =
             recent.filter(filter).map { it.sessionId }.distinct().size >= MIN_NEW_SESSIONS
-        fun inTrack(track: LearningTrack): (SkillObservation) -> Boolean =
-            { categoryById[it.skillId] in ProgressAggregator.categoriesFor(track) }
+        fun inArea(area: FocusArea): (SkillObservation) -> Boolean = { it.skillId in area.dimensions }
 
         val thenById = then.associateBy { it.id }
         val bySkill = skills.mapNotNull { now ->
@@ -51,25 +49,27 @@ object ProgressChange {
             change(now.levelIfEstablished(), past.levelIfEstablished())?.let { now.id to it }
         }.toMap()
 
-        val communicationEvidence = enoughNewEvidence(inTrack(LearningTrack.COMMUNICATION))
-        val interviewEvidence = enoughNewEvidence(inTrack(LearningTrack.INTERVIEW))
+        val byArea = FocusArea.entries.mapNotNull { area ->
+            if (!enoughNewEvidence(inArea(area))) return@mapNotNull null
+            change(nowOverview.forArea(area).level, thenOverview.forArea(area).level)?.let { area to it }
+        }.toMap()
+        val anyNewEvidence = FocusArea.entries.any { enoughNewEvidence(inArea(it)) }
         return ProgressChanges(
-            combined = if (communicationEvidence || interviewEvidence) {
+            combined = if (anyNewEvidence) {
                 change(
                     (nowOverview.combined as? CombinedProgress.Shown)?.level,
                     (thenOverview.combined as? CombinedProgress.Shown)?.level
                 )
             } else null,
-            communication = if (communicationEvidence) change(nowOverview.communication.level, thenOverview.communication.level) else null,
-            interview = if (interviewEvidence) change(nowOverview.interview.level, thenOverview.interview.level) else null,
+            byArea = byArea,
             bySkill = bySkill
         )
     }
 
     /** Skills whose trend rule says they are improving (last 3 vs the 3 before, ≥ 1 band). */
-    fun recentImprovements(skills: List<Skill>, track: LearningTrack? = null): List<Skill> =
+    fun recentImprovements(skills: List<Skill>, area: FocusArea? = null): List<Skill> =
         skills.filter { it.trend == SkillTrend.IMPROVING && !it.isProvisional }
-            .filter { track == null || it.category in ProgressAggregator.categoriesFor(track) }
+            .filter { area == null || it.id in area.dimensions }
             .sortedBy { it.name }
 
     /** Every skill re-rated from the observations made at or before [cutoffMs]. */

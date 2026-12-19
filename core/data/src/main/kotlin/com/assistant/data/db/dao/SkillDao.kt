@@ -18,7 +18,8 @@ interface SkillDao {
     @Upsert
     suspend fun upsertSkills(skills: List<SkillEntity>)
 
-    @Query("SELECT * FROM skill ORDER BY category ASC, name ASC")
+    // Skills of categories this version no longer has (interview content and topics, removed 2026-12-19) stay stored but are not listed.
+    @Query("SELECT * FROM skill WHERE category IN ('COMMUNICATION', 'SPEECH') ORDER BY category ASC, name ASC")
     fun getSkillsFlow(): Flow<List<SkillEntity>>
 
     @Query("SELECT * FROM skill WHERE id = :id")
@@ -33,7 +34,7 @@ interface SkillDao {
     @Query("SELECT * FROM skill_observation WHERE skill_id = :skillId ORDER BY timestamp ASC")
     suspend fun getObservationsForSkill(skillId: String): List<SkillObservationEntity>
 
-    @Query("SELECT * FROM skill_observation ORDER BY timestamp ASC")
+    @Query("SELECT o.* FROM skill_observation o JOIN skill s ON s.id = o.skill_id WHERE s.category IN ('COMMUNICATION', 'SPEECH') ORDER BY o.timestamp ASC")
     suspend fun getAllObservations(): List<SkillObservationEntity>
 
     @Query("DELETE FROM skill WHERE id = :id")

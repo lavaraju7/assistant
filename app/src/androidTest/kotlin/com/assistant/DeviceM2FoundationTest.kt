@@ -108,7 +108,7 @@ class DeviceM2FoundationTest {
         val profile = UserProfile(
             id = 1,
             name = "Test Engineer",
-            goals = "System architecture and technical interview preparation",
+            goals = "System architecture and clear technical explanations",
             isOnboarded = true,
             updatedAt = System.currentTimeMillis()
         )
@@ -131,7 +131,7 @@ class DeviceM2FoundationTest {
         val reopenedProfile = reopenedProfileRepo.getProfile()
         assertNotNull("Profile must persist across app restart", reopenedProfile)
         assertEquals("Test Engineer", reopenedProfile?.name)
-        assertEquals("System architecture and technical interview preparation", reopenedProfile?.goals)
+        assertEquals("System architecture and clear technical explanations", reopenedProfile?.goals)
         assertTrue(reopenedProfile?.isOnboarded == true)
         reopenedDb.close()
     }

@@ -25,7 +25,7 @@ import javax.inject.Inject
 
 data class PlanUiState(
     val plan: LearningPlan? = null,
-    /** The daily budget: enabled tracks' preferred minutes added up. */
+    /** The daily budget: the enabled areas' preferred minutes, averaged by their shares. */
     val dailyMinutes: Int = 0,
     val isLoading: Boolean = true
 )
@@ -77,7 +77,7 @@ class PlanViewModel @Inject constructor(
                 )
                 PlanUiState(
                     plan = LearningPlanner.plan(input, zone),
-                    dailyMinutes = preferences.tracks.filter { it.enabled }.sumOf { it.preferredMinutes },
+                    dailyMinutes = LearningPlanner.dailyBudget(preferences),
                     isLoading = false
                 )
             }.collect { _uiState.value = it }

@@ -474,4 +474,59 @@ class EvaluateCommunicationUseCaseTest {
         assertEquals(12, record.report.dimensions.size)
         assertTrue(record.report.dimensions.any { it.key == "star_result" })
     }
+    private val storyAnswer = "The night before the launch our server went down. Nobody knew why. " +
+        "I sat with the logs until two in the morning and then I saw one wrong date. " +
+        "We fixed it and launched on time. Since then I always check the boring things first."
+
+    private val storyJson = """
+        {
+          "dimensions": [
+            {"key": "story_hook", "band": 4, "evidence": ["The night before the launch our server went down."], "rationale": "Starts at the problem."},
+            {"key": "story_setting", "band": 3, "evidence": ["I sat with the logs until two in the morning"], "rationale": "Time is clear; place is thin."},
+            {"key": "story_tension", "band": 3, "evidence": ["Nobody knew why."], "rationale": "Stakes are implied, not stated."},
+            {"key": "story_turn", "band": 4, "evidence": ["then I saw one wrong date"], "rationale": "A clear moment of change."},
+            {"key": "story_resolution", "band": 3, "evidence": ["We fixed it and launched on time."], "rationale": "Ending is stated briefly."},
+            {"key": "story_point", "band": 4, "evidence": ["I always check the boring things first"], "rationale": "A point that follows from the story."}
+          ],
+          "strengths": [{"point": "Opens on the problem.", "evidence": "our server went down"}],
+          "problems": [{"point": "The scene is thin.", "evidence": "I sat with the logs", "impact": "Hard to picture.", "suggestion": "Add one concrete detail."}],
+          "improved_example": {"original": "We fixed it and launched on time.", "improved": "We changed one date, restarted, and launched at nine as planned."},
+          "exercise_id": "story_scene",
+          "not_assessable": []
+        }
+    """.trimIndent()
+
+    @Test
+    fun storyRecordingsAreScoredOnTheStoryRubricWhateverPackIsActive() = runTest {
+        fakeCoachingPackRepository.activePack = BuiltInPacks.COMMUNICATION_MASTERY_PACK
+        fakeLlmEngine.outputsQueue.add(storyJson)
+
+        val events = useCase.execute(
+            EvaluationRequest(userAnswer = storyAnswer, recordingId = "rec_story", rubricChoice = RubricChoice.STORY)
+        ).toList()
+
+        val record = (events.last() as EvaluationProgress.Completed).record
+        assertEquals(StoryRubric.RUBRIC.id, record.rubricId)
+        assertEquals(BuiltInPacks.STORYTELLING_PACK.id, record.packId)
+        assertEquals(BuiltInPacks.STORYTELLING_PACK.version, record.packVersion)
+        assertEquals(com.assistant.domain.prompt.PromptConstants.PROMPT_VERSION_STORY_EVAL, record.promptVersion)
+        assertEquals(StoryRubric.KEYS, record.report.dimensions.map { it.key })
+
+        val messages = fakeLlmEngine.receivedRequests.single().messages
+        assertEquals(com.assistant.domain.prompt.PromptConstants.STORY_EVALUATION_SYSTEM_PROMPT, messages.first().content)
+        val user = messages.last().content
+        StoryRubric.KEYS.forEach { assertTrue("rubric lists $it", user.contains("key: $it")) }
+        assertTrue("general dimensions are not asked for", !user.contains("key: grammar"))
+    }
+
+    @Test
+    fun ordinaryRecordingsKeepTheActivePacksRubric() = runTest {
+        fakeLlmEngine.outputsQueue.add(validJson)
+
+        useCase.execute(EvaluationRequest(userAnswer = sampleAnswer, recordingId = "rec_1")).toList()
+
+        val messages = fakeLlmEngine.receivedRequests.single().messages
+        assertEquals(com.assistant.domain.prompt.PromptConstants.COMMUNICATION_EVALUATION_SYSTEM_PROMPT, messages.first().content)
+        assertTrue(!messages.last().content.contains("key: story_hook"))
+    }
 }

@@ -702,6 +702,171 @@ P2.6 was planned and approved on 2026-12-08 (decisions 70–77), then removed fr
 - **Retrieval fixes and attribution** (Task 2, commit `7e89dcb`): retrieval searches only `READY` documents embedded with the installed embedding model (`domain.knowledge.RetrievalEligibility`); keyword hits outside those chunks are dropped; sources name their document; library cards show "Needs re-index". Built and unit-tested; *pending device verification*.
 - **Metadata and measured quality** (Task 3, commit `c0c4522`): schema 7 adds `document.metadata_json` and `document.quality_json`; parsers read title, author and date where the format has them; `DocumentQuality` counts measured facts at index time. Stored but **not shown on any screen**. Built and unit-tested; the 6→7 migration test and PDF metadata are *pending device verification*.
 
+## Phase 3 — Vaagmi becomes a communication coach (approved 2026-12-19; P3.0–P3.3 built, P3.4–P3.5 not started)
+
+Owner request 2026-12-19: strip out everything about interviews; make the app a complete communication app: better communication, storytelling, understanding the user's communication weaknesses, a plan to break them that adapts daily to performance, and an understanding of how the user's native language shapes their spoken English.
+
+This supersedes the product statement in SPEC section 1 and the Phase 2 roadmap's interview items (P2.5 is built and will be removed by P3.0). It is a change of product, so per AGENTS.md it was proposed here first. The owner accepted D1–D10 exactly as recommended on 2026-12-19 ("Accept all"), and P3.0 was built the same day.
+
+### Where we start (found 2026-12-19 reading code)
+
+- **Interviews are deep but separable.** 136 tracked files mention them: `domain.interview` (14 files), `feature.interview` (4 screens/ViewModels), `data.interview`, 3 interview packs (two copies each), the interview golden set, the interview content evaluation, 3 interview activities and 2 loops in `PracticeActivityCatalog`, the INTERVIEW learning track (the 60/40 split on Home, onboarding and Profile), `TOPIC_KNOWLEDGE` skills, difficulty range, and about 116 strings. **There are no interview database tables**: an interview is a `session` row plus `turn` rows plus a JSON state, so removal needs no schema change. Old interview sessions already in a user's database are the only data question (D2).
+- **Most of what the new product needs already exists and is kept:** ten communication dimensions including storytelling, the speech pipeline (pace, pauses, fillers, pitch detail, breath groups, forced alignment, replay, live coach), skill intake with evidence, context weaknesses, regression watch, exercise effectiveness, the 7-day `LearningPlanner`, the ranker, the knowledge library, and three communication packs (`communication_mastery`, `storytelling`, `leadership_communication`).
+- **What does not exist:** any notion of the user's native language (`UserProfile` has only name, goals and a preferences JSON; the app is English-only, A10); a baseline assessment; a story bank or story-specific rubric beyond one dimension; weakness *goals* (a target, a start value, a mastery rule); a daily re-plan (the planner builds 7 days at once from history); phone-level timings are computed by the forced aligner but never stored (decision 44).
+- **Hard Rule 7 and native language.** Rule 7 forbids inferring psychology, personality or intelligence. Native language is a linguistic fact the user *tells* us; using it to decide what to check is not that. The line to hold, to be written into SPEC: the app never infers the native language, ethnicity or origin from the voice, and never says an accent is wrong, only which patterns may affect being understood. See D6.
+- **Honesty limit.** Gemma 4 E2B on the phone judges grammar and structure unreliably (communication golden set 16/20 within one band). Whisper Base English hears accented speech with errors and often "corrects" grammar slips, so transcript-based grammar findings are weaker than they look. The plan therefore leans on measured acoustic evidence and curated rules, and labels everything else as AI opinion.
+
+### Proposed milestones (one at a time, each ends in a green `./gradlew build`)
+
+| Milestone | What | Notes |
+|-----------|------|-------|
+| **P3.0 Strip interviews** | Delete `domain.interview`, `feature.interview`, `data.interview`, interview packs, interview evaluation and golden set, interview activities and loops, the INTERVIEW track, topic knowledge, difficulty range, interview strings, interview tests and device tests. Replace the two-track split with focus areas (D3). Reword SPEC section 1, F7, G4, G7 and Phase 1 DoD items D5–D7; mark ARCHITECTURE section 9 removed. | Pure removal plus the track change; no new feature. The voice-answer pipeline (`SpokenAnswerRecorder`) and styles/coaching-style prompts are kept only if something else uses them (checked while removing). |
+| **P3.1 Communication profile and baseline** | Onboarding asks native language, other languages, how long and where English is used, what the user wants to speak better for (D6, D7). A **baseline assessment**: five short spoken tasks (introduce yourself, explain something you know, tell a story, describe a process, give an opinion), recorded, analysed, evaluated. Output: a ranked **weakness list**, each with measured evidence, an AI opinion kept apart, a confidence label and a "not enough data" state. | Several sessions, never one response, change a skill (Hard Rule 6): the baseline needs all five tasks before it ranks anything. |
+| **P3.2 Storytelling** | Story types (a moment, a problem solved, a lesson, an explanation by example, a short pitch), a story-structure rubric (hook, setting, tension, turn, resolution, point), story-specific drills and a **story bank** (the user's own stories, kept locally, reusable and re-tellable to see improvement on the same story). Built on the existing storytelling pack and dimension, not a parallel system. | Retelling the same story is the cleanest measure of improvement the app can offer. |
+| **P3.3 Native-language lens** | A curated, versioned, offline **language profile** per supported native language (D6): a short list of well-documented tendencies that can affect English (for example syllable-timed rhythm, stress placement, word-final consonants, article use, tense and aspect, word order, question forms, th and w/v sounds), each with *how the app checks it*, *what a drill looks like* and *how sure the app can be*. Checks are measured where possible and otherwise AI-judged and labelled so. The weakness list gains a "possible native-language influence" tag; it is a hypothesis with evidence, never a verdict. | Needs a feasibility spike first (Task 1): which tendencies are measurable with what we have (see D8). |
+| **P3.4 Weakness plans and the daily loop** | Each weakness becomes a **plan item**: baseline value, target, the drills that address it, and a mastery rule (target reached over a number of separate sessions, so one good day cannot close it). Every day the app rebuilds **today's session** from yesterday's evidence: what improved, what slipped, what was skipped, time available (D9). A plain "why today" line on each item. Weekly review compares to the baseline. | Replaces the 7-day planner's fixed layout; reuses `ContextWeaknesses`, `RegressionWatch`, `ExerciseEffect`. Single responses move *today's plan*, never a skill score. |
+| **P3.5 Home and Progress redesign** | Home becomes today's session, the weakness plan and the story bank; Progress shows baseline-to-now per weakness, measured trends apart from AI opinion, and native-language tags. Practice tab and recommendations reworked for the new activity catalog. | Mockups from the owner first (M11 precedent). |
+
+### Task list for P3.0 (the first milestone, if approved)
+
+1. Docs: SPEC section 17 (communication-coach requirements CC1–CC9), SPEC sections 1/F7/G4/G7 reworded, ARCHITECTURE section 9 marked removed, decisions 87+ added, PROGRESS.md updated.
+2. Remove the interview feature and domain code with their tests, then fix everything that stops compiling (catalog, ranker, Home, Progress, Practice hub, navigation, DI, onboarding, resumable sessions, insights).
+3. Replace `LearningTrack` {COMMUNICATION, INTERVIEW} by the focus areas (D3) in preferences, ranker, aggregator, Home and onboarding; migrate stored preferences without losing the user's choices.
+4. Remove interview packs, interview content rubric, golden set, `PsychologicalLanguage`-independent validators that only interviews used, strings, device tests; keep the communication golden set.
+5. Old data (D2), then `./gradlew build` with the offline guard, and a reinstall check on a device (*pending device verification*).
+
+### Result of P3.0 (2026-12-19)
+
+Built as listed, with these points the plan did not spell out:
+
+- Old interview sessions open read-only in the chat screen (their transcript, no input box, a banner). They are not offered by "Continue" on Home.
+- Skills in the removed interview-content and topic categories stay stored but are hidden by the skill queries; their observations are excluded too, so they cannot make recurring mistakes. Interview content assessments (kind `CONTENT`) are skipped when read.
+- Stored learning priorities (`COMMUNICATION`, `INTERVIEW` rows) are mapped on read to all four areas on at an equal share, keeping the old preferred length and the objectives that still exist (behavioural stories become "tell better stories"). No schema change; the four-area rows are written the next time the user saves.
+- The daily budget is the share-weighted average of the enabled areas' preferred minutes (it was the sum over two tracks).
+- One new model-free drill, `full_sentences`, so the Language area has something to start with and recommend when no chat model is installed (H4). Delivery and Language are still thin; P3.1 and P3.4 add to them.
+- The knowledge-library category "interview preparation" became "storytelling". Documents stored under the old name appear in the "other" folder.
+- `meanBand` (the interview report's average) was removed as dead code.
+
+### Result of P3.1 (2026-12-19)
+
+Built as listed, with these choices the plan did not spell out:
+
+- **Profile** is stored in the existing `preferencesJson` (`ProfilePreferences.communicationProfile`), so no schema change. It is asked in a new onboarding step "About your English" (every question optional, skippable) and can be edited later from Profile. Values are enums and curated language codes; unknown values are dropped on read. Telugu, Hindi and Tamil are marked as having a profile for P3.3; "Not listed" and unanswered switch the lens off.
+- **Baseline tasks** are five hidden exercises (`baseline_intro`, `_explain`, `_story`, `_process`, `_opinion`) run through the ordinary Practice recording and analysis, so each recording gets the normal measurements. They are not in the drill list or the recommender. Practice resolves them by id and hides "Change exercise" for them.
+- **Baseline state is derived from the stored exercise attempts**, with no new table: a round is five different tasks in time order, a repeat of a task before the round is finished replaces it, and the next five start a new round. The latest finished round gives the report; a repeat under way does not hide it. A repeat is offered after 28 days.
+- **Report** (`BaselineReportBuilder`): measured weaknesses (filler words, pace too fast or too slow) from the stored speech reports, using the median over recordings and needing at least 3 usable ones; AI weaknesses from stored assessments, needing a dimension scored in at least 3 answers, mean band below 3.5, confidence never above medium. Each list says "not enough data" with the count when it cannot be built. The two lists are separate cards, the AI one labelled "AI opinion".
+- **AI review stays user-started.** The Baseline screen opens the ordinary Evaluation screen for a recording; it never starts a model run itself (an evaluation takes about 2.4 minutes on the Motorola).
+- Entry points: a Home card (start, continue, or repeat when due), a row in the Practice tab, and Profile for the questions.
+
+First-guess limits, to be checked against real recordings: 5 fillers per 100 words, 170 and 105 words a minute, band 3.5. They are constants in `BaselineReportBuilder`.
+
+### P3.2 Storytelling: where we start (found 2026-12-19 reading code)
+
+- Evaluation always uses the **active pack's** first rubric (`EvaluateCommunicationUseCase`). Story drills (`star_story`, the baseline story task) are therefore scored on the ten general dimensions, where storytelling is one dimension.
+- The built-in Storytelling pack (`pack-storytelling` 1.0.0) has a five-dimension rubric (`hook_and_opening`, `narrative_arc`, `conflict_and_stakes`, `sensory_and_detail`, `resolution_and_takeaway`) and four exercises with work-crisis prompts. If the user activates it, **every** evaluation, story or not, uses those five keys, and none of them belongs to a `FocusArea`, so Progress shows nothing for them. That is an existing gap.
+- A recording is tied to its drill only through `exercise_attempt.exercise_id` and the practice session's `mode`. Nothing can say "this recording is a telling of that story".
+- `StructuredEvaluationRunner.MAX_TOKENS` is 1536. Ten general dimensions already come close to it (prompt 1.3.0), so story dimensions cannot simply be added on top of the ten.
+
+### P3.2 decisions (accepted 2026-12-19, all as recommended: "Accept all and build")
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| ST1 | Where stories are kept | A new Room table `story` (id, title, type, optional notes of up to 1,000 characters, created, updated, archived) and a nullable `story_id` column on `exercise_attempt`, so each telling is a recording linked to its story. Schema 8, `MIGRATION_7_8`, exported `8.json`. The table is included in export and in delete-everything, and lives in the encrypted database. Deleting a story keeps its recordings (the link is set to null). Alternative: JSON in `preferencesJson` (rejected: unbounded user text in preferences, and no link to recordings). |
+| ST2 | How a story is scored | A built-in **story-structure rubric** with six dimensions: `story_hook`, `story_setting`, `story_tension`, `story_turn`, `story_resolution`, `story_point`. It is used for every story recording (story drills, story-bank tellings, the baseline story task) whatever pack is active. All other recordings keep the active pack's rubric. The six keys join `FocusArea.STORYTELLING` next to `storytelling`. The Storytelling pack moves to 2.0.0 with these six dimensions and new everyday prompts, so activating it no longer hides progress. New prompt version `PROMPT_VERSION_STORY_EVAL` 1.0.0. There is no story golden set, so these scores are AI opinion of unknown reliability, and they are labelled that way. |
+| ST3 | Does the model see the user's notes? | No. The model judges only what was said. Notes are for the user's preparation and never enter a prompt. This keeps typed text from being scored as if spoken, and keeps notes out of prompts. |
+| ST4 | Story types and drills | Five types: a moment, a problem solved, a lesson, an explanation by example, a short pitch. Each type has one telling prompt. Five structure drills, one per weak beat (a 20-second opening, set the scene in two sentences, the turn, the point in one sentence, the same story in half the time). Each drill lists which story dimension it serves, so the ranker and P3.4 can choose it. |
+| ST5 | Retelling comparison | A story's page lists its tellings oldest first. For each telling it shows measured facts (length, words a minute, fillers per 100 words, pauses a minute) and, apart from them, the AI story bands where an assessment exists. First and latest tellings are shown side by side. Nothing is called "improved" unless at least 3 tellings exist. This is a display of stored values: skills still move only through skill intake (Hard Rule 6). |
+
+### P3.2 task list (once ST1–ST5 are settled)
+
+1. Docs: SPEC section 17 gains CC6 (story bank) and CC7 (story rubric and retelling). ARCHITECTURE gains the decisions and section 13 the `story` table.
+2. Domain `domain.story`: `Story`, `StoryType`, `StoryRepository` port, `StoryDrills`, `StoryRubric` and `StoryTellings` (pure comparison rules). JVM tests.
+3. Data: entity, DAO, `MIGRATION_7_8`, `8.json`, repository, export and delete-everything. Unit tests, plus a migration device test (*pending device verification*).
+4. Evaluation: story recordings get the story rubric and the story prompt, and `FocusArea.STORYTELLING` gains the six keys. The Storytelling pack moves to 2.0.0 in both asset copies. Tests: rubric selection, prompt builder, area mapping.
+5. Practice: open a drill or a telling with a `storyId`, and save the link on the exercise attempt. The catalog and ranker gain the story drills. Tests.
+6. UI `feature.story`: the story bank list (add, edit, archive, delete) and the story page (tellings, comparison, "Tell it again"). Entry points from the Practice tab, from Home's storytelling pick, and from the baseline story result. ViewModel tests.
+7. `./gradlew build` with the offline guard. Device checks are *pending device verification*.
+
+### Result of P3.2 (2026-12-19)
+
+Built as listed, with these points the plan did not spell out:
+
+- **No foreign key on `exercise_attempt.story_id`** (decision 94). The column is indexed; `StoryDao.deleteStory` clears the links and deletes the story in one transaction.
+- **The pack's exercises are written out.** `BuiltInPacks` must not import `domain.practice` (that made evaluation, practice and session depend on each other in a circle), so the Storytelling pack lists the five drills again and `StoryTest` checks they equal `PracticeExercise.STORY_DRILLS`. The two asset copies of `storytelling.json` were generated from the Kotlin pack.
+- **Story drills are in the drill list and the ranker** (Storytelling area, "tell better stories" objective). The five type tellings (`story_tell_*`) are hidden like the baseline tasks and open only from a story.
+- **Which recordings are stories:** the five drills, the five tellings, the older `star_story` drill and the baseline story task (`StoryExercises.usesStoryRubric`). The Evaluation screen reads the exercise from the practice session's mode.
+- **Practice** takes `storyId` in its route; the story's title is shown above the prompt and "Change exercise" is hidden, so the link cannot be lost. An unknown story id leaves ordinary practice.
+- **Entry point:** a "Story bank" row on the Practice tab. Home and the baseline result do not link to it yet (P3.5 redesigns Home).
+- **Comparison:** measured facts and AI story bands are separate, labelled blocks on each telling and in the first-and-latest card. Changes are listed from the third telling, with "about the same" margins (decision 96).
+
+### P3.3 Native-language lens: desk spike (Task 1, done 2026-12-19 by reading code; device part pending)
+
+What the app can measure today, checked against D8:
+
+- **Phone timings exist but are thrown away.** `SherpaForcedAligner` returns a word tier and a phone tier (MFA English model, about 100 phones). `SpeechAnalysisPipeline` uses only the words. Vowel and consonant durations, and so rhythm measures (vowel-duration variability such as nPVI-V, and the share of time in vowels, %V), can be computed from the phone tier at analysis time without any new model.
+- **The aligner cannot hear a wrong sound.** Forced alignment places the transcript's own phones even when the speaker said something else. A dropped final consonant or "t" for "th" still gets a phone, at most squeezed to the minimum length (three 10 ms frames). The library exposes no goodness-of-pronunciation score. So single sounds cannot be scored from the aligner, which matches decision 44.
+- **The recogniser can serve as a listener on known text.** When the user reads a fixed sentence, comparing Whisper's words with that sentence shows which target words a recogniser did not hear as intended ("three" heard as "tree"). This is a proxy for being understood, not a pronunciation score. Whisper's language model often guesses the intended word anyway, so it misses many problems, and it is unproven on Indian English.
+- **Grammar tendencies are AI-only.** Articles, tense and aspect, prepositions, word order and question forms can only be judged from the transcript by the chat model, and Whisper often corrects grammar as it transcribes. Low confidence at best.
+- **Already measured, but not language-specific:** pace, pauses, fillers, pitch range and flat stretches.
+- **Unknown until a device run:** whether the aligner's phone durations are stable on accented speech. That decides whether rhythm can ever be more than low confidence.
+
+### P3.3 decisions (accepted 2026-12-19, all as recommended: "Accept all and build")
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| NL1 | What the lens checks in this milestone | **Two measured checks.** (a) **Rhythm**: vowel-duration variability and vowel share from the aligner's phones, stored as a summary in the speech report (report version 3, JSON field, no schema change). It is low confidence unless at least 90% of words were aligned and at least 40 vowels were timed. (b) **Read-aloud checks**: short fixed sentences, each targeting one sound tendency (th, w/v, word-final consonants, consonant clusters). The result is the share of target words the recogniser heard as written, labelled "heard by the speech recogniser", never "pronounced correctly". **Not attempted:** word stress, single-sound scoring, any accent rating. |
+| NL2 | Where the language profiles come from | Hand-written, versioned profiles for **Telugu, Hindi and Tamil**, shipped as a JSON asset and validated like packs (not user-importable). Each tendency has: what it is, why it can affect being understood, how the app checks it (measured, AI opinion, or "explained only"), a drill, and **sources**. Each source is checked on the web before it ships, and a tendency without a checked source is left out. You review the text before release, since you know at least one of the languages. |
+| NL3 | AI-judged tendencies (articles, tense, prepositions, word order, questions) | **No new model call, and the model is never told the user's native language** (telling it would prime it to find the expected errors). When the AI already finds a weak Language dimension (grammar, sentence construction, vocabulary), the profile's mapping adds "may relate to: article use, tense…" as a hypothesis, labelled AI opinion. |
+| NL4 | Thresholds | Rhythm is flagged only against a published range that was checked in NL2's research. With no defensible range, the app shows the value and the user's own trend, with no flag. Read-aloud checks flag a tendency when fewer than 60% of its target words were heard as written, over at least two separate attempts (never from one recording). |
+| NL5 | Where it is shown | A "Your English and Telugu" (or Hindi or Tamil) screen from Profile and the Practice tab. It lists each tendency as "checked" (value, count, confidence), "not enough data", or "explained only", each with its drill. Weaknesses on the Baseline screen gain a "possible native-language influence" tag. The wording rule goes into SPEC: never "wrong" or "accent", only "may make some words harder to understand". The lens is off for "not listed", for a language without a profile, and when the question is unanswered. |
+| NL6 | Phone timings | Phones are summarised, not stored (decision 44 stands): only rhythm numbers and per-word target results go into the report. |
+
+### P3.3 task list (once NL1–NL6 are settled)
+
+1. Desk spike (above). Device part: record about 60 s read and spontaneous on the phone, check the phone tier and the read-aloud matching, and record the results in MODELS.md (*pending device verification*).
+2. Docs: SPEC CC8 (lens rules and wording) and CC9 (measured checks), ARCHITECTURE decisions, PLAN result.
+3. Domain `domain.lens`: `LanguageProfile` model and validator, `RhythmMetrics` (pure, from phone intervals with a fixed MFA vowel set), `ReadAloudCheck` (target-word matching), `LensReport` (status per tendency, evidence counts, confidence). JVM tests.
+4. Pipeline: compute rhythm from the phone tier, and read-aloud results for read-aloud exercises; report version 3, older reports still decode.
+5. Profiles: research and write te, hi and ta with checked sources; asset, loader and validation tests.
+6. Read-aloud drills: one per sound tendency, hidden exercises opened from the lens screen.
+7. UI: lens screen, Baseline tag, Profile and Practice-tab entry points; ViewModel tests.
+8. `./gradlew build` with the offline guard.
+
+### Result of P3.3 (2026-12-19)
+
+Built as listed, with these points the plan did not spell out:
+
+- **Sources decided the list.** A web check of every candidate source found support for: rhythm (Fuchs 2014; Sirsa & Redford 2013), word stress (Wiltshire & Moon 2003), th as dental stops and the w/v merger (Wiltshire & Harnsberger 2006; Sailaja 2009), retroflex t/d (Sirsa & Redford 2013), articles, -ing with stative verbs and question word order (eWAVE 3.0; Sharma 2005). **Consonant clusters and word-final consonants had no checked source and were left out**, so there are two read-aloud checks (th, w/v), not four.
+- **The three profiles are nearly the same.** The research describes Indian English as a whole; one study found Hindi and Telugu speakers' English very similar. Each profile says so in its opening note instead of claiming language-specific findings. The owner reviews the text before release.
+- **Rhythm is never flagged** (decision 99): published nPVI-V values (about 56 Indian vs 63 British English in one study) used hand segmentation, so the lens shows the user's own median and trend.
+- **Read-aloud results are not stored**: they are worked out from the stored transcript each time the lens opens. The texts end with word pairs (thin/tin, vine/wine), so a merged sound can show up as the recogniser hearing the other word.
+- **The Baseline tag** goes only on AI-judged weaknesses whose skill a profile's AI tendency names (grammar, sentence construction); measured weaknesses (pace, fillers) are not tied to the first language.
+- Entry points: a card in Profile and a row in the Practice tab, both shown only when the lens is available.
+
+### Acceptance (P3.0)
+
+- No source, resource, pack, test or document refers to interviews except the history note in PROGRESS and ARCHITECTURE decisions.
+- Home, Practice, Progress, History, Profile and onboarding show no interview entry and no dead control.
+- Existing users keep their communication history, skills, recordings and preferences; their learning-priority choice is mapped, not reset.
+- `./gradlew build` passes, including the offline guard; the communication golden-set gate (≥ 60% within one band) is unchanged.
+
+### Owner decisions (accepted 2026-12-19, all as recommended)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| D1 | Strip scope | Remove everything interview-specific, including built code from P2.5 (styles, loops, spoken-answer recorder if unused elsewhere). Git history keeps it. Alternative: hide it behind a flag (rejected: AGENTS rule 2, dead code, and the tests and strings would still need maintaining). |
+| D2 | Old interview sessions already on a device | Keep them as read-only History entries that show the transcript but open no interview screen; skills already learned from them stay. Alternative: delete them in a migration (destructive; I would only do it on your explicit yes). |
+| D3 | The 60/40 track split | Replace the two tracks by four focus areas the user ranks: **Clarity and structure**, **Storytelling**, **Delivery** (pace, pauses, fillers, voice), **Language** (grammar, vocabulary, sentence construction, native-language patterns). Priorities and objectives keep working the same way. |
+| D4 | Order | P3.0 first (small, safe, makes the codebase honest), then P3.1 to P3.5 as listed. Alternative: build the new features first and strip after (rejected: two products in one app for months). |
+| D5 | App name and brand | Keep Vaagmi and the plum brand. |
+| D6 | Native language: which languages and how | The user picks from a short list at onboarding and may add others they speak. First curated profiles: **Telugu, Hindi, Tamil**, chosen by you (name Vaagmi suggests Telugu first; tell me your own and any others). Profiles are written by hand from published second-language-acquisition literature, not generated by the model; each tendency cites its source in the pack. Never inferred from the voice. Optional "Other / not listed": the lens is switched off and nothing else changes. |
+| D7 | Baseline | Five spoken tasks, about 15 minutes in total, repeatable every 4 weeks for comparison; skippable but then no ranked weaknesses, only "not enough data". |
+| D8 | What can be measured about native-language influence | Spike first (P3.3 Task 1). Likely measured: rhythm (variability of syllable and vowel durations from the forced aligner's phone times, which we compute and throw away), pace and pause patterns, pitch range and movement, word-final consonant dropping where the aligner and transcript disagree. Likely AI-judged only (so labelled opinion, lower confidence): article use, tense, word order, preposition choice. Not attempted: accent judgments, pronunciation scoring of single sounds beyond what the aligner supports. |
+| D9 | "Adapting daily" | Today's session is rebuilt each day from evidence; skill scores still need several separate sessions to move (F10.3, Hard Rule 6). The plan can speed up, slow down or switch drills after one session; it cannot declare a weakness fixed after one. |
+| D10 | Language of practice | English speech only (A10 stays). Native-language words in a recording are not transcribed. A later milestone could let the user explain a concept in their native language first, then in English, to separate "can't say it" from "don't know it"; not proposed now. |
+
+Open risks: Gemma's judgment of grammar and storytelling is only 80% within one band; Whisper Base English may hide the very errors we want to find; the phone-level aligner output has never been checked for accented speech; baseline plus daily drills means a lot of 2-minute evaluations on a phone (about 1.7 minutes each).
+
 ## Requirement coverage
 
 | Definition of Done | Milestone |

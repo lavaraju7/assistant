@@ -65,26 +65,26 @@ class EvaluationRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getAssessment(id: String): AssessmentRecord? = withContext(ioDispatcher) {
-        assessmentDao.getAssessmentById(id)?.toDomain()
+        assessmentDao.getAssessmentById(id)?.toDomainOrNull()
     }
 
     override suspend fun getAssessmentsForRecording(recordingId: String): List<AssessmentRecord> = withContext(ioDispatcher) {
-        assessmentDao.getAssessmentsByRecordingId(recordingId).map { it.toDomain() }
+        assessmentDao.getAssessmentsByRecordingId(recordingId).mapNotNull { it.toDomainOrNull() }
     }
 
     override fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>> {
         return assessmentDao.observeAssessmentsByRecordingId(recordingId).map { list ->
-            list.map { it.toDomain() }
+            list.mapNotNull { it.toDomainOrNull() }
         }
     }
 
     override suspend fun getAssessmentsForTurn(turnId: String): List<AssessmentRecord> = withContext(ioDispatcher) {
-        assessmentDao.getAssessmentsByTurnId(turnId).map { it.toDomain() }
+        assessmentDao.getAssessmentsByTurnId(turnId).mapNotNull { it.toDomainOrNull() }
     }
 
     override fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>> {
         return assessmentDao.observeAssessmentsByTurnId(turnId).map { list ->
-            list.map { it.toDomain() }
+            list.mapNotNull { it.toDomainOrNull() }
         }
     }
 
@@ -99,6 +99,10 @@ class EvaluationRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Null for rows of a kind this version no longer has: old interview content assessments (SPEC.md CC3). */
+    private fun AssessmentEntity.toDomainOrNull(): AssessmentRecord? =
+        if (kind.equals(AssessmentKind.COMMUNICATION.name, ignoreCase = true)) toDomain() else null
+
     private fun AssessmentEntity.toDomain(): AssessmentRecord {
         val parsedEvidence = try {
             json.decodeFromString<List<String>>(evidenceJson)
@@ -109,14 +113,6 @@ class EvaluationRepositoryImpl @Inject constructor(
         }
 
         val parsedReport = json.decodeFromString<EvaluationReport>(reportJson)
-
-        val parsedKind = try {
-            AssessmentKind.valueOf(kind.uppercase())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            AssessmentKind.COMMUNICATION
-        }
 
         val parsedConfidence = try {
             AssessmentConfidence.valueOf(confidence.uppercase())
@@ -129,7 +125,7 @@ class EvaluationRepositoryImpl @Inject constructor(
         return AssessmentRecord(
             id = id,
             turnId = turnId ?: "",
-            kind = parsedKind,
+            kind = AssessmentKind.COMMUNICATION,
             rubricId = rubricId,
             rubricVersion = rubricVersion,
             packId = packId,

@@ -59,7 +59,7 @@ class DeviceTtsBenchmarkTest {
         val targetVoice = offlineEnglishVoices.first()
         tts.voice = targetVoice
 
-        val testText = "Welcome to the offline AI communication and interview assistant. Your voice metrics and privacy are fully protected."
+        val testText = "Welcome to the offline AI communication coach. Your voice metrics and privacy are fully protected."
         val outFile = File(context.cacheDir, "tts_sample.wav")
         if (outFile.exists()) outFile.delete()
 

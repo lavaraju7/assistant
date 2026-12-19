@@ -6,7 +6,7 @@ import com.assistant.domain.session.SessionType
 
 /**
  * Each analysed practice recording gets its own completed PRACTICE session (M10 Task 3a), so its
- * assessments and skill observations belong to a session like chat and interview answers do.
+ * assessments and skill observations belong to a session like chat answers do.
  * The session id is derived from the recording id here and nowhere else.
  */
 object PracticeSessions {

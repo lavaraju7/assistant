@@ -1,6 +1,6 @@
 package com.assistant.domain.learning
 
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,8 +33,8 @@ class ProgressChangeTest {
 
         val skillChange = result.bySkill.getValue("clarity")
         assertTrue("rose: $skillChange", skillChange >= ProgressChange.MIN_CHANGE)
-        assertEquals(skillChange, result.communication!!, 0.001)
-        assertNull("interview has no data", result.interview)
+        assertEquals(skillChange, result.byArea.getValue(FocusArea.CLARITY_STRUCTURE), 0.001)
+        assertNull("no other area has data", result.byArea[FocusArea.STORYTELLING])
     }
 
     @Test
@@ -45,7 +45,7 @@ class ProgressChangeTest {
         )
         val result = changes(listOf(current("clarity", SkillCategory.COMMUNICATION, o)), o)
         assertTrue(result.bySkill.isEmpty())
-        assertNull(result.communication)
+        assertTrue(result.byArea.isEmpty())
         assertNull(result.combined)
     }
 
@@ -58,7 +58,7 @@ class ProgressChangeTest {
         )
         val result = changes(listOf(current("clarity", SkillCategory.COMMUNICATION, o)), o)
         assertTrue(result.bySkill.isEmpty())
-        assertNull(result.communication)
+        assertTrue(result.byArea.isEmpty())
     }
 
     @Test
@@ -71,7 +71,7 @@ class ProgressChangeTest {
         val result = changes(listOf(current("clarity", SkillCategory.COMMUNICATION, o)), o)
         // On its own this answer moves the weighted level by about 0.68 band, but it is one session.
         assertTrue(result.bySkill.isEmpty())
-        assertNull(result.communication)
+        assertTrue(result.byArea.isEmpty())
         assertNull(result.combined)
     }
 
@@ -90,21 +90,21 @@ class ProgressChangeTest {
 
     @Test
     fun skillsAsOfIgnoresLaterObservations() {
-        val o = listOf(obs("depth", "s1", 2.0, 10), obs("depth", "s2", 5.0, 1))
-        val skill = current("depth", SkillCategory.INTERVIEW_CONTENT, o)
+        val o = listOf(obs("storytelling", "s1", 2.0, 10), obs("storytelling", "s2", 5.0, 1))
+        val skill = current("storytelling", SkillCategory.COMMUNICATION, o)
         val then = ProgressChange.skillsAsOf(listOf(skill), o, now - 7 * day).single()
         assertEquals(1, then.observationCount)
         assertTrue(then.isProvisional)
     }
 
     @Test
-    fun recentImprovementsListsOnlyEstablishedImprovingSkillsInTheTrack() {
+    fun recentImprovementsListsOnlyEstablishedImprovingSkillsInTheArea() {
         val improving = Skill("clarity", SkillCategory.COMMUNICATION, "Clarity", 4.0, false, 6, 3, trend = SkillTrend.IMPROVING)
         val stable = improving.copy(id = "grammar", name = "Grammar", trend = SkillTrend.STABLE)
-        val interview = improving.copy(id = "depth", name = "Depth", category = SkillCategory.INTERVIEW_CONTENT)
-        val all = listOf(improving, stable, interview)
+        val story = improving.copy(id = "storytelling", name = "Storytelling")
+        val all = listOf(improving, stable, story)
 
-        assertEquals(listOf("clarity", "depth"), ProgressChange.recentImprovements(all).map { it.id })
-        assertEquals(listOf("clarity"), ProgressChange.recentImprovements(all, LearningTrack.COMMUNICATION).map { it.id })
+        assertEquals(listOf("clarity", "storytelling"), ProgressChange.recentImprovements(all).map { it.id })
+        assertEquals(listOf("clarity"), ProgressChange.recentImprovements(all, FocusArea.CLARITY_STRUCTURE).map { it.id })
     }
 }

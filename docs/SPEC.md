@@ -1,13 +1,13 @@
 # Product Specification
 
-Offline AI Interview Assistant & Personal Communication Coach (Android).
+Offline Personal Communication Coach for spoken English (Android). Named Vaagmi. (Until 2026-12-19 this was an interview assistant; see section 17.)
 
 This is the requirements source of truth. Every requirement has an ID; PLAN.md tasks and tests refer to these IDs.
 Where this file and ARCHITECTURE.md disagree on *what* to build, this file wins. On *how* to build it, ARCHITECTURE.md wins.
 
 ## 1. Product
 
-A personal coach, not a generic chatbot. It builds an understanding of how one user thinks, communicates, explains concepts and performs in interviews, and helps them improve: verbal communication, articulation, storytelling, technical explanation, professional communication, technical and behavioural interview performance, presentation skills, and delivery (pace, pauses, fluency, voice).
+A personal coach, not a generic chatbot. It builds an understanding of how one user communicates in English, finds their weaknesses with evidence, and gives them a plan to break those weaknesses that adapts every day to how they performed. It covers clarity and structure, storytelling, delivery (pace, pauses, fluency, voice) and language (grammar, vocabulary, sentence construction), and it takes the user's native language into account as a possible influence on their spoken English (section 17).
 
 Everything runs on the device. After installation and model provisioning, no internet connection is needed or used.
 
@@ -53,21 +53,13 @@ F6.8 Every metric carries measurement confidence and limitations.
 F6.9 Never infer personality, intelligence or psychological confidence from acoustics.
 F6.10 Use personalized baselines, not universal speaking-rate or voice norms.
 
-### F7 Interview intelligence engine
-F7.1 **Technical:** programming fundamentals, data structures and algorithms, backend, frontend, databases, distributed systems, networking, operating systems, system design, low-level design, architecture, framework-specific.
-F7.2 **Behavioural:** leadership, ownership, conflict resolution, decision-making, problem-solving, failure and learning, collaboration, project ownership, communication. Supports STAR, CAR, SOAR and similar frameworks.
-F7.3 **Scenario-based:** generate realistic situations and evaluate reasoning.
-F7.4 **Follow-ups** based on the user's answer.
-F7.5 **Challenge mode:** challenge assumptions, counter-question, find missing considerations.
-F7.6 **Unseen questions:** concepts and situations the user has not practised.
-F7.7 **Adaptive:** difficulty and topic chosen from previous performance.
-F7.8 **Evaluation**, each scored independently: technical correctness, conceptual understanding, depth, problem-solving approach, trade-off analysis, completeness, communication, structure, conciseness.
-F7.9 Good speaking style never compensates for incorrect technical content.
+### F7 Interview intelligence engine — removed 2026-12-19
+Interview practice (technical, behavioural, scenario, loops, interviewer styles) was removed from the product by the owner (PLAN.md Phase 3, decision 87). The requirements F7.1–F7.9, D5–D7, G4 and G7 are void. Behavioural stories live on as storytelling (section 17).
 
 ### F8 Knowledge repository
 F8.1 Formats: PDF, EPUB, TXT, Markdown, JSON.
 F8.2 import · F8.3 metadata extraction · F8.4 categorization · F8.5 chunking · F8.6 local embeddings · F8.7 keyword search · F8.8 semantic search · F8.9 hybrid retrieval · F8.10 document references · F8.11 source attribution · F8.12 deletion · F8.13 re-indexing.
-F8.14 Categories: technical knowledge, interview preparation, communication techniques, evaluation rubrics, coaching methodologies, user notes.
+F8.14 Categories: technical knowledge, storytelling, communication techniques, evaluation rubrics, coaching methodologies, user notes.
 F8.15 The repository never restricts general question generation or reasoning (P1).
 
 ### F9 Coaching policies and packs
@@ -93,8 +85,8 @@ F12.2 Clear visualizations.
 F12.3 Subjective AI scores are never presented as objectively measured facts.
 
 ### F13 Screens
-Home dashboard · AI conversation · Speaking practice · Communication evaluation · Technical interview · Behavioural interview · Scenario interview · Interview report · Speech analytics · Knowledge library · Coaching packs · Progress dashboard · Exercise recommendations · Personal profile · Model management · Settings and privacy.
-F13.1 Navigation is simple; a speaking exercise or mock interview starts within two taps from Home.
+Home dashboard · AI conversation · Speaking practice · Communication evaluation · Speech analytics · Knowledge library · Coaching packs · Progress dashboard · Exercise recommendations · Personal profile · Model management · Settings and privacy.
+F13.1 Navigation is simple; a speaking exercise starts within two taps from Home.
 
 ## 4. Non-functional requirements
 
@@ -120,9 +112,9 @@ Phase 1 is complete only when a user can do all of the following on a real devic
 | D2 | Use the AI without internet connectivity |
 | D3 | Have a meaningful text conversation |
 | D4 | Ask questions outside imported knowledge |
-| D5 | Conduct a mock technical interview |
-| D6 | Conduct a behavioural interview |
-| D7 | Answer dynamically generated follow-up questions |
+| D5 | ~~Conduct a mock technical interview~~ (void, section 17) |
+| D6 | ~~Conduct a behavioural interview~~ (void, section 17) |
+| D7 | ~~Answer dynamically generated follow-up questions~~ (void, section 17) |
 | D8 | Practise speaking through the microphone |
 | D9 | Receive offline speech transcription |
 | D10 | View speaking pace and pause analysis |
@@ -142,10 +134,10 @@ Phase 1 is complete only when a user can do all of the following on a real devic
 G1 **Adaptive learning:** persistent weaknesses, context-specific weaknesses, regression, topic-level knowledge gaps, difficulty tolerance, exercise effectiveness; learning plan personalized from historical evidence.
 G2 **Advanced speech:** better word-level alignment, advanced pause classification, better hesitation detection, prosody, detailed pitch and intonation, pronunciation assessment, phoneme-level analysis where suitable, breath groups, context-aware delivery assessment, speaking-style comparison. Delivery replay with synchronized transcript, waveform, pause markers and filler highlights.
 G3 **Live coach:** detect excessive pauses, prolonged hesitation and excessive speed; discreet feedback; configurable interruption; never constant interruption; detailed feedback still available afterwards.
-G4 **Advanced interviews:** multi-stage simulations, interviewer personalities and difficulty profiles, follow-up trees, system-design whiteboard exercises, coding-problem discussion, project deep-dives, senior-level interviews, leadership and management scenarios; interviewer adapts to earlier answers.
+G4 *(void 2026-12-19, section 17)* Advanced interviews.
 G5 *(removed from the roadmap 2026-12-08, decision 78; only the fixes in section 16 were built)* **Knowledge intelligence:** pack import/export, versioned bundles, knowledge-graph relationships, cross-document reasoning, resource quality assessment, conflicting-source detection, stronger hybrid retrieval; packs updated through local files.
 G6 *(removed from the roadmap 2026-12-08, decision 78; not built)* **Optional model personalization (LoRA or similar):** user-approved data, example curation, privacy-preserving export, external training workflow, adapter compatibility checks, evaluation before installation, versioning and rollback. Never train automatically on every interaction; unreviewed feedback is never treated as correct training data.
-G7 **Coaching styles:** strict interviewer, patient mentor, direct communication coach, technical reviewer, presentation coach; preferences learned but always configurable.
+G7 *(void 2026-12-19, section 17)* Coaching styles for interviewers.
 
 ## 8. Amendments to the original brief
 
@@ -281,3 +273,19 @@ P2.6 Knowledge intelligence was removed from the roadmap (decision 78). These tw
 |----|-------------|
 | KI4 | Retrieval uses only ready documents embedded with the installed embedding model; other documents are shown as needing re-index. Every source shown names its document. |
 | KI6 | Document quality is recorded as measured facts with their definitions; there is no overall quality score and no AI quality rating. (Recorded at index time; not yet shown on any screen.) |
+
+## 17. Communication coach (Phase 3; owner-approved 2026-12-19)
+
+The owner turned the product into a communication coach (PLAN.md Phase 3, decisions 87–90). Interview practice is gone: F7, D5–D7, G4, G7 and section 15 (P2.5) are void. Where sections 9 and 10 speak of the Interview track, the Interview track is gone and the Communication track is replaced by the four focus areas below.
+
+| ID | Requirement |
+|----|-------------|
+| CC1 | **Focus areas.** Clarity and structure, Storytelling, Delivery, Language. They replace the two learning tracks (H1): each has on/off, a share of the priority split (steps of 5%, enabled shares add up to 100%, each enabled area at least 10%), chosen objectives, and a preferred session length. At least one area is on; the default is all four at 25%. A user's earlier Communication choices are mapped, not reset. |
+| CC2 | **Area progress** (H5, H6) uses the established AI-rated dimensions of each area: Clarity and structure = clarity, logical structure, conciseness, explanation quality, transitions; Storytelling = storytelling and, from P3.2, the six story-structure parts (CC7); Delivery = articulation; Language = sentence construction, vocabulary, grammar. Measured speech metrics stay beside, never inside, a band (Hard Rule 5). |
+| CC3 | **Old interview sessions** stay in History as read-only transcripts; no interview screen opens, nothing continues them. Their communication observations stay in the user's skills. Interview-only skills (content and topic knowledge) are no longer shown. |
+| CC4 | **Baseline, storytelling, native-language lens, weakness plans, daily re-plan** are specified when each milestone (P3.1–P3.5) is planned in detail. Rules that hold for all of them: the user's native language is told by the user and never inferred from their voice, name or text; the app never calls an accent wrong, only says which patterns may affect being understood, with evidence and a confidence label; a weakness is never declared fixed by one session; one response never changes a skill score (Hard Rule 6). |
+| CC5 | **Communication profile and baseline (P3.1).** (a) Onboarding and Profile ask, optionally: first language (a pick from a fixed list or "not listed"), other languages, how long English has been used, where it is used, and what the user wants to speak better for. Answers are told by the user, stay on the device, and are never inferred. (b) The baseline is five spoken tasks (introduce yourself, explain something you know, tell a story, describe a process, give an opinion), recorded and analysed like any practice recording; it is optional, and can be repeated, with a prompt after four weeks. (c) Nothing is ranked until all five tasks are recorded. (d) Measured weaknesses (filler words, pace) need at least three usable recordings and use the median; AI-judged weaknesses need at least three AI-reviewed answers, are labelled as AI opinion, and never show high confidence. Each shows its evidence count and a confidence label; when the data is short the screen says "not enough data" and how much is missing. (e) Measured and AI results are shown apart. (f) The AI review of a baseline recording is started by the user, never automatically. |
+| CC6 | **Story bank (P3.2).** (a) The user keeps their own stories on the device: a title (up to 80 characters), one of five kinds (a moment, a problem solved, a lesson, an explanation by example, a short pitch) and optional notes (up to 1,000 characters). (b) Notes are for the user and are never put into a prompt; the AI judges only what was said. (c) Each telling is a practice recording linked to its story; a story offers its kind's telling and five structure drills (opening, scene, turn, point, the same story in half the time). (d) Stories can be edited, archived and deleted; deleting a story keeps its recordings as ordinary practice. (e) Stories are included in export and in "delete everything". |
+| CC7 | **Story rubric and retelling (P3.2).** (a) Every story recording (story drills, story-bank tellings, the older "Tell a story" drill and the baseline story task) is scored on a six-part story rubric (hook, setting, tension, turn, resolution, point), whatever coaching pack is active; other recordings keep the active pack's rubric. The six parts count toward the Storytelling area. (b) There is no golden set for the story rubric, so its scores are AI opinion of unknown reliability and labelled so. (c) A story page shows each telling's measured facts (length, words a minute, fillers per 100 words, pauses a minute) apart from its AI story bands, and puts the first and latest telling side by side. (d) A change between tellings is described only from the third telling on; small differences are reported as about the same. (e) Showing these values never changes a skill: skills move only through the normal intake (Hard Rule 6). |
+| CC8 | **Native-language lens: rules (P3.3).** (a) The lens is on only when the user's own answer names a first language that has a shipped language profile (Telugu, Hindi, Tamil); it is off for "not listed", for other languages and when the question is unanswered. (b) A profile is a curated, versioned list of documented tendencies of Indian English, each with what it is, why it may matter to a listener, how the app checks it (measured, AI opinion, or explained only), something to practise, and at least one checked citation. Profiles ship with the app, are validated on load and cannot be imported; a profile that fails validation switches the lens off. (c) Wording: the app never says "wrong" or "accent" and never rates how someone sounds; it says a pattern "may make some words harder to understand". The validator rejects either word. (d) The chat model is never told the user's first language. (e) An AI-judged weakness that a tendency relates to may carry the tag "possible native-language influence": a hypothesis, never a verdict. (f) Nothing is decided from one recording. |
+| CC9 | **Native-language lens: measured checks (P3.3).** (a) **Rhythm**: from the speech-timing model's phone times, the report (version 3) stores vowel-duration variability (nPVI-V), vowel share (%V), VarcoV and consonant-interval spread (ΔC); low confidence unless at least 90% of words were aligned and 40 vowel intervals timed (then medium, never high); null without that model or with fewer than 12 vowel intervals. The lens shows the median over the latest recordings (at least 2, at most 10) and, from 4, an earlier and a recent median. It is never flagged, because published ranges depend on the measuring method. (b) **Read-aloud checks**: fixed texts for the th sound and for w and v; the result is the share of target words the speech recogniser heard as written, labelled as such and never as a pronunciation score. A check suggests the pattern may affect understanding when under 60% of target words were heard as written, pooled over at least 2 readings. (c) **AI hints**: a tendency tied to AI-judged skills is hinted when one of those skills is established below 3.5, labelled AI opinion. (d) Phone times are not stored; read-aloud results are worked out from the stored transcript when shown. |

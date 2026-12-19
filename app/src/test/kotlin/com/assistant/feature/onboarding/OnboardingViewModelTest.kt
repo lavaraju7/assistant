@@ -2,7 +2,7 @@ package com.assistant.feature.onboarding
 
 import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
-import com.assistant.domain.common.LearningTrack
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.feature.goals.FakeLearningPreferencesRepository
@@ -72,8 +72,8 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         viewModel.onNameChanged("Sam")
-        viewModel.onCommunicationShareChanged(40)
-        viewModel.onObjectiveChanged(LearningObjective.TECHNICAL_INTERVIEWS, true)
+        viewModel.onAreaShareChanged(FocusArea.STORYTELLING, 40)
+        viewModel.onObjectiveChanged(LearningObjective.TELL_STORIES, true)
         var finished = false
         viewModel.completeOnboarding { finished = true }
         advanceUntilIdle()
@@ -81,8 +81,47 @@ class OnboardingViewModelTest {
         assertTrue(finished)
         assertEquals(true, profiles.profile.value?.isOnboarded)
         val saved = priorities.stored.value!!
-        assertEquals(40, saved.forTrack(LearningTrack.COMMUNICATION).weightPercent)
-        assertEquals(60, saved.forTrack(LearningTrack.INTERVIEW).weightPercent)
-        assertEquals(setOf(LearningObjective.TECHNICAL_INTERVIEWS), saved.interview.objectives)
+        assertEquals(40, saved.forArea(FocusArea.STORYTELLING).weightPercent)
+        assertEquals(100, saved.areas.sumOf { it.weightPercent })
+        assertEquals(setOf(LearningObjective.TELL_STORIES), saved.forArea(FocusArea.STORYTELLING).objectives)
+    }
+
+    @Test
+    fun theAboutYourEnglishAnswersAreSavedWithoutLosingOtherSettings() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository()
+        profiles.profile.value = com.assistant.domain.profile.UserProfile(
+            name = "", goals = "",
+            preferencesJson = com.assistant.domain.profile.ProfilePreferences.withRecordingConsent("{}", true)
+        )
+        val viewModel = OnboardingViewModel(profiles, FakeLearningPreferencesRepository())
+        advanceUntilIdle()
+
+        viewModel.onNameChanged("Sam")
+        viewModel.onNativeLanguageChanged("te")
+        viewModel.onOtherLanguageChanged("hi", true)
+        viewModel.onEnglishUseChanged(com.assistant.domain.profile.EnglishUse.WORK, true)
+        viewModel.completeOnboarding {}
+        advanceUntilIdle()
+
+        val json = profiles.profile.value!!.preferencesJson
+        val about = com.assistant.domain.profile.ProfilePreferences.communicationProfile(json)
+        assertEquals("te", about.nativeLanguage)
+        assertEquals(setOf("hi"), about.otherLanguages)
+        assertEquals(setOf(com.assistant.domain.profile.EnglishUse.WORK), about.englishUses)
+        assertTrue(com.assistant.domain.profile.ProfilePreferences.hasRecordingConsent(json))
+    }
+
+    @Test
+    fun skippingTheQuestionsLeavesTheProfileUnanswered() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository()
+        val viewModel = OnboardingViewModel(profiles, FakeLearningPreferencesRepository())
+        advanceUntilIdle()
+        viewModel.onNameChanged("Sam")
+        viewModel.completeOnboarding {}
+        advanceUntilIdle()
+
+        val about = com.assistant.domain.profile.ProfilePreferences.communicationProfile(profiles.profile.value!!.preferencesJson)
+        assertEquals(false, about.nativeLanguageAnswered)
+        assertEquals(false, about.lensAvailable)
     }
 }

@@ -165,3 +165,81 @@ class FakeRecordingRepository : RecordingRepository {
     override suspend fun deleteAllRecordings() { saved.clear() }
     override suspend fun enforceRetentionPolicy(currentTimeMs: Long) = 0
 }
+
+/** Exercise attempts in memory; every other learning call is a no-op. */
+class AttemptsLearningRepository : com.assistant.domain.learning.LearningRepository {
+    val attempts = MutableStateFlow<List<com.assistant.domain.learning.ExerciseAttempt>>(emptyList())
+
+    override fun getExerciseAttemptsFlow(): Flow<List<com.assistant.domain.learning.ExerciseAttempt>> = attempts
+    override suspend fun recordExerciseAttempt(attempt: com.assistant.domain.learning.ExerciseAttempt) { attempts.value = attempts.value + attempt }
+    override suspend fun getExerciseAttempts() = attempts.value
+
+    override fun getSkillsFlow(): Flow<List<com.assistant.domain.learning.Skill>> = MutableStateFlow(emptyList())
+    override fun getSkill(id: String): Flow<com.assistant.domain.learning.Skill?> = MutableStateFlow(null)
+    override suspend fun saveSkill(skill: com.assistant.domain.learning.Skill) {}
+    override suspend fun recordObservations(obs: List<com.assistant.domain.learning.SkillObservation>) {}
+    override suspend fun getObservationsForSkill(skillId: String) = emptyList<com.assistant.domain.learning.SkillObservation>()
+    override suspend fun getAllObservations() = emptyList<com.assistant.domain.learning.SkillObservation>()
+    override fun getMemoryItemsFlow(): Flow<List<com.assistant.domain.learning.MemoryItem>> = MutableStateFlow(emptyList())
+    override suspend fun getConfirmedMemoryItems() = emptyList<com.assistant.domain.learning.MemoryItem>()
+    override suspend fun saveMemoryItem(item: com.assistant.domain.learning.MemoryItem): String = item.id
+    override suspend fun updateMemoryItemStatus(id: String, status: com.assistant.domain.learning.MemoryItemStatus) {}
+    override suspend fun deleteMemoryItem(id: String) {}
+    override suspend fun addMemoryEvidence(evidence: List<com.assistant.domain.learning.MemoryEvidence>) {}
+    override suspend fun getEvidenceForMemoryItem(memoryItemId: String) = emptyList<com.assistant.domain.learning.MemoryEvidence>()
+    override fun getReviewCardsFlow(): Flow<List<com.assistant.domain.learning.ReviewCard>> = MutableStateFlow(emptyList())
+    override suspend fun getDueReviewCards(nowMs: Long) = emptyList<com.assistant.domain.learning.ReviewCard>()
+    override suspend fun saveReviewCard(card: com.assistant.domain.learning.ReviewCard) {}
+    override suspend fun deleteReviewCard(id: String) {}
+    override suspend fun updateAssessmentFeedback(assessmentId: String, quality: com.assistant.domain.learning.EvidenceQuality) {}
+    override suspend fun clearAll() {}
+}
+
+class InMemoryStoryRepository : com.assistant.domain.story.StoryRepository {
+    val stories = MutableStateFlow<Map<String, com.assistant.domain.story.Story>>(emptyMap())
+    val deleted = mutableListOf<String>()
+
+    override fun observeStories(): Flow<List<com.assistant.domain.story.Story>> =
+        stories.map { it.values.sortedByDescending { s -> s.updatedAt } }
+    override fun observeStory(id: String): Flow<com.assistant.domain.story.Story?> = stories.map { it[id] }
+    override suspend fun getStory(id: String) = stories.value[id]
+    override suspend fun saveStory(story: com.assistant.domain.story.Story) { stories.value = stories.value + (story.id to story) }
+    override suspend fun deleteStory(id: String) {
+        deleted += id
+        stories.value = stories.value - id
+    }
+}
+
+/** A user profile whose "About your English" names [nativeLanguage] (P3.1 preferences). */
+fun userProfileWithNativeLanguage(nativeLanguage: String?) = UserProfile(
+    name = "Test",
+    goals = "",
+    preferencesJson = com.assistant.domain.profile.ProfilePreferences.withCommunicationProfile(
+        "{}", com.assistant.domain.profile.CommunicationProfile().withNativeLanguage(nativeLanguage)
+    )
+)
+
+/** A small valid language profile for [code], with one tendency of each check kind. */
+fun testLanguageProfile(code: String = "te") = com.assistant.domain.lens.LanguageProfile(
+    id = "lens_$code", languageCode = code, version = "1.0.0", about = "Common patterns, not a description of you.",
+    tendencies = listOf(
+        com.assistant.domain.lens.TendencyCheck.RHYTHM to null,
+        com.assistant.domain.lens.TendencyCheck.READ_ALOUD to "read_aloud_th",
+        com.assistant.domain.lens.TendencyCheck.AI_LANGUAGE to null,
+        com.assistant.domain.lens.TendencyCheck.EXPLAINED_ONLY to null
+    ).map { (check, readAloudId) ->
+        com.assistant.domain.lens.LanguageTendency(
+            id = check.name.lowercase(), title = check.name, description = "What it is.",
+            whyItMatters = "May make some words harder to understand.", check = check, drill = "Practise it.",
+            readAloudId = readAloudId,
+            relatedDimensions = if (check == com.assistant.domain.lens.TendencyCheck.AI_LANGUAGE) listOf("grammar") else emptyList(),
+            sources = listOf("Author, A. (2006). A paper.")
+        )
+    }
+)
+
+class FakeLanguageProfileRepository(
+    private val profiles: Map<String, com.assistant.domain.lens.LanguageProfile> = mapOf("te" to testLanguageProfile("te"))
+) : com.assistant.domain.lens.LanguageProfileRepository {
+    override suspend fun profileFor(languageCode: String) = profiles[languageCode]
+}

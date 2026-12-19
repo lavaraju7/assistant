@@ -300,7 +300,8 @@ class LearningRepositoryImpl @Inject constructor(
             sessionId = sessionId,
             completedAt = completedAt,
             score = score,
-            notes = notes
+            notes = notes,
+            storyId = storyId
         )
     }
 
@@ -311,7 +312,8 @@ class LearningRepositoryImpl @Inject constructor(
             sessionId = sessionId,
             completedAt = completedAt,
             score = score,
-            notes = notes
+            notes = notes,
+            storyId = storyId
         )
     }
 }

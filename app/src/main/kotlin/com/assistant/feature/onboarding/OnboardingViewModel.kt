@@ -5,9 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.assistant.domain.common.LearningObjective
 import com.assistant.domain.learning.LearningPreferences
 import com.assistant.domain.learning.LearningPreferencesRepository
-import com.assistant.domain.common.LearningTrack
-import com.assistant.domain.profile.UserProfile
+import com.assistant.domain.common.FocusArea
+import com.assistant.domain.profile.CommunicationProfile
+import com.assistant.domain.profile.EnglishExperience
+import com.assistant.domain.profile.EnglishUse
+import com.assistant.domain.profile.ProfilePreferences
+import com.assistant.domain.profile.SpeakingGoal
 import com.assistant.feature.goals.LearningPrioritiesActions
+import com.assistant.feature.profile.CommunicationProfileActions
 import com.assistant.domain.profile.UserProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +26,9 @@ data class OnboardingUiState(
     val step: Int = 1,
     val name: String = "",
     val goals: String = "",
-    /** Step 3 (M10 Task 8): both tracks on by default, split never forced to be equal. */
+    /** Step 3 (P3.1): what the user says about their English. Every answer is optional. */
+    val about: CommunicationProfile = CommunicationProfile(),
+    /** Step 4 (M10 Task 8): every area on by default, split never forced to be equal. */
     val priorities: LearningPreferences = LearningPreferences.DEFAULT,
     val isComplete: Boolean = false,
     val canProceed: Boolean = false
@@ -31,7 +38,7 @@ data class OnboardingUiState(
 class OnboardingViewModel @Inject constructor(
     private val profileRepository: UserProfileRepository,
     private val learningPreferencesRepository: LearningPreferencesRepository? = null
-) : ViewModel(), LearningPrioritiesActions {
+) : ViewModel(), LearningPrioritiesActions, CommunicationProfileActions {
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -73,17 +80,31 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(goals = goals) }
     }
 
-    override fun onTrackEnabledChanged(track: LearningTrack, enabled: Boolean) =
-        editPriorities { it.withTrackEnabled(track, enabled) }
+    override fun onNativeLanguageChanged(code: String?) = editAbout { it.withNativeLanguage(code) }
 
-    override fun onCommunicationShareChanged(percent: Int) =
-        editPriorities { it.withWeight(LearningTrack.COMMUNICATION, percent) }
+    override fun onOtherLanguageChanged(code: String, selected: Boolean) = editAbout { it.withOtherLanguage(code, selected) }
+
+    override fun onEnglishExperienceChanged(experience: EnglishExperience?) = editAbout { it.copy(englishExperience = experience) }
+
+    override fun onEnglishUseChanged(use: EnglishUse, selected: Boolean) = editAbout { it.withEnglishUse(use, selected) }
+
+    override fun onSpeakingGoalChanged(goal: SpeakingGoal, selected: Boolean) = editAbout { it.withSpeakingGoal(goal, selected) }
+
+    private fun editAbout(change: (CommunicationProfile) -> CommunicationProfile) {
+        _uiState.update { it.copy(about = change(it.about)) }
+    }
+
+    override fun onAreaEnabledChanged(area: FocusArea, enabled: Boolean) =
+        editPriorities { it.withAreaEnabled(area, enabled) }
+
+    override fun onAreaShareChanged(area: FocusArea, percent: Int) =
+        editPriorities { it.withWeight(area, percent) }
 
     override fun onObjectiveChanged(objective: LearningObjective, selected: Boolean) =
         editPriorities { it.withObjective(objective, selected) }
 
-    override fun onPreferredMinutesChanged(track: LearningTrack, minutes: Int) =
-        editPriorities { it.withPreferredMinutes(track, minutes) }
+    override fun onPreferredMinutesChanged(area: FocusArea, minutes: Int) =
+        editPriorities { it.withPreferredMinutes(area, minutes) }
 
     private fun editPriorities(change: (LearningPreferences) -> LearningPreferences) {
         _uiState.update { it.copy(priorities = change(it.priorities)) }
@@ -98,18 +119,22 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun completeOnboarding(onSuccess: () -> Unit) {
+        val state = _uiState.value
         viewModelScope.launch {
-            val profile = UserProfile(
-                id = 1,
-                name = _uiState.value.name.trim(),
-                goals = _uiState.value.goals.trim(),
-                isOnboarded = true,
-                updatedAt = System.currentTimeMillis()
-            )
             // Saved before the profile is marked onboarded. The editor keeps them valid; if they were
             // ever refused, the user would see the defaults and could set them again from Profile.
-            learningPreferencesRepository?.save(_uiState.value.priorities)
-            profileRepository.saveProfile(profile)
+            learningPreferencesRepository?.save(state.priorities)
+            // One read-modify-write, so settings already stored (recording consent) are kept.
+            profileRepository.updateProfile { current ->
+                current.copy(
+                    id = 1,
+                    name = state.name.trim(),
+                    goals = state.goals.trim(),
+                    preferencesJson = ProfilePreferences.withCommunicationProfile(current.preferencesJson, state.about),
+                    isOnboarded = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
             _uiState.update { it.copy(isComplete = true) }
             onSuccess()
         }

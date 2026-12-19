@@ -2,11 +2,13 @@ package com.assistant.feature.progress
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
+import com.assistant.ui.titleRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +69,7 @@ import com.assistant.ui.components.readableContentWidth
 fun ProgressDashboardScreen(
     viewModel: ProgressViewModel,
     modifier: Modifier = Modifier,
-    onOpenTrack: (com.assistant.domain.common.LearningTrack) -> Unit = {},
+    onOpenArea: (com.assistant.domain.common.FocusArea) -> Unit = {},
     onOpenPlan: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,8 +108,8 @@ fun ProgressDashboardScreen(
                 com.assistant.ui.components.SegmentedTabs(
                     options = listOf(
                         stringResource(R.string.progress_tab_overview),
-                        stringResource(R.string.progress_tab_communication),
-                        stringResource(R.string.progress_tab_interview)
+                        stringResource(R.string.progress_tab_speech),
+                        stringResource(R.string.progress_tab_skills)
                     ),
                     selectedIndex = uiState.selectedTab.ordinal,
                     onSelect = { viewModel.selectTab(ProgressTab.entries[it]) }
@@ -117,10 +119,10 @@ fun ProgressDashboardScreen(
             when (uiState.selectedTab) {
                 ProgressTab.OVERVIEW -> {
             // =========================================================================
-            // OVERVIEW (SPEC.md S1): overall rating and its 7-day change, activity, tracks, improvement
+            // OVERVIEW (SPEC.md S1): overall rating and its 7-day change, activity, focus areas, improvement
             // =========================================================================
             item { OverviewHeader(uiState) }
-            item { TrackBars(uiState) }
+            item { AreaBars(uiState, onOpenArea) }
             item { RecentImprovement(uiState) }
             item {
                 androidx.compose.material3.OutlinedButton(onClick = onOpenPlan, modifier = Modifier.fillMaxWidth()) {
@@ -214,13 +216,7 @@ fun ProgressDashboardScreen(
             }
 
                 }
-                ProgressTab.COMMUNICATION -> {
-            item {
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { onOpenTrack(com.assistant.domain.common.LearningTrack.COMMUNICATION) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.track_open_communication)) }
-            }
+                ProgressTab.SPEECH -> {
             // =========================================================================
             // PART 1: MEASURED SPEECH METRICS (Hard Rule 5: Plain, Objective)
             // =========================================================================
@@ -260,6 +256,8 @@ fun ProgressDashboardScreen(
                 }
             }
 
+                }
+                ProgressTab.SKILLS -> {
             item {
                 SectionHeader(
                     title = stringResource(R.string.track_ai_title),
@@ -271,34 +269,10 @@ fun ProgressDashboardScreen(
             item {
                 AiSkillsSection(
                     title = stringResource(R.string.progress_communication_skills_rubric_bands),
-                    skills = uiState.communicationSkills
+                    skills = uiState.skills
                 )
             }
-            recurringMistakeItems(uiState.communicationMistakes)
-                }
-                ProgressTab.INTERVIEW -> {
-            item {
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { onOpenTrack(com.assistant.domain.common.LearningTrack.INTERVIEW) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(R.string.track_open_interview)) }
-            }
-            item { InterviewModes(uiState) }
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.track_ai_title),
-                    tag = "AI MODEL OPINIONS",
-                    tagColor = MaterialTheme.colorScheme.tertiary,
-                    description = stringResource(R.string.progress_evaluated_by_local_llm_against)
-                )
-            }
-            item {
-                AiSkillsSection(
-                    title = stringResource(R.string.progress_interview_content_skills_rubric_bands),
-                    skills = uiState.interviewSkills
-                )
-            }
-            recurringMistakeItems(uiState.interviewMistakes)
+            recurringMistakeItems(uiState.recurringMistakes)
                 }
             }
 
@@ -770,23 +744,22 @@ private fun OverviewHeader(state: ProgressUiState) {
 }
 
 @Composable
-private fun TrackBars(state: ProgressUiState) {
+private fun AreaBars(state: ProgressUiState, onOpenArea: (com.assistant.domain.common.FocusArea) -> Unit) {
     val overview = state.overview ?: return
     Column {
-        Text(stringResource(R.string.progress_by_track), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        for ((track, change) in listOf(overview.communication to state.changes?.communication, overview.interview to state.changes?.interview)) {
-            com.assistant.ui.components.BandBar(
-                label = stringResource(
-                    if (track.track == com.assistant.domain.common.LearningTrack.COMMUNICATION) R.string.priorities_track_communication
-                    else R.string.priorities_track_interview
-                ),
-                level = track.level,
-                sessionCount = track.sessionsAssessed.takeIf { track.hasData },
-                change = change
-            )
-            if (!track.enabled) {
-                Text(stringResource(R.string.progress_track_off), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.progress_by_area), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        for (area in overview.areas) {
+            Column(Modifier.fillMaxWidth().clickable { onOpenArea(area.area) }) {
+                com.assistant.ui.components.BandBar(
+                    label = stringResource(area.area.titleRes),
+                    level = area.level,
+                    sessionCount = area.sessionsAssessed.takeIf { area.hasData },
+                    change = state.changes?.byArea?.get(area.area)
+                )
+                if (!area.enabled) {
+                    Text(stringResource(R.string.progress_area_off), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -812,27 +785,6 @@ private fun RecentImprovement(state: ProgressUiState) {
                 )
                 Text(skill.name, style = MaterialTheme.typography.bodyMedium)
             }
-        }
-    }
-}
-
-@Composable
-private fun InterviewModes(state: ProgressUiState) {
-    val modes = state.overview?.interviewByMode ?: return
-    Column {
-        Text(stringResource(R.string.progress_by_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        for (mode in modes) {
-            com.assistant.ui.components.BandBar(
-                label = stringResource(
-                    when (mode.mode) {
-                        com.assistant.domain.interview.InterviewMode.TECHNICAL -> R.string.mode_technical
-                        com.assistant.domain.interview.InterviewMode.BEHAVIOURAL -> R.string.mode_behavioural
-                        com.assistant.domain.interview.InterviewMode.SCENARIO -> R.string.mode_scenario
-                    }
-                ),
-                level = mode.level,
-                sessionCount = mode.sessionsAssessed.takeIf { mode.level != null }
-            )
         }
     }
 }

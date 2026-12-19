@@ -12,6 +12,8 @@ import com.assistant.domain.evaluation.EvaluationProgress
 import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.evaluation.EvaluationRequest
 import com.assistant.domain.evaluation.PackExercise
+import com.assistant.domain.evaluation.RubricChoice
+import com.assistant.domain.story.StoryExercises
 import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.practice.PracticeSessions
@@ -88,7 +90,7 @@ class EvaluationViewModel @Inject constructor(
             }
 
             if (existing != null) {
-                val exercise = activePack?.exercises?.find { it.id == existing.report.exerciseId }
+                val exercise = recommendedExerciseFor(existing)
                 _uiState.update {
                     it.copy(
                         assessment = existing,
@@ -146,13 +148,15 @@ class EvaluationViewModel @Inject constructor(
                 }
             }
 
+            val sessionId = resolveSessionId(_uiState.value.turnId, currentRecId)
             val request = EvaluationRequest(
                 userAnswer = answer,
                 turnId = _uiState.value.turnId,
                 recordingId = currentRecId,
-                sessionId = resolveSessionId(_uiState.value.turnId, currentRecId),
+                sessionId = sessionId,
                 speechFacts = speechFacts,
-                asrConfidenceLow = asrLowConfidence
+                asrConfidenceLow = asrLowConfidence,
+                rubricChoice = rubricChoiceFor(currentRecId)
             )
 
             evaluateCommunicationUseCase.execute(request).collect { progress ->
@@ -182,8 +186,7 @@ class EvaluationViewModel @Inject constructor(
                         }
                     }
                     is EvaluationProgress.Completed -> {
-                        val activePack = coachingPackRepository.getActivePack().first()
-                        val exercise = activePack?.exercises?.find { it.id == progress.record.report.exerciseId }
+                        val exercise = recommendedExerciseFor(progress.record)
                         _uiState.update {
                             it.copy(
                                 assessment = progress.record,
@@ -229,6 +232,23 @@ class EvaluationViewModel @Inject constructor(
             learningRepository?.updateAssessmentFeedback(assessmentId, quality)
             _uiState.update { it.copy(feedbackQuality = quality) }
         }
+    }
+
+    /**
+     * A recording of a story exercise is scored on the story rubric (PLAN.md P3.2 ST2). The exercise
+     * is the practice session's mode; a recording without a practice session keeps the active pack.
+     */
+    private suspend fun rubricChoiceFor(recordingId: String?): RubricChoice {
+        if (recordingId.isNullOrBlank()) return RubricChoice.ACTIVE_PACK
+        val exerciseId = sessionRepository?.getSession(PracticeSessions.sessionIdFor(recordingId))?.mode
+        return if (StoryExercises.usesStoryRubric(exerciseId)) RubricChoice.STORY else RubricChoice.ACTIVE_PACK
+    }
+
+    /** The recommended exercise from the pack that scored [record], which for a story is not the active pack. */
+    private suspend fun recommendedExerciseFor(record: AssessmentRecord): PackExercise? {
+        val pack = coachingPackRepository.getPack(record.packId, record.packVersion)
+            ?: coachingPackRepository.getActivePack().first()
+        return pack?.exercises?.find { it.id == record.report.exerciseId }
     }
 
     /**

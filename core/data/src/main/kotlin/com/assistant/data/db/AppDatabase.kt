@@ -17,6 +17,7 @@ import com.assistant.data.db.dao.SessionDao
 import com.assistant.data.db.dao.SkillDao
 import com.assistant.data.db.dao.SpeechObservationDao
 import com.assistant.data.db.dao.SpeechReportDao
+import com.assistant.data.db.dao.StoryDao
 import com.assistant.data.db.dao.TranscriptWordDao
 import com.assistant.data.db.dao.TurnDao
 import com.assistant.data.db.dao.UserProfileDao
@@ -36,6 +37,7 @@ import com.assistant.data.db.entity.SkillEntity
 import com.assistant.data.db.entity.SkillObservationEntity
 import com.assistant.data.db.entity.SpeechObservationEntity
 import com.assistant.data.db.entity.SpeechReportEntity
+import com.assistant.data.db.entity.StoryEntity
 import com.assistant.data.db.entity.TranscriptWordEntity
 import com.assistant.data.db.entity.TurnEntity
 import com.assistant.data.db.entity.UserProfileEntity
@@ -60,7 +62,8 @@ import com.assistant.data.db.entity.UserProfileEntity
         MemoryEvidenceEntity::class,
         ReviewCardEntity::class,
         ExerciseAttemptEntity::class,
-        LearningTrackPreferenceEntity::class
+        LearningTrackPreferenceEntity::class,
+        StoryEntity::class
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
@@ -82,12 +85,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reviewCardDao(): ReviewCardDao
     abstract fun exerciseAttemptDao(): ExerciseAttemptDao
     abstract fun learningPreferenceDao(): LearningPreferenceDao
+    abstract fun storyDao(): StoryDao
 
     companion object {
         const val DATABASE_NAME = "assistant.db"
 
         /** The one place the schema version lives; exports record it too (F23). */
-        const val SCHEMA_VERSION = 7
+        const val SCHEMA_VERSION = 8
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -361,6 +365,27 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `document` ADD COLUMN `metadata_json` TEXT")
                 db.execSQL("ALTER TABLE `document` ADD COLUMN `quality_json` TEXT")
+            }
+        }
+
+        /** P3.2: the story bank, and each telling's link to its story (SPEC.md CC6). */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `story` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        `archived` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_story_updated_at` ON `story` (`updated_at`)")
+                db.execSQL("ALTER TABLE `exercise_attempt` ADD COLUMN `story_id` TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_attempt_story_id` ON `exercise_attempt` (`story_id`)")
             }
         }
     }

@@ -28,7 +28,7 @@ class LearningPreferencesRepositoryImpl @Inject constructor(
             return DomainResult.Failure("Learning priorities not saved: $problems")
         }
         val now = System.currentTimeMillis()
-        dao.upsertAll(preferences.tracks.map { LearningTrackPreferenceEntity.fromDomain(it, now) })
+        dao.upsertAll(preferences.areas.map { LearningTrackPreferenceEntity.fromDomain(it, now) })
         return DomainResult.Success(Unit)
     }
 }

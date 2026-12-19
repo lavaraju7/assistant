@@ -1,7 +1,7 @@
 package com.assistant.domain.prompt
 
 /**
- * Where prompt evidence comes from (PRAGMA_FINDINGS S5): a port, so interviews depend on "give me
+ * Where prompt evidence comes from (PRAGMA_FINDINGS S5): a port, so callers depend on "give me
  * evidence for this query", not on the retrieval implementation.
  */
 fun interface EvidenceSource {

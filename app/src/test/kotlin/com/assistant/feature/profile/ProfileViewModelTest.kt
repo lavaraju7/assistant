@@ -320,12 +320,12 @@ class ProfileViewModelTest {
         viewModel = ProfileViewModel(userProfileRepository, learningRepository)
         advanceUntilIdle()
 
-        viewModel.updateGoals("Senior Systems Architect interview preparation")
+        viewModel.updateGoals("Senior Systems Architect communication")
         advanceUntilIdle()
 
         val profile = userProfileRepository.getProfile()
         assertNotNull(profile)
-        assertEquals("Senior Systems Architect interview preparation", profile!!.goals)
+        assertEquals("Senior Systems Architect communication", profile!!.goals)
     }
 
     @Test

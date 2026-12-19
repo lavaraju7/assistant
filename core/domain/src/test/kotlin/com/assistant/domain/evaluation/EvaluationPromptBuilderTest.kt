@@ -105,19 +105,6 @@ class EvaluationPromptBuilderTest {
     }
 
     @Test
-    fun contentEvaluationSeesOnlyQuestionAndAnswerNeverDelivery() {
-        val messages = EvaluationPromptBuilder.buildContentEvaluationPrompt(" What is LRU? ", " Evicts the oldest-used entry. ", rubric, exercises)
-        assertEquals(PromptConstants.INTERVIEW_CONTENT_EVALUATION_SYSTEM_PROMPT, messages[0].content)
-        val user = messages.user
-        assertTrue(user.contains("<question>\nWhat is LRU?\n</question>"))
-        assertTrue(user.contains("<answer>\nEvicts the oldest-used entry.\n</answer>"))
-        assertTrue(user.contains("<calibration_examples>"))
-        assertTrue(user.contains("<rubric id=\"clarity-rubric\" version=\"2.1.0\">"))
-        assertFalse(user.contains("<speech_facts>"))
-        assertFalse(user.contains("words per minute"))
-    }
-
-    @Test
     fun retryAppendsThePreviousOutputAndTheErrorsWithoutChangingTheOriginal() {
         val original = communication()
         val retry = EvaluationPromptBuilder.buildRetryPrompt(original, previousOutput = "{\"bad\":1}", validationErrors = "band out of range")

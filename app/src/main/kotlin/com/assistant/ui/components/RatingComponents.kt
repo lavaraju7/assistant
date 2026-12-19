@@ -178,7 +178,7 @@ fun MeasuredValueRow(
     }
 }
 
-/** Pill-style tabs as in the mockups (Overview / Communication / Interview). */
+/** Pill-style tabs as in the mockups (Overview / Speech / Skills). */
 @Composable
 fun SegmentedTabs(
     options: List<String>,
@@ -215,10 +215,10 @@ fun SegmentedTabs(
 private fun RatingComponentsPreview() {
     AssistantTheme {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SegmentedTabs(listOf("Overview", "Communication", "Interview"), selectedIndex = 0, onSelect = {})
+            SegmentedTabs(listOf("Overview", "Speech", "Skills"), selectedIndex = 0, onSelect = {})
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BandRing("Overall", 3.6, Modifier.weight(1f))
-                BandRing("Interview", null, Modifier.weight(1f))
+                BandRing("Delivery", null, Modifier.weight(1f))
             }
             BandBar("Answer structure", 3.8, sessionCount = 4, change = 0.4)
             BandBar("Clarity", null)

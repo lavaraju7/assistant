@@ -62,5 +62,10 @@ data class SpeechReport(
      */
     val syllableRateP90: Double? = null,
     /** Live coach nudges shown while recording (P2.3, LC7); empty when none or before P2.3. */
-    val liveNudges: List<LiveNudge> = emptyList()
+    val liveNudges: List<LiveNudge> = emptyList(),
+    /**
+     * Rhythm from the speech-timing model's phone times (P3.3, SPEC.md CC9); null when that model
+     * was not used, too few vowels were timed, or the report is older than version 3.
+     */
+    val rhythm: Measured<RhythmMetrics>? = null
 )

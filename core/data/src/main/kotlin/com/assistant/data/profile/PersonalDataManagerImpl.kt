@@ -13,7 +13,6 @@ import com.assistant.domain.profile.EncryptedAudioHelper
 import com.assistant.domain.profile.ExportSummary
 import com.assistant.domain.profile.PersonalDataManager
 import com.assistant.domain.speech.AudioRetentionPolicy
-import com.assistant.domain.interview.InterviewPreferencesRepository
 import com.assistant.domain.speech.SpeechSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withContext
@@ -33,7 +32,6 @@ class PersonalDataManagerImpl @Inject constructor(
     private val database: AppDatabase,
     private val encryptedAudioHelper: EncryptedAudioHelper,
     private val speechSettingsRepository: SpeechSettingsRepository,
-    private val interviewPreferencesRepository: InterviewPreferencesRepository,
     private val coachingPackRepository: CoachingPackRepository,
     private val dispatchers: AppDispatchers
 ) : PersonalDataManager {
@@ -59,6 +57,7 @@ class PersonalDataManagerImpl @Inject constructor(
                 val reviewCardsArr = exportTable(db, "review_card")
                 val exerciseAttemptsArr = exportTable(db, "exercise_attempt")
                 val trackPreferencesArr = exportTable(db, "learning_track_preference")
+                val storiesArr = exportTable(db, "story")
 
                 val summary = ExportSummary(
                     sessionCount = sessionsArr.length(),
@@ -126,6 +125,7 @@ class PersonalDataManagerImpl @Inject constructor(
                             put("review_cards", reviewCardsArr)
                             put("exercise_attempts", exerciseAttemptsArr)
                             put("learning_track_preferences", trackPreferencesArr)
+                            put("stories", storiesArr)
                         }.toString(2)
                     )
                     writeJsonEntry(
@@ -196,7 +196,8 @@ class PersonalDataManagerImpl @Inject constructor(
                     "memory_item",
                     "review_card",
                     "exercise_attempt",
-                    "learning_track_preference"
+                    "learning_track_preference",
+                    "story"
                 )
                 for (table in personalTables) {
                     db.execSQL("DELETE FROM `$table`")
@@ -207,13 +208,13 @@ class PersonalDataManagerImpl @Inject constructor(
             encryptedAudioHelper.wipeAudioKeysAndFiles()
             File(context.filesDir, "documents").deleteRecursively()
             File(context.filesDir, "packs").deleteRecursively()
+            File(context.filesDir, "datastore/interview_settings.preferences_pb").delete() // left by versions with interviews
             coachingPackRepository.reload() // deleted packs must stop being listed (F22)
 
             speechSettingsRepository.resetFillerLexicon()
             speechSettingsRepository.setAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER)
             speechSettingsRepository.setLiveCoachLevel(LiveCoachLevel.GENTLE)
             speechSettingsRepository.setLiveCoachVibration(false)
-            interviewPreferencesRepository.reset()
 
             DomainResult.Success(Unit)
         } catch (e: CancellationException) {

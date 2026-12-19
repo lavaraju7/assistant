@@ -43,8 +43,6 @@ internal class StructuredEvaluationRunner(
         val turnId: String?,
         val recordingId: String?,
         val sessionId: String?,
-        /** Passed to skill intake only; never to the model. */
-        val topic: String? = null,
         /** Names this evaluation in failure messages, for example "evaluation". */
         val label: String,
         /** Names the stored record in failure messages, for example "assessment". */
@@ -172,7 +170,7 @@ internal class StructuredEvaluationRunner(
         val sessionId = spec.sessionId
         if (skillIntake != null && !sessionId.isNullOrBlank()) {
             try {
-                skillIntake.onAssessmentStored(record, sessionId, spec.rubric.dimensions.associate { it.key to it.name }, spec.topic)
+                skillIntake.onAssessmentStored(record, sessionId, spec.rubric.dimensions.associate { it.key to it.name })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

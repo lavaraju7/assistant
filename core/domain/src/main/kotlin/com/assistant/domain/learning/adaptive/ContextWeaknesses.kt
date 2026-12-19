@@ -53,7 +53,7 @@ object ContextWeaknesses {
                 val elsewhereMean = elsewhere.map { it.score }.average()
                 if (hereMean <= MAX_MEAN && elsewhereMean - hereMean >= MIN_GAP) {
                     result += ContextWeakness(
-                        skillId, established.getValue(skillId).name, inContext.first().first.copy(difficulty = null),
+                        skillId, established.getValue(skillId).name, inContext.first().first,
                         hereMean, elsewhereMean, here.size, sessions
                     )
                 }

@@ -1,7 +1,6 @@
 package com.assistant.domain.learning
 
-import com.assistant.domain.common.LearningTrack
-import com.assistant.domain.interview.InterviewMode
+import com.assistant.domain.common.FocusArea
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionStatus
@@ -14,7 +13,7 @@ import org.junit.Test
 
 class ProgressAggregatorTest {
 
-    private fun skill(id: String, category: SkillCategory, level: Double?) = Skill(
+    private fun skill(id: String, level: Double?, category: SkillCategory = SkillCategory.COMMUNICATION) = Skill(
         id = id, category = category, name = id, level = level, isProvisional = level == null,
         observationCount = if (level == null) 1 else 4, sessionCount = if (level == null) 1 else 2
     )
@@ -30,73 +29,82 @@ class ProgressAggregatorTest {
     @Test
     fun noDataMeansNoLevelsAndAHiddenCombinedScore() {
         val result = overview()
-        assertNull(result.communication.level)
-        assertNull(result.interview.level)
+        assertEquals(FocusArea.entries, result.areas.map { it.area })
+        assertTrue(result.areas.all { it.level == null })
         assertEquals(CombinedProgress.Hidden, result.combined)
     }
 
     @Test
     fun provisionalSkillsNeverCount() {
-        val result = overview(skills = listOf(skill("clarity", SkillCategory.COMMUNICATION, null)))
-        assertNull(result.communication.level)
-        assertEquals(1, result.communication.provisionalSkills)
+        val result = overview(skills = listOf(skill("clarity", null)))
+        val area = result.forArea(FocusArea.CLARITY_STRUCTURE)
+        assertNull(area.level)
+        assertEquals(1, area.provisionalSkills)
         assertEquals(CombinedProgress.Hidden, result.combined)
     }
 
     @Test
-    fun oneTrackWithDataGivesAProvisionalCombinedEqualToThatTrack() {
+    fun anAreasLevelIsTheMeanOfItsOwnEstablishedSkillsOnly() {
         val result = overview(skills = listOf(
-            skill("clarity", SkillCategory.COMMUNICATION, 3.0),
-            skill("grammar", SkillCategory.COMMUNICATION, 4.0)
+            skill("clarity", 3.0), skill("conciseness", 4.0), // clarity and structure
+            skill("grammar", 2.0) // language
         ))
-        assertEquals(3.5, result.communication.level!!, 0.0)
-        assertEquals(CombinedProgress.Shown(3.5, setOf(LearningTrack.COMMUNICATION), isProvisional = true), result.combined)
+        assertEquals(3.5, result.forArea(FocusArea.CLARITY_STRUCTURE).level!!, 0.0)
+        assertEquals(2.0, result.forArea(FocusArea.LANGUAGE).level!!, 0.0)
+        assertNull(result.forArea(FocusArea.STORYTELLING).level)
     }
 
     @Test
-    fun aTrackWithNoDataIsLeftOutNeverCountedAsZero() {
-        val result = overview(skills = listOf(skill("clarity", SkillCategory.COMMUNICATION, 4.0)))
-        val combined = result.combined as CombinedProgress.Shown
-        assertEquals(4.0, combined.level, 0.0)
+    fun oneAreaWithDataGivesAProvisionalCombinedEqualToThatArea() {
+        val result = overview(skills = listOf(skill("clarity", 3.0), skill("transitions", 4.0)))
+        assertEquals(CombinedProgress.Shown(3.5, setOf(FocusArea.CLARITY_STRUCTURE), isProvisional = true), result.combined)
+    }
+
+    @Test
+    fun anAreaWithNoDataIsLeftOutNeverCountedAsZero() {
+        val result = overview(skills = listOf(skill("storytelling", 4.0)))
+        assertEquals(4.0, (result.combined as CombinedProgress.Shown).level, 0.0)
     }
 
     @Test
     fun combinedIsThePriorityWeightedMean() {
-        val prefs = LearningPreferences.DEFAULT.withWeight(LearningTrack.COMMUNICATION, 60)
-        val result = overview(preferences = prefs, skills = listOf(
-            skill("clarity", SkillCategory.COMMUNICATION, 4.0),
-            skill("depth", SkillCategory.INTERVIEW_CONTENT, 2.0)
-        ))
-        // (0.6 × 4.0 + 0.4 × 2.0) = 3.2
-        assertEquals(CombinedProgress.Shown(3.2, LearningTrack.entries.toSet(), isProvisional = false), result.combined)
+        val prefs = LearningPreferences.DEFAULT.withWeight(FocusArea.CLARITY_STRUCTURE, 40) // the others get 20 each
+        val result = overview(preferences = prefs, skills = listOf(skill("clarity", 4.0), skill("storytelling", 2.0)))
+        // (40 × 4.0 + 20 × 2.0) / 60 = 3.33
+        assertEquals(
+            CombinedProgress.Shown(3.33, setOf(FocusArea.CLARITY_STRUCTURE, FocusArea.STORYTELLING), isProvisional = true),
+            result.combined
+        )
     }
 
     @Test
-    fun aDisabledTrackIsExcludedFromCombinedButStillReported() {
-        val prefs = LearningPreferences.DEFAULT.withTrackEnabled(LearningTrack.INTERVIEW, false)
-        val result = overview(preferences = prefs, skills = listOf(
-            skill("clarity", SkillCategory.COMMUNICATION, 4.0),
-            skill("depth", SkillCategory.INTERVIEW_CONTENT, 2.0)
-        ))
-        assertEquals(CombinedProgress.Shown(4.0, setOf(LearningTrack.COMMUNICATION), isProvisional = false), result.combined)
-        assertFalse(result.interview.enabled)
-        assertEquals(2.0, result.interview.level!!, 0.0)
+    fun aDisabledAreaIsExcludedFromCombinedButStillReported() {
+        val prefs = LearningPreferences.DEFAULT.withAreaEnabled(FocusArea.STORYTELLING, false)
+        val result = overview(preferences = prefs, skills = listOf(skill("clarity", 4.0), skill("storytelling", 2.0)))
+        assertEquals(CombinedProgress.Shown(4.0, setOf(FocusArea.CLARITY_STRUCTURE), isProvisional = true), result.combined)
+        assertFalse(result.forArea(FocusArea.STORYTELLING).enabled)
+        assertEquals(2.0, result.forArea(FocusArea.STORYTELLING).level!!, 0.0)
     }
 
     @Test
-    fun speechMetricsAreNeverAveragedIntoABand() {
+    fun combinedIsNotProvisionalWhenEveryEnabledAreaHasData() {
+        val prefs = LearningPreferences.DEFAULT
+            .withAreaEnabled(FocusArea.DELIVERY, false).withAreaEnabled(FocusArea.LANGUAGE, false)
+        val result = overview(preferences = prefs, skills = listOf(skill("clarity", 4.0), skill("storytelling", 2.0)))
+        assertEquals(3.0, (result.combined as CombinedProgress.Shown).level, 0.0)
+        assertFalse(result.combined.isProvisional)
+    }
+
+    @Test
+    fun speechMetricsAndOldInterviewSkillsAreNeverAveragedIntoABand() {
         val result = overview(skills = listOf(
-            skill("pace_wpm", SkillCategory.SPEECH, 150.0),
-            skill("clarity", SkillCategory.COMMUNICATION, 3.0)
+            skill("pace_wpm", 150.0, SkillCategory.SPEECH),
+            skill("articulation", 3.0),
+            skill("depth", 2.0, SkillCategory.COMMUNICATION) // not a dimension of any area
         ))
-        assertEquals(3.0, result.communication.level!!, 0.0)
-        assertEquals(1, result.communication.establishedSkills)
-    }
-
-    @Test
-    fun topicKnowledgeCountsTowardsInterview() {
-        val result = overview(skills = listOf(skill("algorithms", SkillCategory.TOPIC_KNOWLEDGE, 2.5)))
-        assertEquals(2.5, result.interview.level!!, 0.0)
+        assertEquals(3.0, result.forArea(FocusArea.DELIVERY).level!!, 0.0)
+        assertEquals(1, result.forArea(FocusArea.DELIVERY).establishedSkills)
+        assertEquals(1, result.areas.sumOf { it.establishedSkills })
     }
 
     @Test
@@ -104,58 +112,38 @@ class ProgressAggregatorTest {
         val result = overview(
             attempts = listOf(
                 ExerciseAttempt("a1", "explain_60s", completedAt = 1),
-                ExerciseAttempt("a2", "star_story", completedAt = 2)
+                ExerciseAttempt("a2", "star_story", completedAt = 2),
+                ExerciseAttempt("a3", "no_fillers", completedAt = 3)
             ),
             sessions = listOf(
                 Session("c1", SessionType.CHAT, "free_chat"),
-                Session("i1", SessionType.INTERVIEW, "technical", status = SessionStatus.COMPLETED),
-                Session("i2", SessionType.INTERVIEW, "technical", status = SessionStatus.CANCELLED),
+                Session("c2", SessionType.CHAT, "free_chat", status = SessionStatus.CANCELLED),
+                Session("i1", SessionType.INTERVIEW, "technical", status = SessionStatus.COMPLETED), // old: not counted
                 Session("p1", SessionType.PRACTICE, "explain_60s", status = SessionStatus.COMPLETED)
             )
         )
-        assertEquals(2, result.communication.activitiesCompleted) // explain_60s + chat
-        assertEquals(2, result.interview.activitiesCompleted) // star_story + completed interview
-        assertNull("practice alone measures nothing", result.communication.level)
+        assertEquals(1, result.forArea(FocusArea.CLARITY_STRUCTURE).activitiesCompleted)
+        assertEquals(1, result.forArea(FocusArea.STORYTELLING).activitiesCompleted)
+        assertEquals(1, result.forArea(FocusArea.DELIVERY).activitiesCompleted)
+        assertEquals(1, result.forArea(FocusArea.LANGUAGE).activitiesCompleted) // the chat
+        assertTrue("practice alone measures nothing", result.areas.all { it.level == null })
         assertEquals(CombinedProgress.Hidden, result.combined)
     }
 
     @Test
-    fun interviewByModeUsesOnlyThatModesSessionsAndItsOwnProvisionalRule() {
-        val sessions = listOf(
-            Session("t1", SessionType.INTERVIEW, "technical"),
-            Session("t2", SessionType.INTERVIEW, "technical"),
-            Session("b1", SessionType.INTERVIEW, "behavioural")
-        )
-        fun obs(id: String, session: String, score: Double) =
-            SkillObservation(id, "depth", session, score, timestamp = id.hashCode().toLong(), evidence = "q")
-        val observations = listOf(obs("o1", "t1", 2.0), obs("o2", "t1", 2.0), obs("o3", "t2", 2.0), obs("o4", "b1", 5.0))
-
-        val byMode = overview(
-            skills = listOf(skill("depth", SkillCategory.INTERVIEW_CONTENT, 2.75)),
-            observations = observations,
-            sessions = sessions
-        ).interviewByMode.associateBy { it.mode }
-
-        assertEquals(2.0, byMode.getValue(InterviewMode.TECHNICAL).level!!, 0.0)
-        assertEquals(2, byMode.getValue(InterviewMode.TECHNICAL).sessionsAssessed)
-        assertNull("one behavioural answer is not enough", byMode.getValue(InterviewMode.BEHAVIOURAL).level)
-        assertNull(byMode.getValue(InterviewMode.SCENARIO).level)
-    }
-
-    @Test
-    fun sessionsAssessedCountsDistinctSessionsWithObservationsInTheTrack() {
+    fun sessionsAssessedCountsDistinctSessionsWithObservationsInTheArea() {
         val observations = listOf(
             SkillObservation("o1", "clarity", "s1", 3.0, 1, "q"),
             SkillObservation("o2", "clarity", "s1", 3.0, 2, "q"),
             SkillObservation("o3", "clarity", "s2", 3.0, 3, "q"),
-            SkillObservation("o4", "depth", "s3", 3.0, 4, "q")
+            SkillObservation("o4", "storytelling", "s3", 3.0, 4, "q")
         )
         val result = overview(
-            skills = listOf(skill("clarity", SkillCategory.COMMUNICATION, 3.0), skill("depth", SkillCategory.INTERVIEW_CONTENT, null)),
+            skills = listOf(skill("clarity", 3.0), skill("storytelling", null)),
             observations = observations
         )
-        assertEquals(2, result.communication.sessionsAssessed)
-        assertEquals(1, result.interview.sessionsAssessed)
-        assertTrue(result.communication.hasData)
+        assertEquals(2, result.forArea(FocusArea.CLARITY_STRUCTURE).sessionsAssessed)
+        assertEquals(1, result.forArea(FocusArea.STORYTELLING).sessionsAssessed)
+        assertTrue(result.forArea(FocusArea.CLARITY_STRUCTURE).hasData)
     }
 }

@@ -249,14 +249,14 @@ class ProgressViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals(2, state.communicationSkills.size)
+        assertEquals(2, state.skills.size)
 
-        val clarityHistory = state.communicationSkills.find { it.skill.id == "clarity" }
+        val clarityHistory = state.skills.find { it.skill.id == "clarity" }
         assertNotNull(clarityHistory)
         assertTrue(clarityHistory!!.skill.isProvisional)
         assertNull(clarityHistory.skill.level) // Null level per Hard Rule 6
 
-        val concisenessHistory = state.communicationSkills.find { it.skill.id == "conciseness" }
+        val concisenessHistory = state.skills.find { it.skill.id == "conciseness" }
         assertNotNull(concisenessHistory)
         assertFalse(concisenessHistory!!.skill.isProvisional)
         assertEquals(4.2, concisenessHistory.skill.level!!, 0.01)
@@ -314,20 +314,20 @@ class ProgressViewModelTest {
         val zone = java.time.ZoneId.of("Asia/Kolkata")
         fun at(day: Int, hour: Int, minute: Int = 0) =
             java.time.LocalDateTime.of(2026, 12, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
-        // Drills yesterday and today (60 s each), and a 20-minute interview yesterday.
+        // Drills yesterday and today (60 s each), and a 20-minute chat yesterday.
         learningRepository.attemptsState.value = listOf(
             ExerciseAttempt("a1", "explain_60s", completedAt = at(9, 9)),
             ExerciseAttempt("a2", "explain_60s", completedAt = at(10, 9))
         )
-        val interview = com.assistant.domain.session.Session(
-            "i1", com.assistant.domain.session.SessionType.INTERVIEW, "technical",
+        val chat = com.assistant.domain.session.Session(
+            "i1", com.assistant.domain.session.SessionType.CHAT, "free_chat",
             startedAt = at(9, 10), endedAt = at(9, 10, 20)
         )
         val sessions = object : com.assistant.domain.session.SessionRepository {
-            override fun getAllSessions() = kotlinx.coroutines.flow.flowOf(listOf(interview))
+            override fun getAllSessions() = kotlinx.coroutines.flow.flowOf(listOf(chat))
             override fun getTurnsForSession(sessionId: String) =
                 kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.session.Turn>())
-            override suspend fun getSession(id: String) = interview.takeIf { it.id == id }
+            override suspend fun getSession(id: String) = chat.takeIf { it.id == id }
             override suspend fun getTurn(id: String): com.assistant.domain.session.Turn? = null
             override suspend fun saveSession(session: com.assistant.domain.session.Session) = Unit
             override suspend fun saveTurn(turn: com.assistant.domain.session.Turn) = Unit
@@ -345,7 +345,7 @@ class ProgressViewModelTest {
         val stats = viewModel.uiState.value.practiceStats
         assertEquals(
             com.assistant.domain.learning.PracticeStatsCalculator.stats(
-                listOf(interview), learningRepository.attemptsState.value, at(10, 18), zone
+                listOf(chat), learningRepository.attemptsState.value, at(10, 18), zone
             ),
             stats
         )
@@ -364,7 +364,7 @@ class ProgressViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(ProgressTab.OVERVIEW, state.selectedTab)
         assertEquals(com.assistant.domain.learning.CombinedProgress.Hidden, state.overview!!.combined)
-        assertNull(state.overview!!.communication.level)
+        assertNull(state.overview!!.forArea(com.assistant.domain.common.FocusArea.CLARITY_STRUCTURE).level)
         assertNull(state.changes!!.combined)
         assertTrue(state.recentImprovements.isEmpty())
     }
@@ -379,31 +379,30 @@ class ProgressViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertNull(state.overview!!.communication.level)
-        assertEquals(1, state.overview!!.communication.provisionalSkills)
+        assertNull(state.overview!!.forArea(com.assistant.domain.common.FocusArea.CLARITY_STRUCTURE).level)
+        assertEquals(1, state.overview!!.forArea(com.assistant.domain.common.FocusArea.CLARITY_STRUCTURE).provisionalSkills)
         assertEquals(com.assistant.domain.learning.CombinedProgress.Hidden, state.overview!!.combined)
     }
 
     @Test
-    fun testFullStateSplitsWeaknessesByTrackAndListsImprovingSkills() = runTest(testDispatcher) {
+    fun testFullStateCombinesAreasAndListsImprovingSkills() = runTest(testDispatcher) {
         learningRepository.skillsState.value = listOf(
             Skill("clarity", SkillCategory.COMMUNICATION, "Clarity", level = 3.0, isProvisional = false,
                 observationCount = 6, sessionCount = 3, trend = SkillTrend.IMPROVING),
-            Skill("depth", SkillCategory.INTERVIEW_CONTENT, "Depth", level = 2.0, isProvisional = false,
+            Skill("storytelling", SkillCategory.COMMUNICATION, "Storytelling", level = 2.0, isProvisional = false,
                 observationCount = 4, sessionCount = 2)
         )
         learningRepository.memoryItemsState.value = listOf(
             MemoryItem("m1", MemoryItemType.RECURRING_MISTAKE, MemoryItemStatus.CONFIRMED, "Watch clarity", "clarity", 1, 1),
-            MemoryItem("m2", MemoryItemType.RECURRING_MISTAKE, MemoryItemStatus.CONFIRMED, "Watch depth", "depth", 1, 1)
+            MemoryItem("m2", MemoryItemType.RECURRING_MISTAKE, MemoryItemStatus.CONFIRMED, "Watch storytelling", "storytelling", 1, 1)
         )
         viewModel = ProgressViewModel(recordingRepository, learningRepository)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         val combined = state.overview!!.combined as com.assistant.domain.learning.CombinedProgress.Shown
-        assertEquals(2.5, combined.level, 0.001) // 50/50 default split of 3.0 and 2.0
-        assertEquals(listOf("m1"), state.communicationMistakes.map { it.id })
-        assertEquals(listOf("m2"), state.interviewMistakes.map { it.id })
+        assertEquals(2.5, combined.level, 0.001) // the default equal split of 3.0 and 2.0 (two areas have data)
+        assertEquals(listOf("m1", "m2"), state.recurringMistakes.map { it.id }.sorted())
         assertEquals(listOf("clarity"), state.recentImprovements.map { it.id })
     }
 
@@ -411,26 +410,26 @@ class ProgressViewModelTest {
     fun testSelectingATabKeepsItAcrossRecomputes() = runTest(testDispatcher) {
         viewModel = ProgressViewModel(recordingRepository, learningRepository)
         advanceUntilIdle()
-        viewModel.selectTab(ProgressTab.INTERVIEW)
+        viewModel.selectTab(ProgressTab.SKILLS)
         learningRepository.attemptsState.value = listOf(ExerciseAttempt("a", "explain_60s", completedAt = 1))
         advanceUntilIdle()
-        assertEquals(ProgressTab.INTERVIEW, viewModel.uiState.value.selectedTab)
+        assertEquals(ProgressTab.SKILLS, viewModel.uiState.value.selectedTab)
     }
 
-    // --- M11 Task 5: track screen ---
+    // --- M11 Task 5: area screen ---
 
     @Test
-    fun testTrackTabIsIndependentOfTheDashboardTabAndSurvivesRecomputes() = runTest(testDispatcher) {
+    fun testAreaTabIsIndependentOfTheDashboardTabAndSurvivesRecomputes() = runTest(testDispatcher) {
         viewModel = ProgressViewModel(recordingRepository, learningRepository)
         advanceUntilIdle()
-        viewModel.selectTab(ProgressTab.COMMUNICATION)
-        viewModel.selectTrackTab(TrackTab.SKILLS)
+        viewModel.selectTab(ProgressTab.SPEECH)
+        viewModel.selectAreaTab(AreaTab.SKILLS)
         learningRepository.attemptsState.value = listOf(ExerciseAttempt("a", "explain_60s", completedAt = 1))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals(TrackTab.SKILLS, state.selectedTrackTab)
-        assertEquals(ProgressTab.COMMUNICATION, state.selectedTab)
+        assertEquals(AreaTab.SKILLS, state.selectedAreaTab)
+        assertEquals(ProgressTab.SPEECH, state.selectedTab)
     }
 
     @Test
@@ -478,21 +477,8 @@ class ProgressViewModelTest {
             override suspend fun deleteSession(id: String) = Unit
             override suspend fun clearAll() = Unit
         }
-        val noAssessments = object : com.assistant.domain.evaluation.EvaluationRepository {
-            override suspend fun saveAssessment(record: com.assistant.domain.evaluation.AssessmentRecord, recordingId: String?, sessionId: String?) =
-                com.assistant.domain.common.DomainResult.Success(Unit)
-            override suspend fun getAssessment(id: String): com.assistant.domain.evaluation.AssessmentRecord? = null
-            override suspend fun getAssessmentsForRecording(recordingId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
-            override fun observeAssessmentsForRecording(recordingId: String) =
-                kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
-            override suspend fun getAssessmentsForTurn(turnId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
-            override fun observeAssessmentsForTurn(turnId: String) =
-                kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
-            override suspend fun deleteAssessment(id: String) = com.assistant.domain.common.DomainResult.Success(Unit)
-        }
         val insights = com.assistant.domain.learning.adaptive.LearningInsightsUseCase(
-            learningRepository, noSessions, noAssessments, recordingRepository,
-            com.assistant.domain.learning.SkillIntake(learningRepository)
+            learningRepository, noSessions, recordingRepository
         )
 
         viewModel = ProgressViewModel(recordingRepository, learningRepository, noSessions, null, insights)
