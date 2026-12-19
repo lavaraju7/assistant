@@ -1,6 +1,8 @@
 package com.assistant.feature.setup
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -218,6 +220,35 @@ private fun MicTestCard(canTest: Boolean) {
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+    }
+}
+
+/** The setup panel as its own screen: where Home's "a model is missing" line leads (PLAN.md U1e). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SetupScreen(onNavigateBack: () -> Unit, onOpenModelManager: () -> Unit) {
+    androidx.compose.material3.Scaffold(
+        topBar = {
+            com.assistant.ui.components.GradientTopBar(
+                title = stringResource(R.string.setup_screen_title),
+                brush = com.assistant.ui.theme.AssistantGradients.brand,
+                onBack = onNavigateBack
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(stringResource(R.string.setup_screen_intro), style = MaterialTheme.typography.bodyMedium)
+            SetupPanel()
+            androidx.compose.material3.TextButton(onClick = onOpenModelManager, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.setup_choose_models))
             }
         }
     }

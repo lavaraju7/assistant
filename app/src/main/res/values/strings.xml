@@ -11,7 +11,9 @@
     <string name="onboarding_name_label">Your Name</string>
     <string name="onboarding_goals_label">Primary goal (for example, speak with more confidence at work)</string>
     <string name="onboarding_continue">Continue</string>
-    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_get_started">Go to Home</string>
+    <string name="onboarding_take_starting_check">Take the starting check</string>
+    <string name="onboarding_first_exercise">Try a short exercise first</string>
     <!-- Learning priorities (M10 Task 8, SPEC.md H1) -->
     <string name="priorities_title">Learning priorities</string>
     <string name="priorities_subtitle">Choose what to work on and how much. You can change this any time; your history is kept.</string>
@@ -755,6 +757,9 @@
     <string name="mic_test_instruction">Tap the microphone, say a short sentence, then tap stop. If the words look right, the microphone and the speech model work. Nothing is saved.</string>
     <string name="mic_test_waiting">The words will appear here.</string>
     <string name="mic_test_works">That is what I heard, so your microphone works.</string>
+    <string name="setup_screen_title">Set up models</string>
+    <string name="setup_choose_models">Choose models myself</string>
+    <string name="setup_screen_intro">Vaagmi runs on this phone. Install the recommended models once, over Wi-Fi; after that nothing you say or type leaves the phone.</string>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>

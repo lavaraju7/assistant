@@ -70,6 +70,7 @@ object Destinations {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val MODELS = "models"
+    const val SETUP = "setup"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
     const val PRACTICE = "practice?exerciseId={exerciseId}&storyId={storyId}&interruptedTake={interruptedTake}"
@@ -99,6 +100,20 @@ object Destinations {
     const val REPLAY = "replay/{recordingId}"
     const val CHAT = "chat?sessionId={sessionId}"
     const val EVALUATION = "evaluation?recordingId={recordingId}&turnId={turnId}"
+
+    /**
+     * Where first-time setup ends (PLAN.md U1e): Home, the starting check, or the shortest exercise of
+     * the built-in communication pack.
+     */
+    fun afterSetupRoute(next: com.assistant.domain.setup.AfterSetup): String = when (next) {
+        com.assistant.domain.setup.AfterSetup.HOME -> HOME
+        com.assistant.domain.setup.AfterSetup.BASELINE -> BASELINE
+        com.assistant.domain.setup.AfterSetup.FIRST_EXERCISE -> practiceRoute(
+            com.assistant.domain.setup.FirstPractice.shortestExercise(
+                com.assistant.domain.evaluation.BuiltInPacks.COMMUNICATION_MASTERY_PACK.exercises
+            )?.id
+        )
+    }
 
     /** With [storyId] the recording is a telling of that story (P3.2). */
     /** Practice with a recording whose analysis the app being killed cut short (PLAN.md U2d). */
@@ -189,8 +204,8 @@ fun AppNavHost(
             val viewModel: OnboardingViewModel = hiltViewModel()
             OnboardingScreen(
                 viewModel = viewModel,
-                onFinished = {
-                    navController.navigate(Destinations.HOME) {
+                onFinished = { next ->
+                    navController.navigate(Destinations.afterSetupRoute(next)) {
                         popUpTo(Destinations.ONBOARDING) { inclusive = true }
                     }
                 }
@@ -206,8 +221,8 @@ fun AppNavHost(
                 // If not onboarded yet, redirect to Onboarding
                 OnboardingScreen(
                     viewModel = onboardingViewModel,
-                    onFinished = {
-                        navController.navigate(Destinations.HOME) {
+                    onFinished = { next ->
+                        navController.navigate(Destinations.afterSetupRoute(next)) {
                             popUpTo(Destinations.ONBOARDING) { inclusive = true }
                         }
                     }
@@ -215,7 +230,8 @@ fun AppNavHost(
             } else {
                 HomeScreen(
                     viewModel = homeViewModel,
-                    onNavigateToModels = { navController.navigate(Destinations.MODELS) },
+                    // The missing-model line opens setup, which installs what is missing (PLAN.md U1e).
+                    onNavigateToModels = { navController.navigate(Destinations.SETUP) },
                     onNavigateToSettings = { navController.navigate(Destinations.SETTINGS) },
                     onNavigateToProfile = { navController.navigate(Destinations.PROFILE) },
                     onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
@@ -308,6 +324,13 @@ fun AppNavHost(
                 onNavigateToEvaluation = { turnId ->
                     navController.navigate(Destinations.evaluationRoute(turnId = turnId))
                 }
+            )
+        }
+
+        composable(Destinations.SETUP) {
+            com.assistant.feature.setup.SetupScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenModelManager = { navController.navigate(Destinations.MODELS) }
             )
         }
 

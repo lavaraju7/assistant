@@ -48,7 +48,7 @@ import com.assistant.ui.components.readableContentWidth
 @Composable
 fun OnboardingScreen(
     viewModel: OnboardingViewModel,
-    onFinished: () -> Unit,
+    onFinished: (com.assistant.domain.setup.AfterSetup) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -120,8 +120,21 @@ fun OnboardingScreen(
                         Text(stringResource(R.string.onboarding_continue))
                     }
                 } else {
+                    // Setup ends by choosing a first step (PLAN.md U1e); models can still be installed later.
                     Button(
-                        onClick = { viewModel.completeOnboarding(onFinished) },
+                        onClick = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.BASELINE) } },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.onboarding_take_starting_check))
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.FIRST_EXERCISE) } },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) {
+                        Text(stringResource(R.string.onboarding_first_exercise))
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.HOME) } },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(R.string.onboarding_get_started))

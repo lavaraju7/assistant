@@ -42,6 +42,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U1b device check (rules only; the screen is U1c): `DeviceChecks.check` picks the recommended set (chat, speech recognition, VAD, embedding) from the catalog, leaves out installed models and models the device's memory cannot run, sums the peak download (an archive counts with what is extracted from it) plus a 256 MiB free-space margin, and returns typed issues (`NotEnoughSpace` with the bytes missing, `CannotRun`) with what works now and after the install | 2026-12-19 | `DeviceCheckTest` (14) |
 | U1c setup screen: onboarding's last step now has `SetupPanel` in place of the text-only model note: the recommended set with its total size, one Install (Wi-Fi only unless turned off, nothing starts until tapped), each model's steps (download, check) with progress, retry and cancel, an error panel with the bytes missing and what still works when space is short, and a model the phone's memory cannot run is not downloaded. A killed app now resumes a multi-file download: parts the system still knows are followed, lost parts are started again | 2026-12-19 | `SetupViewModelTest` (11), `ModelInstallerTest` (+3 for resume, 1 replaced); lint; fresh install, interrupted download, failed checksum and storage-full behaviour on a device pending |
 | U1d microphone and speech test: the setup step has a "Test your microphone" card (after the speech model is installed) that uses the same dictation mic as every field: say a sentence, see the words, nothing saved; a denied permission opens the same Settings dialog, a silent or busy microphone gets the plain message already written | 2026-12-19 | `SetupViewModelTest` (+1); lint; permission denied and no-microphone cases on a device pending |
+| U1e first practice: setup now ends by choosing a first step (the starting check, the shortest built-in exercise, or Home) and Home's "a model is missing" button opens a new Set up models screen (the same panel as onboarding, with a link to Model Manager) | 2026-12-19 | `FirstPracticeTest` (5), `AfterSetupRouteTest` (4); lint; the flow on a device pending |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -153,5 +154,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U1e, first practice (PLAN.md step 15): setup ends in the baseline or a first short exercise, and Home's "model unavailable" line opens setup.
+1. U4a, exercise labels (PLAN.md step 16): each activity gets a situation and a difficulty as data in the catalog; a test checks every activity is labelled.
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.
