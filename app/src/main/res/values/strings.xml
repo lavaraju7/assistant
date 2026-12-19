@@ -675,6 +675,11 @@
     <string name="analytics_pace_consistent">Consistent pace (CV: %1$s)</string>
     <string name="analytics_pace_moderate">Moderate pace variation (CV: %1$s)</string>
     <string name="analytics_pace_variable">Variable pace (CV: %1$s)</string>
+    <!-- Retake (PLAN.md U2e-1) -->
+    <string name="practice_retake_title">Record this again?</string>
+    <string name="practice_retake_body">Your current take is deleted from this phone. Keep it if you want to listen to it or analyse it first.</string>
+    <string name="practice_retake_discard">Delete and record again</string>
+    <string name="practice_retake_keep">Keep this take</string>
     <!-- Analysis cut short by the app closing (PLAN.md U2d) -->
     <string name="home_interrupted_title">A recording was not analysed</string>
     <string name="home_interrupted_body">The app closed while it was analysing your recording from %1$s. The recording is safe on this phone; analyse it now or delete it.</string>

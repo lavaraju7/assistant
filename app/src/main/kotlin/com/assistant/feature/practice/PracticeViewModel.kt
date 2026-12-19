@@ -100,7 +100,9 @@ data class PracticeUiState(
     /** The story-bank story being told (P3.2), saved with the attempt; null for ordinary practice. */
     val storyId: String? = null,
     /** That story's title, shown above the prompt. */
-    val storyTitle: String? = null
+    val storyTitle: String? = null,
+    /** "Record again" was tapped with a take on hand: ask before throwing it away (PLAN.md U2e-1). */
+    val confirmRetake: Boolean = false
 ) {
     /** A baseline task, a story telling or a read-aloud check is fixed: changing it would break its link. */
     val canChangeExercise: Boolean
@@ -556,6 +558,40 @@ class PracticeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * "Record again". A take that is stopped and not analysed would be lost, so the user is asked
+     * first; the take stays ready to play and analyse until [confirmRetake] (UX redesign 3.4).
+     */
+    fun requestRetake() {
+        val state = _uiState.value
+        if (state.recordingState == RecordingState.STOPPED && state.lastRecordingUri != null) {
+            _uiState.update { it.copy(confirmRetake = true) }
+        } else {
+            resetRecording()
+        }
+    }
+
+    fun cancelRetake() {
+        _uiState.update { it.copy(confirmRetake = false) }
+    }
+
+    /**
+     * The user chose to discard the take. Its encrypted file is deleted, unless it was analysed:
+     * then it belongs to a saved recording, which Recordings manages.
+     */
+    fun confirmRetake() {
+        val state = _uiState.value
+        val uri = state.lastRecordingUri
+        val unsaved = uri != null && state.analyzedRecordingId == null && !state.isAnalyzing
+        resetRecording()
+        if (unsaved) {
+            (applicationScope ?: viewModelScope).launch(dispatchers.io) {
+                java.io.File(uri!!).delete()
+                pendingAnalyses?.markFinished(uri)
+            }
+        }
+    }
+
     fun resetRecording() {
         recordingJob?.cancel()
         recordingJob = null
@@ -573,6 +609,7 @@ class PracticeViewModel @Inject constructor(
                 analyzedRecordingId = null,
                 analysisStages = null,
                 isAnalyzing = false,
+                confirmRetake = false,
                 errorMessage = null
             )
         }

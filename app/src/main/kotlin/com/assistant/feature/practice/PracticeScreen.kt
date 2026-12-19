@@ -142,7 +142,9 @@ fun PracticeScreen(
         onPause = { viewModel.pauseRecording() },
         onResume = { viewModel.resumeRecording() },
         onStop = { viewModel.stopRecording() },
-        onReset = { viewModel.resetRecording() },
+        onReset = { viewModel.requestRetake() },
+        onConfirmRetake = { viewModel.confirmRetake() },
+        onCancelRetake = { viewModel.cancelRetake() },
         onSelectExercise = { viewModel.selectExercise(it) },
         onConsent = {
             viewModel.grantConsent(
@@ -195,8 +197,25 @@ fun PracticeContent(
     onSeekAudio: (Long) -> Unit = {},
     onStopAudio: () -> Unit = {},
     onAnalyzeRecording: () -> Unit = {},
+    onConfirmRetake: () -> Unit = {},
+    onCancelRetake: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    if (uiState.confirmRetake) {
+        AlertDialog(
+            onDismissRequest = onCancelRetake,
+            title = { Text(stringResource(R.string.practice_retake_title)) },
+            text = { Text(stringResource(R.string.practice_retake_body)) },
+            confirmButton = {
+                TextButton(onClick = onConfirmRetake) {
+                    Text(stringResource(R.string.practice_retake_discard), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelRetake) { Text(stringResource(R.string.practice_retake_keep)) }
+            }
+        )
+    }
     var showExercisePicker by remember { mutableStateOf(false) }
 
     Scaffold(

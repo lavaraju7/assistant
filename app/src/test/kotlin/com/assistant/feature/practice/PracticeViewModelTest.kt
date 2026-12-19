@@ -521,6 +521,64 @@ class PracticeViewModelTest {
         assertEquals(RecordingState.IDLE, viewModel.uiState.value.recordingState)
     }
 
+    private suspend fun kotlinx.coroutines.test.TestScope.stoppedTake() {
+        viewModel = createViewModel(pendingAnalyses = pendingStore())
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.stopRecording()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun recordAgainAsksFirstAndKeepingTheTakeChangesNothing() = runTest(testDispatcher) {
+        stoppedTake()
+        val uri = viewModel.uiState.value.lastRecordingUri!!
+
+        viewModel.requestRetake()
+        assertTrue(viewModel.uiState.value.confirmRetake)
+        viewModel.cancelRetake()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.confirmRetake)
+        assertEquals(RecordingState.STOPPED, state.recordingState)
+        assertEquals(uri, state.lastRecordingUri)
+        assertTrue(File(uri).exists())
+    }
+
+    @Test
+    fun confirmingARetakeDeletesTheUnsavedTakeFile() = runTest(testDispatcher) {
+        stoppedTake()
+        val uri = viewModel.uiState.value.lastRecordingUri!!
+        assertTrue(File(uri).exists())
+
+        viewModel.requestRetake()
+        viewModel.confirmRetake()
+        advanceUntilIdle()
+
+        assertEquals(RecordingState.IDLE, viewModel.uiState.value.recordingState)
+        assertEquals(null, viewModel.uiState.value.lastRecordingUri)
+        assertFalse("the discarded take must not stay on disk", File(uri).exists())
+    }
+
+    @Test
+    fun aRetakeAfterAnalysisKeepsTheSavedRecordingsAudio() = runTest(testDispatcher) {
+        stoppedTake()
+        val uri = viewModel.uiState.value.lastRecordingUri!!
+        viewModel.analyzeRecording { }
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.analyzedRecordingId)
+
+        viewModel.confirmRetake()
+        advanceUntilIdle()
+
+        assertTrue("the analysed recording still owns its audio", File(uri).exists())
+    }
+
     @Test
     fun aFailedAnalysisShowsWhichStepFailed() = runTest(testDispatcher) {
         viewModel = createViewModel()
