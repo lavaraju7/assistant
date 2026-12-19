@@ -8,7 +8,6 @@ import com.assistant.domain.baseline.LoadBaselineUseCase
 import com.assistant.domain.baseline.BaselineProgress
 import com.assistant.domain.learning.LearningRepository
 import com.assistant.domain.lens.LanguageProfileRepository
-import com.assistant.domain.lens.TendencyCheck
 import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.R
@@ -96,9 +95,7 @@ class BaselineViewModel @Inject constructor(
                     val name = communication.knownNativeLanguage?.name
                     if (languageProfile == null || name == null) null else NativeLanguageHint(
                         languageName = name,
-                        dimensionKeys = languageProfile.tendencies
-                            .filter { it.check == TendencyCheck.AI_LANGUAGE }
-                            .flatMap { it.relatedDimensions }.toSet()
+                        dimensionKeys = languageProfile.aiDimensionKeys()
                     )
                 } catch (e: CancellationException) {
                     throw e

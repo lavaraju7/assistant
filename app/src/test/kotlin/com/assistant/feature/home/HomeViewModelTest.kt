@@ -237,5 +237,8 @@ class HomeViewModelTest {
         val rec = (vm.uiState.value.recommendation as RecommendationResult.Recommended).recommendation
         assertEquals("drill:no_fillers", rec.activity.id)
         assertEquals(com.assistant.domain.learning.RecommendationReason.PlanItem("fillers", measured = true), rec.reason)
+        // Home also carries today's plan and the weakness items (P3.5, HP2 and HP3).
+        assertEquals("fillers", vm.uiState.value.weaknessPlan!!.open.single().key)
+        assertTrue(vm.uiState.value.todayPlan!!.items.isNotEmpty())
     }
 }

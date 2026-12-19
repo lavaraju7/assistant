@@ -50,7 +50,14 @@ data class LanguageProfile(
     /** A short, honest note on what the evidence covers. */
     val about: String,
     val tendencies: List<LanguageTendency>
-)
+) {
+    /**
+     * The skill keys this profile's AI-judged tendencies relate to. An AI weakness in one of them
+     * may carry the "possible native-language influence" tag (SPEC.md CC8e, CC11).
+     */
+    fun aiDimensionKeys(): Set<String> =
+        tendencies.filter { it.check == TendencyCheck.AI_LANGUAGE }.flatMap { it.relatedDimensions }.toSet()
+}
 
 /** Source of the shipped language profiles (ARCHITECTURE.md section 3 style port). */
 interface LanguageProfileRepository {

@@ -32,6 +32,12 @@ class LensTest {
 
     private fun invalid(p: LanguageProfile) = LanguageProfileValidator.validate(p) as LanguageProfileValidation.Invalid
 
+    @Test
+    fun theAiDimensionKeysAreThoseOfTheAiTendenciesOnly() {
+        assertEquals(setOf("grammar"), profile.aiDimensionKeys())
+        assertEquals(emptySet<String>(), profile.copy(tendencies = profile.tendencies.filter { it.check != TendencyCheck.AI_LANGUAGE }).aiDimensionKeys())
+    }
+
     // --- validator ---
 
     @Test

@@ -942,4 +942,21 @@
     <string name="wp_review_intro">Compared with your baseline. Measured items use your recordings; AI items change only when your established skill level does.</string>
     <string name="wp_review_row">%1$s: baseline %2$s, now %3$s. %4$s.</string>
     <string name="wp_review_nodata">not enough data</string>
+    <!-- P3.5 Home and Progress (SPEC.md CC11) -->
+    <string name="home_plan_title">Today\'s plan</string>
+    <string name="home_plan_minutes">about %1$d min</string>
+    <string name="home_weak_now">Now %1$s. %2$s</string>
+    <string name="home_weak_nodata">Not enough data yet. %1$s</string>
+    <string name="home_weak_all_done">Every weakness from your baseline is done. Repeat the baseline to look for new ones.</string>
+    <string name="home_stories_title">Your stories</string>
+    <string name="prog_base_title">Baseline to now</string>
+    <string name="prog_base_intro">Your weaknesses from the baseline, and where each stands now.</string>
+    <string name="prog_base_measured">Measured from your recordings</string>
+    <string name="prog_base_ai">AI opinion</string>
+    <string name="prog_base_ai_note">Changes only when your established skill level does, never from one review.</string>
+    <string name="prog_base_none_measured">The baseline found no measured weakness.</string>
+    <string name="prog_base_none_ai">The baseline found no AI-judged weakness, or there was too little to say.</string>
+    <string name="prog_base_row">Baseline %1$s · now %2$s · %3$s</string>
+    <string name="prog_base_row_nodata">Baseline %1$s · now: not enough data · %2$s</string>
+    <string name="prog_base_done">Done: held on separate days</string>
 </resources>

@@ -702,7 +702,7 @@ P2.6 was planned and approved on 2026-12-08 (decisions 70–77), then removed fr
 - **Retrieval fixes and attribution** (Task 2, commit `7e89dcb`): retrieval searches only `READY` documents embedded with the installed embedding model (`domain.knowledge.RetrievalEligibility`); keyword hits outside those chunks are dropped; sources name their document; library cards show "Needs re-index". Built and unit-tested; *pending device verification*.
 - **Metadata and measured quality** (Task 3, commit `c0c4522`): schema 7 adds `document.metadata_json` and `document.quality_json`; parsers read title, author and date where the format has them; `DocumentQuality` counts measured facts at index time. Stored but **not shown on any screen**. Built and unit-tested; the 6→7 migration test and PDF metadata are *pending device verification*.
 
-## Phase 3 — Vaagmi becomes a communication coach (approved 2026-12-19; P3.0–P3.4 built, P3.5 not started)
+## Phase 3 — Vaagmi becomes a communication coach (approved 2026-12-19; P3.0–P3.5 built (Phase 3 milestones complete))
 
 Owner request 2026-12-19: strip out everything about interviews; make the app a complete communication app: better communication, storytelling, understanding the user's communication weaknesses, a plan to break them that adapts daily to performance, and an understanding of how the user's native language shapes their spoken English.
 
@@ -884,6 +884,42 @@ Built as listed (decisions WP1–WP8 accepted as recommended), with these points
 - **The weekly review is stateless**: shown whenever the baseline is at least seven days old, not once a week.
 - **Home** also passes the open items to the ranker, so its single recommendation names "Your plan: fillers (measured)" when an item decides it; no Home layout change (P3.5).
 - Plan items do not need the speech-timing aligner: fillers and pace come from the ordinary speech report.
+
+### P3.5 Home and Progress redesign: where we start (found 2026-12-19 reading code)
+
+- **Home** shows, top to bottom: header, a first-time setup card, the baseline card (always, in some state), **one** recommended activity ("Today"), a link to the plan, a progress summary, and a "continue" card. It knows nothing of the weakness items, today's other planned activities, stories or the lens.
+- **Progress** has an Overview, a Speech tab (measured trends) and a Skills tab (AI-judged), plus per-area screens. Measured and AI are already kept apart, but nothing compares **baseline to now**, and no AI item carries a native-language tag.
+- **Practice tab and Recommended drills** already got the baseline, story bank and lens rows (P3.1–P3.3) and the "Your plan" tag (P3.4); the activity catalog is already the new one.
+- The owner has **no mockups for this milestone** (2026-12-19), so this is a layout proposal built from existing pieces. It adds no data, model or storage.
+
+### P3.5 decisions (accepted 2026-12-19, all as recommended: "Accept all and build"; no owner mockups)
+
+| # | Question | Recommendation |
+|---|----------|----------------|
+| HP1 | Home order | Header; setup card (first time only); **Today** (the recommended activity, unchanged: it carries the model-missing and blocked states); **Today's plan** (new); **Your weaknesses** (new); baseline card **only when there is no baseline or a repeat is due**; story bank row; progress summary; continue card. |
+| HP2 | Today's plan on Home | Up to three of today's planned activities, from the same plan as the Your plan screen: title, minutes, done tick for practice recorded today, and the plan reason. A total of planned minutes and a link to the full plan. Hidden when nothing is planned. The Today card stays the single "start now" button, so the model-missing logic is not duplicated. |
+| HP3 | Your weaknesses on Home | The open plan items, each as a line with its name, **now against target** with a thin bar (gap to target, full = no progress), a "Measured" or "AI opinion" label, and "not enough data yet" when there is no current value. Tapping opens Your plan. Without a baseline this card is not shown (the baseline card is). |
+| HP4 | Story bank | One row, "Your stories", opening the story bank, between the plan and progress. No count or suggestion (no new data). |
+| HP5 | Progress: baseline to now | A card at the top of Progress Overview, only with a baseline: **Measured from your recordings** (fillers, pace) and, separate and labelled **AI opinion**, the AI-judged items, each as baseline, now, target and status. AI items whose skill a language profile relates to carry the tag "possible native-language influence" (as on the Baseline screen). Items with too little data say so. Done items are listed as done. |
+| HP6 | Practice tab and Recommended drills | **No change**: they already carry the new rows and the plan tag. |
+
+### P3.5 task list (once HP1–HP6 are settled)
+
+1. Docs: SPEC CC11 (what Home and Progress show), ARCHITECTURE decision 106, PLAN result, PROGRESS.
+2. Domain: `LanguageProfile.aiDimensionKeys()` (the keys its AI tendencies relate to), used by Baseline and Progress. JVM test.
+3. Home: `HomeViewModel` adds today's plan day and the weakness plan to its state; `HomeScreen` gets the Today's plan, Your weaknesses and story rows and shows the baseline card only when due. Strings. ViewModel tests.
+4. Progress: `ProgressViewModel` adds the weakness plan and the native-language hint; the baseline-to-now card. Strings. ViewModel tests.
+5. `./gradlew build` with the offline guard. Layout on a phone is *pending device verification*.
+
+### Result of P3.5 (2026-12-19)
+
+Built as listed (HP1–HP6 accepted as recommended, with no owner mockups), with these points the plan did not spell out:
+
+- **The baseline card already hid itself** once a recent baseline was done, so HP1's "only when due" needed only a move: it now sits below Today, today's plan and the weaknesses.
+- **Today's plan and the Today card come from the same ranking input**, so an open weakness item steers both; the plan list is a glance (three items), the Your plan screen lists everything.
+- **Progress** shows the baseline-to-now card at the top of Overview only; the Speech and Skills tabs and the area screens are unchanged.
+- **Practice tab and Recommended drills** needed no change (HP6).
+- Layout and spacing were not seen on a phone; they follow the existing card style.
 
 ### Acceptance (P3.0)
 

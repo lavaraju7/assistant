@@ -93,6 +93,10 @@ data class ProgressUiState(
     val practiceStats: PracticeStats = PracticeStats(0, 0, 0, 0),
     /** P2.4 Insights; null until loaded or when not available. */
     val insights: LearningInsights? = null,
+    /** The weakness plan from the latest baseline (P3.4); null until a baseline is finished (P3.5, HP5). */
+    val weaknessPlan: com.assistant.domain.plan.WeaknessPlan? = null,
+    /** AI-judged skills the user's language profile relates to; null when the lens is off. */
+    val nativeLanguageHint: com.assistant.feature.baseline.NativeLanguageHint? = null,
     val isLoading: Boolean = true
 )
 
@@ -109,7 +113,10 @@ class ProgressViewModel @Inject constructor(
     private val learningRepository: LearningRepository,
     private val sessionRepository: SessionRepository? = null,
     private val learningPreferencesRepository: LearningPreferencesRepository? = null,
-    private val insightsUseCase: LearningInsightsUseCase? = null
+    private val insightsUseCase: LearningInsightsUseCase? = null,
+    private val loadWeaknessPlan: com.assistant.domain.plan.LoadWeaknessPlanUseCase? = null,
+    private val profileRepository: com.assistant.domain.profile.UserProfileRepository? = null,
+    private val languageProfiles: com.assistant.domain.lens.LanguageProfileRepository? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -165,7 +172,9 @@ class ProgressViewModel @Inject constructor(
                         ),
                         changes = ProgressChange.changes(preferences, skills, allObservations, now),
                         recentImprovements = ProgressChange.recentImprovements(skills),
-                        insights = insightsUseCase?.load(PracticeActivityCatalog.ALL)
+                        insights = insightsUseCase?.load(PracticeActivityCatalog.ALL),
+                        weaknessPlan = weaknessPlanOrNull(attempts, skills),
+                        nativeLanguageHint = nativeLanguageHintOrNull()
                     )
                 }
             }.collect { state ->
@@ -175,6 +184,29 @@ class ProgressViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun weaknessPlanOrNull(attempts: List<ExerciseAttempt>, skills: List<Skill>) = try {
+        loadWeaknessPlan?.load(attempts, skills, zone)?.plan
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Same rule as the Baseline screen: on only when the user's own answer names a language with a profile. */
+    private suspend fun nativeLanguageHintOrNull(): com.assistant.feature.baseline.NativeLanguageHint? = try {
+        val communication = com.assistant.domain.profile.ProfilePreferences.communicationProfile(
+            profileRepository?.getProfile()?.preferencesJson ?: "{}"
+        )
+        val code = communication.nativeLanguage?.takeIf { communication.lensAvailable }
+        val profile = code?.let { languageProfiles?.profileFor(it) }
+        val name = communication.knownNativeLanguage?.name
+        if (profile == null || name == null) null else com.assistant.feature.baseline.NativeLanguageHint(name, profile.aiDimensionKeys())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     private fun buildProgressState(

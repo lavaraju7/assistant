@@ -219,6 +219,7 @@ fun AppNavHost(
                     onOpenPriorities = { navController.navigate(Destinations.LEARNING_PRIORITIES) },
                     onOpenPlan = { navController.navigate(Destinations.PLAN) },
                     onOpenBaseline = { navController.navigate(Destinations.BASELINE) },
+                    onOpenStories = { navController.navigate(Destinations.STORIES) },
                     onStartActivity = { activity -> navController.navigate(Destinations.activityRoute(activity)) },
                     onContinueSession = { session -> navController.navigate(Destinations.sessionRoute(session)) }
                 )

@@ -65,7 +65,11 @@ data class HomeUiState(
     /** Where the baseline stands (P3.1), from the stored attempts. */
     val baseline: BaselineProgress = BaselineProgress.from(emptyList()),
     /** Four weeks have passed since the last finished baseline. */
-    val baselineRepeatDue: Boolean = false
+    val baselineRepeatDue: Boolean = false,
+    /** Today's planned activities, the first day of the plan (P3.5, HP2); null when none can run. */
+    val todayPlan: com.assistant.domain.learning.adaptive.PlanDay? = null,
+    /** The weakness plan from the latest baseline (P3.4); null until a baseline is finished (HP3). */
+    val weaknessPlan: com.assistant.domain.plan.WeaknessPlan? = null
 ) {
     /** Progress is shown once there is something to show: practice done or a level measured. */
     val showProgress: Boolean
@@ -127,14 +131,14 @@ class HomeViewModel @Inject constructor(
                     // Observations have no stream; they change together with skills, which do.
                     val observations = learningRepository?.getAllObservations().orEmpty()
                     // Open weakness plan items steer the pick (P3.4, WP4); none without a baseline.
-                    val planFocus = try {
-                        loadWeaknessPlan?.load(learning.attempts, learning.skills, zone)?.plan?.focus().orEmpty()
+                    val weakness = try {
+                        loadWeaknessPlan?.load(learning.attempts, learning.skills, zone)?.plan
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        emptyList()
+                        null
                     }
-                    build(base, learning, observations, planFocus)
+                    build(base, learning, observations, weakness)
                 }
                 .flowOn(dispatchers.default) // where Home is rebuilt (O8)
                 .collect { _uiState.value = it }
@@ -145,7 +149,7 @@ class HomeViewModel @Inject constructor(
         base: BaseData,
         learning: LearningData,
         observations: List<com.assistant.domain.learning.SkillObservation>,
-        planFocus: List<com.assistant.domain.learning.PlanFocus>
+        weakness: com.assistant.domain.plan.WeaknessPlan?
     ): HomeUiState {
         val now = clock()
         val baseline = BaselineProgress.from(learning.attempts)
@@ -155,20 +159,22 @@ class HomeViewModel @Inject constructor(
         // Snapshot: the residency manager has no stream, so this is read on each recompute.
         val loadedRoles = ModelRole.entries.filter { residencyManager?.isLoaded(it) == true }.toSet()
 
-        val recommendation = ActivityRanker.recommend(
-            RankingInput(
-                preferences = preferences,
-                activities = PracticeActivityCatalog.ALL,
-                skills = learning.skills,
-                reviewCards = learning.cards,
-                exerciseAttempts = learning.attempts,
-                sessions = base.sessions,
-                installedRoles = installedRoles,
-                nowMs = now,
-                contextWeaknesses = ContextWeaknesses.from(learning.skills, observations, base.sessions),
-                planFocus = planFocus
-            )
+        val rankingInput = RankingInput(
+            preferences = preferences,
+            activities = PracticeActivityCatalog.ALL,
+            skills = learning.skills,
+            reviewCards = learning.cards,
+            exerciseAttempts = learning.attempts,
+            sessions = base.sessions,
+            installedRoles = installedRoles,
+            nowMs = now,
+            contextWeaknesses = ContextWeaknesses.from(learning.skills, observations, base.sessions),
+            planFocus = weakness?.focus().orEmpty()
         )
+        val recommendation = ActivityRanker.recommend(rankingInput)
+        // Today's plan is the first day of the same plan as the Your plan screen (P3.5, HP2).
+        val todayPlan = com.assistant.domain.learning.adaptive.LearningPlanner.plan(rankingInput, zone).days.first()
+            .takeIf { it.items.isNotEmpty() }
         val requiredRoles = (recommendation as? RecommendationResult.Recommended)
             ?.recommendation?.requiredModelRoles.orEmpty()
 
@@ -192,7 +198,9 @@ class HomeViewModel @Inject constructor(
             stats = PracticeStatsCalculator.stats(base.sessions, learning.attempts, now, zone),
             continueSession = ResumableSessions.mostRecent(base.sessions),
             baseline = baseline,
-            baselineRepeatDue = baseline.isRepeatDue(now)
+            baselineRepeatDue = baseline.isRepeatDue(now),
+            todayPlan = todayPlan,
+            weaknessPlan = weakness
         )
     }
 

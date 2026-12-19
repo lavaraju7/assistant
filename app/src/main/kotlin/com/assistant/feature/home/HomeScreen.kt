@@ -81,6 +81,7 @@ fun HomeScreen(
     onStartActivity: (PracticeActivity) -> Unit,
     onOpenPlan: () -> Unit = {},
     onOpenBaseline: () -> Unit = {},
+    onOpenStories: () -> Unit = {},
     onContinueSession: (Session) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -108,14 +109,13 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (uiState.isFirstTime) SetupCard(onOpenPriorities)
+            // Today first (P3.5, HP1): the pick, the rest of today's plan, the weaknesses; the
+            // baseline card appears only when it is needed (start, continue, repeat due).
+            uiState.recommendation?.let { TodayCard(it, onStartActivity) }
+            uiState.todayPlan?.let { TodayPlanCard(it, onOpenPlan) }
+            uiState.weaknessPlan?.let { HomeWeaknessCard(it, onOpenPlan) }
             BaselineCard(uiState.baseline, uiState.baselineRepeatDue, onOpenBaseline)
-
-            uiState.recommendation?.let {
-                TodayCard(it, onStartActivity)
-                TextButton(onClick = onOpenPlan, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.home_open_plan))
-                }
-            }
+            StoriesRow(onOpenStories)
 
             if (uiState.showProgress) {
                 uiState.progress?.let { ProgressSection(it, uiState.stats, onNavigateToProgress) }

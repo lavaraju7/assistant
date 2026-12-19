@@ -122,6 +122,7 @@ fun ProgressDashboardScreen(
             // OVERVIEW (SPEC.md S1): overall rating and its 7-day change, activity, focus areas, improvement
             // =========================================================================
             item { OverviewHeader(uiState) }
+            uiState.weaknessPlan?.let { plan -> item { BaselineToNowCard(plan, uiState.nativeLanguageHint) } }
             item { AreaBars(uiState, onOpenArea) }
             item { RecentImprovement(uiState) }
             item {
