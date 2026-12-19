@@ -2,7 +2,10 @@ package com.assistant.feature.evaluation
 
 import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +19,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -84,7 +105,7 @@ fun EvaluationScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun EvaluationContent(
     uiState: EvaluationUiState,
@@ -95,6 +116,38 @@ fun EvaluationContent(
     onFeedback: (EvidenceQuality) -> Unit = {},
     onPractise: (exerciseId: String) -> Unit = {}
 ) {
+    val transcript = uiState.userAnswer
+    val listState = rememberLazyListState()
+    var transcriptOpen by rememberSaveable { mutableStateOf(false) }
+    var focusedQuote by rememberSaveable { mutableStateOf<String?>(null) }
+    var scrollRequest by remember { mutableStateOf<String?>(null) }
+    var transcriptLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val requester = remember { BringIntoViewRequester() }
+    val links = remember(transcript) {
+        transcript.takeIf { it.isNotBlank() }?.let { text ->
+            TranscriptLinks(
+                matches = { quote -> com.assistant.domain.evaluation.EvidenceMatcher.find(text, quote) != null },
+                show = { quote ->
+                    transcriptOpen = true
+                    focusedQuote = quote
+                    scrollRequest = quote
+                }
+            )
+        }
+    }
+    // Tapping a quote opens the transcript and brings that passage into view (PLAN.md U3d). The
+    // transcript is the last item, so it can be reached without knowing how many sections precede it.
+    LaunchedEffect(scrollRequest) {
+        val quote = scrollRequest ?: return@LaunchedEffect
+        listState.animateScrollToItem(maxOf(listState.layoutInfo.totalItemsCount - 1, 0))
+        val layout = snapshotFlow { transcriptLayout }.filterNotNull().first()
+        com.assistant.domain.evaluation.EvidenceMatcher.find(transcript, quote)?.let { span ->
+            val top = layout.getBoundingBox(span.start).top
+            val bottom = layout.getBoundingBox((span.end - 1).coerceAtLeast(span.start)).bottom
+            requester.bringIntoView(Rect(0f, top, layout.size.width.toFloat(), bottom))
+        }
+        scrollRequest = null
+    }
     Scaffold(
         topBar = {
             com.assistant.ui.components.GradientTopBar(
@@ -106,6 +159,8 @@ fun EvaluationContent(
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = 24.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -179,12 +234,13 @@ fun EvaluationContent(
                     AreaSection(
                         title = stringResource(area.titleRes),
                         dimensions = dims,
-                        measured = spokenMeasures.takeIf { area == deliveryArea }
+                        measured = spokenMeasures.takeIf { area == deliveryArea },
+                        links = links
                     )
                 }
                 if (groups.other.isNotEmpty()) {
                     item(key = "area-other") {
-                        AreaSection(title = stringResource(R.string.area_other), dimensions = groups.other, measured = null)
+                        AreaSection(title = stringResource(R.string.area_other), dimensions = groups.other, measured = null, links = links)
                     }
                 }
 
@@ -196,13 +252,13 @@ fun EvaluationContent(
 
                 if (assessment.report.strengths.isNotEmpty()) {
                     item {
-                        StrengthsCard(strengths = assessment.report.strengths)
+                        StrengthsCard(strengths = assessment.report.strengths, links = links)
                     }
                 }
 
                 if (assessment.report.problems.isNotEmpty()) {
                     item {
-                        ProblemsCard(problems = assessment.report.problems)
+                        ProblemsCard(problems = assessment.report.problems, links = links)
                     }
                 }
 
@@ -223,6 +279,21 @@ fun EvaluationContent(
                 item {
                     ProvenanceCard(assessment = assessment)
                 }
+
+                // Last on purpose: a tapped quote scrolls to the end of the list (LaunchedEffect above).
+                if (transcript.isNotBlank()) {
+                    item(key = "transcript") {
+                        TranscriptSection(
+                            transcript = transcript,
+                            quotes = evidenceQuotes(assessment.report),
+                            focusedQuote = focusedQuote,
+                            expanded = transcriptOpen,
+                            onExpandedChange = { transcriptOpen = it },
+                            requester = requester,
+                            onLayout = { transcriptLayout = it }
+                        )
+                    }
+                }
             }
 
             // 4. Empty State with Start Button if no evaluation yet and not loading
@@ -235,9 +306,6 @@ fun EvaluationContent(
                 }
             }
 
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-            }
         }
     }
 }
@@ -402,7 +470,7 @@ private fun NotAssessableCard(keys: List<String>) {
 }
 
 @Composable
-private fun StrengthsCard(strengths: List<StrengthItem>) {
+private fun StrengthsCard(strengths: List<StrengthItem>, links: TranscriptLinks?) {
     ExpandableSection(
         title = stringResource(R.string.evaluation_strengths_title),
         summary = pluralStringResource(R.plurals.evaluation_points_count, strengths.size, strengths.size),
@@ -429,6 +497,7 @@ private fun StrengthsCard(strengths: List<StrengthItem>) {
                                 fontStyle = FontStyle.Italic,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            ShowInTranscript(item.evidence, links)
                         }
                     }
                 }
@@ -438,7 +507,7 @@ private fun StrengthsCard(strengths: List<StrengthItem>) {
 }
 
 @Composable
-private fun ProblemsCard(problems: List<ProblemItem>) {
+private fun ProblemsCard(problems: List<ProblemItem>, links: TranscriptLinks?) {
     ExpandableSection(
         title = stringResource(R.string.evaluation_problems_title),
         summary = pluralStringResource(R.plurals.evaluation_points_count, problems.size, problems.size),
@@ -464,6 +533,7 @@ private fun ProblemsCard(problems: List<ProblemItem>) {
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(start = 28.dp)
                         )
+                        Box(modifier = Modifier.padding(start = 20.dp)) { ShowInTranscript(prob.evidence, links) }
                     }
                     Text(
                         text = stringResource(R.string.evaluation_impact_label, prob.impact),
@@ -814,7 +884,8 @@ private fun AiOpinionBadge() {
 private fun AreaSection(
     title: String,
     dimensions: List<DimensionScore>,
-    measured: com.assistant.domain.evaluation.SpeechFactsContext?
+    measured: com.assistant.domain.evaluation.SpeechFactsContext?,
+    links: TranscriptLinks?
 ) {
     var opened by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
     ExpandableSection(
@@ -868,7 +939,8 @@ private fun AreaSection(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 dim.evidence.forEach { quote ->
-                                    OutlinedCard {
+                                    val matched = links?.matches?.invoke(quote) == true
+                                    OutlinedCard(onClick = { if (matched) links?.show?.invoke(quote) }, enabled = matched) {
                                         Text(
                                             text = "\"$quote\"",
                                             style = MaterialTheme.typography.bodySmall,
@@ -900,5 +972,75 @@ private fun TextAnswerNote() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp)
         )
+    }
+}
+
+/** What a quoted passage can do: whether it is in the transcript, and showing it there. */
+private class TranscriptLinks(val matches: (String) -> Boolean, val show: (String) -> Unit)
+
+@Composable
+private fun ShowInTranscript(quote: String, links: TranscriptLinks?) {
+    if (links != null && quote.isNotBlank() && links.matches(quote)) {
+        TextButton(onClick = { links.show(quote) }) { Text(stringResource(R.string.transcript_show)) }
+    }
+}
+
+/** Every passage the AI quoted, from ratings, strengths and focus points. */
+private fun evidenceQuotes(report: com.assistant.domain.evaluation.EvaluationReport): List<String> =
+    (report.dimensions.flatMap { it.evidence } + report.strengths.map { it.evidence } + report.problems.map { it.evidence })
+        .filter { it.isNotBlank() }
+        .distinct()
+
+/**
+ * The answer as the user said it (PLAN.md U3d). Passages the AI quoted are highlighted only where
+ * they match the words exactly; the one just tapped is marked more strongly. The words are the user's
+ * own and selectable; the AI's notes elsewhere carry the AI-opinion label.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TranscriptSection(
+    transcript: String,
+    quotes: List<String>,
+    focusedQuote: String?,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    requester: BringIntoViewRequester,
+    onLayout: (TextLayoutResult?) -> Unit
+) {
+    val highlights = remember(transcript, quotes) { com.assistant.domain.evaluation.EvidenceMatcher.highlights(transcript, quotes) }
+    val focus = remember(transcript, focusedQuote) { focusedQuote?.let { com.assistant.domain.evaluation.EvidenceMatcher.find(transcript, it) } }
+    val highlightColor = MaterialTheme.colorScheme.secondaryContainer
+    val focusColor = MaterialTheme.colorScheme.tertiaryContainer
+    val text = remember(transcript, highlights, focus, highlightColor, focusColor) {
+        buildAnnotatedString {
+            append(transcript)
+            highlights.forEach { addStyle(SpanStyle(background = highlightColor), it.start, it.end) }
+            focus?.let { addStyle(SpanStyle(background = focusColor, fontWeight = FontWeight.Bold), it.start, it.end) }
+        }
+    }
+    ExpandableSection(
+        title = stringResource(R.string.transcript_title),
+        summary = stringResource(R.string.transcript_summary),
+        expanded = expanded,
+        onExpandedChange = onExpandedChange
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (highlights.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.transcript_legend),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            DisposableEffect(Unit) { onDispose { onLayout(null) } }
+            SelectionContainer {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    onTextLayout = onLayout,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester)
+                )
+            }
+        }
     }
 }

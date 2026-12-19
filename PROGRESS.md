@@ -36,6 +36,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U3a shared pieces: `ui.components.ExpandableSection` (open state survives rotation, announced as expanded or collapsed), `ErrorPanel` (what failed, what is kept, one action) and `EmptyStatePanel` | 2026-12-19 | Compiles; used from U3c onward |
 | U3b takeaway first on Evaluation: `Takeaways.of(report)` picks up to two strengths (those quoting the answer first), one priority (a problem with a suggestion, evidence first) and the weakest scored dimension from the validated report; Evaluation shows them with the next exercise (Start) and "Practise this exercise again" for a practice recording, all labelled AI opinion | 2026-12-19 | `TakeawayTest` (12), `EvaluationViewModelTest` (+2); reading time on a device pending |
 | U3c details by area: `DimensionAreas` maps every rubric dimension to the focus area Progress uses (delivery keys and behavioural-framework keys added; unknown keys go to "Other ratings"); Evaluation shows Clarity and structure, Storytelling, Delivery, Language, all strengths, all focus points and the alternative phrasing as expandable sections, each AI-labelled; Delivery shows the measured pace, pauses and fillers first and apart from the AI rating, only for a spoken answer | 2026-12-19 | `DimensionAreasTest` (7, including every built-in rubric key), `EvaluationViewModelTest` (+2); lint; layout on a device pending |
+| U3d transcript with evidence: `EvidenceMatcher` finds each AI-quoted passage in the transcript by exact match only (letter case and white-space runs ignored, as the validator does; the first occurrence of a repeated phrase; no fuzzy match); Evaluation has a selectable "Your words" section with those passages marked, and "Show in transcript" on a strength, focus point or rating quote opens it and scrolls to the passage; a saved assessment now loads its transcript too | 2026-12-19 | `EvidenceMatcherTest` (10), `EvaluationViewModelTest` (+1); lint; scrolling a long transcript on a device pending |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -147,5 +148,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U3d, transcript with evidence (PLAN.md step 8): a transcript section on Evaluation with exact-match highlighting only, tap-to-scroll from a strength or problem, selectable text, AI commentary styled apart.
+1. U3e, compare attempts (PLAN.md step 9): "Compare with last time" for the same exercise, measured values first then AI bands, refused with a reason when the attempts are not comparable.
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.

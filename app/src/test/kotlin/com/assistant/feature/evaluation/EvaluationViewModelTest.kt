@@ -389,6 +389,15 @@ class EvaluationViewModelTest {
     }
 
     @Test
+    fun aSavedAssessmentIsShownWithTheTranscriptItWasMadeFrom() = runTest(testDispatcher) {
+        fakeEvaluationRepo.saved.add(savedRecordingAssessment())
+        val viewModel = evaluate(SavedStateHandle(mapOf("recordingId" to "rec_001")), FakeSessionRepository())
+        advanceUntilIdle()
+        assertEquals(sampleAnswer, viewModel.uiState.value.userAnswer)
+        assertNotNull(viewModel.uiState.value.assessment)
+    }
+
+    @Test
     fun aChatAnswerHasNoExerciseToPractiseAgain() = runTest(testDispatcher) {
         fakeEvaluationRepo.saved.add(savedRecordingAssessment())
         val viewModel = evaluate(SavedStateHandle(mapOf("turnId" to "turn_x")), answerSessions())

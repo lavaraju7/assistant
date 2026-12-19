@@ -692,6 +692,11 @@
         <item quantity="one">%1$d point</item>
         <item quantity="other">%1$d points</item>
     </plurals>
+    <!-- Transcript with evidence (PLAN.md U3d) -->
+    <string name="transcript_title">Your words</string>
+    <string name="transcript_summary">The transcript, with the passages the AI quoted marked</string>
+    <string name="transcript_legend">Marked passages are quoted in the AI\'s notes. A quote that does not match your words exactly is not marked.</string>
+    <string name="transcript_show">Show in transcript</string>
     <!-- Shared panels (PLAN.md U3a) -->
     <string name="section_expanded">expanded</string>
     <string name="section_collapsed">collapsed</string>

@@ -92,7 +92,17 @@ class EvaluationViewModel @Inject constructor(
                 ?.let(SpeechFactsContext::from)
             _uiState.update { it.copy(activePackName = packName, measured = measured) }
 
-            // 1. Check if assessment is already persisted
+            // 1. Load the answer from storage: the route carries ids only, never the text (S9).
+            // It is also the transcript shown with the feedback (PLAN.md U3d).
+            val answer = when {
+                !turnId.isNullOrBlank() -> sessionRepository?.getTurn(turnId)?.text.orEmpty()
+                !recordingId.isNullOrBlank() ->
+                    recordingRepository.getTranscriptWords(recordingId).joinToString(" ") { it.word }
+                else -> ""
+            }
+            _uiState.update { it.copy(userAnswer = answer) }
+
+            // 2. Check if assessment is already persisted
             val existing = when {
                 !recordingId.isNullOrBlank() -> evaluationRepository.getAssessmentsForRecording(recordingId).firstOrNull()
                 !turnId.isNullOrBlank() -> evaluationRepository.getAssessmentsForTurn(turnId).firstOrNull()
@@ -112,15 +122,6 @@ class EvaluationViewModel @Inject constructor(
                 }
                 return@launch
             }
-
-            // 2. Load the answer from storage: the route carries ids only, never the text (S9).
-            val answer = when {
-                !turnId.isNullOrBlank() -> sessionRepository?.getTurn(turnId)?.text.orEmpty()
-                !recordingId.isNullOrBlank() ->
-                    recordingRepository.getTranscriptWords(recordingId).joinToString(" ") { it.word }
-                else -> ""
-            }
-            _uiState.update { it.copy(userAnswer = answer) }
 
             // 3. Auto-start evaluation if answer is present; otherwise say why there is none.
             // Reachable from Recordings and History (PLAN.md U2c), so a recording analysed

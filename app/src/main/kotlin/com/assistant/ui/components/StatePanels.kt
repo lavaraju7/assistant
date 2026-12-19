@@ -49,16 +49,21 @@ fun ExpandableSection(
     badge: (@Composable () -> Unit)? = null,
     initiallyExpanded: Boolean = false,
     key: Any? = title,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    var expanded by rememberSaveable(key) { mutableStateOf(initiallyExpanded) }
+    var ownExpanded by rememberSaveable(key) { mutableStateOf(initiallyExpanded) }
+    // The caller controls the state when it passes [expanded] (to open a section from elsewhere).
+    val expanded = expanded ?: ownExpanded
+    val setExpanded = { open: Boolean -> ownExpanded = open; onExpandedChange?.invoke(open); Unit }
     val stateText = stringResource(if (expanded) R.string.section_expanded else R.string.section_collapsed)
     Card(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable { setExpanded(!expanded) }
                     .semantics { role = Role.Button; stateDescription = stateText }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
