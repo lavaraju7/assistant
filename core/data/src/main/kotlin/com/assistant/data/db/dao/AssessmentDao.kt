@@ -22,6 +22,10 @@ interface AssessmentDao {
     @Query("SELECT * FROM assessment WHERE recording_id = :recordingId ORDER BY created_at DESC")
     fun observeAssessmentsByRecordingId(recordingId: String): Flow<List<AssessmentEntity>>
 
+    /** Only communication assessments count: old interview content rows are not shown (SPEC.md CC3). */
+    @Query("SELECT DISTINCT recording_id FROM assessment WHERE recording_id IS NOT NULL AND kind = 'communication'")
+    fun observeAssessedRecordingIds(): Flow<List<String>>
+
     @Query("SELECT * FROM assessment WHERE turn_id = :turnId ORDER BY created_at DESC")
     suspend fun getAssessmentsByTurnId(turnId: String): List<AssessmentEntity>
 

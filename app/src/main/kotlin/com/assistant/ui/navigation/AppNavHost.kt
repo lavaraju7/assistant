@@ -328,7 +328,10 @@ fun AppNavHost(
             val viewModel: RecordingStorageViewModel = hiltViewModel()
             RecordingStorageScreen(
                 viewModel = viewModel,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onOpenFeedback = { recordingId ->
+                    navController.navigate(Destinations.evaluationRoute(recordingId = recordingId))
+                }
             )
         }
 
@@ -528,6 +531,9 @@ fun AppNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onSessionClick = { session ->
                     navController.navigate(Destinations.sessionRoute(session))
+                },
+                onOpenFeedback = { recordingId ->
+                    navController.navigate(Destinations.evaluationRoute(recordingId = recordingId))
                 }
             )
         }

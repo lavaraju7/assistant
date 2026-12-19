@@ -21,6 +21,12 @@ interface EvaluationRepository {
 
     fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>>
 
+    /**
+     * Ids of the recordings that have AI feedback. A recording missing here has none yet, for
+     * example because its evaluation failed, and can be evaluated again (PLAN.md U2c).
+     */
+    fun observeAssessedRecordingIds(): Flow<Set<String>>
+
     suspend fun getAssessmentsForTurn(turnId: String): List<AssessmentRecord>
 
     fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>>

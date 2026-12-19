@@ -230,6 +230,7 @@ class HomeViewModelTest {
             override suspend fun getAssessment(id: String): com.assistant.domain.evaluation.AssessmentRecord? = null
             override suspend fun getAssessmentsForRecording(recordingId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
             override fun observeAssessmentsForRecording(recordingId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
+            override fun observeAssessedRecordingIds() = kotlinx.coroutines.flow.flowOf(emptySet<String>())
             override suspend fun getAssessmentsForTurn(turnId: String) = emptyList<com.assistant.domain.evaluation.AssessmentRecord>()
             override fun observeAssessmentsForTurn(turnId: String) = kotlinx.coroutines.flow.flowOf(emptyList<com.assistant.domain.evaluation.AssessmentRecord>())
             override suspend fun deleteAssessment(id: String): com.assistant.domain.common.DomainResult<Unit> = com.assistant.domain.common.DomainResult.Success(Unit)

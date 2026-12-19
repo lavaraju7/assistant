@@ -35,6 +35,7 @@ class RecordingStorageViewModelTest {
     private lateinit var fakeRepo: FakeRecordingRepository
     private lateinit var fakePlayer: FakeAudioPlayer
     private lateinit var viewModel: RecordingStorageViewModel
+    private val assessed = com.assistant.testing.AssessedRecordings()
 
     @Before
     fun setup() {
@@ -54,7 +55,7 @@ class RecordingStorageViewModelTest {
         val r2 = RecordingItem("r2", "/path/2.encwav", 20000L, fileSizeBytes = 4000L)
         fakeRepo.setRecordings(listOf(r1, r2))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -63,11 +64,26 @@ class RecordingStorageViewModelTest {
     }
 
     @Test
+    fun eachRecordingSaysWhetherItHasAiFeedback() = testScope.runTest {
+        // r2's evaluation failed, which stores nothing: it is offered again (PLAN.md U2c).
+        fakeRepo.setRecordings(listOf(RecordingItem("r1", "/1", 1000L), RecordingItem("r2", "/2", 1000L)))
+        assessed.ids.value = setOf("r1")
+
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed)
+        advanceUntilIdle()
+
+        assertEquals(setOf("r1"), viewModel.uiState.value.recordingsWithFeedback)
+        assessed.ids.value = setOf("r1", "r2")
+        advanceUntilIdle()
+        assertEquals(setOf("r1", "r2"), viewModel.uiState.value.recordingsWithFeedback)
+    }
+
+    @Test
     fun testPlayAndStopRecording() = testScope.runTest {
         val r1 = RecordingItem("r1", "/path/1.encwav", 10000L, fileSizeBytes = 2000L)
         fakeRepo.setRecordings(listOf(r1))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed)
         advanceUntilIdle()
 
         viewModel.playRecording(r1)
@@ -90,7 +106,7 @@ class RecordingStorageViewModelTest {
         val r2 = RecordingItem("r2", "/path/2.encwav", 20000L, fileSizeBytes = 4000L)
         fakeRepo.setRecordings(listOf(r1, r2))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed)
         advanceUntilIdle()
 
         viewModel.playRecording(r1)
@@ -111,7 +127,7 @@ class RecordingStorageViewModelTest {
         val r2 = RecordingItem("r2", "/path/2.encwav", 20000L, fileSizeBytes = 4000L)
         fakeRepo.setRecordings(listOf(r1, r2))
 
-        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher))
+        viewModel = RecordingStorageViewModel(fakeRepo, fakePlayer, testAppDispatchers(testDispatcher), assessed)
         advanceUntilIdle()
 
         viewModel.deleteAllRecordings()

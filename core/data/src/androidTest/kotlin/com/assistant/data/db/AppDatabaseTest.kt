@@ -556,6 +556,9 @@ class AppDatabaseTest {
         val byRec = evalRepo.getAssessmentsForRecording("rec_eval_test")
         assertEquals(1, byRec.size)
         assertEquals("assess_001", byRec[0].id)
+        // The recording counts as having AI feedback, and the assessment as spoken (PLAN.md U2a, U2c).
+        assertEquals(setOf("rec_eval_test"), evalRepo.observeAssessedRecordingIds().first())
+        assertEquals(com.assistant.domain.evaluation.AnswerMode.SPOKEN, byRec[0].answerMode)
 
         // 5. Test observe flow
         val flowList = evalRepo.observeAssessmentsForRecording("rec_eval_test").first()

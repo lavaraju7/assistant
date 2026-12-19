@@ -113,10 +113,10 @@ class EvaluationViewModel @Inject constructor(
             }
             _uiState.update { it.copy(userAnswer = answer) }
 
-            // 3. Auto-start evaluation if answer is present
-            if (answer.isNotBlank()) {
-                startEvaluation()
-            }
+            // 3. Auto-start evaluation if answer is present; otherwise say why there is none.
+            // Reachable from Recordings and History (PLAN.md U2c), so a recording analysed
+            // without a speech model can be opened here.
+            startEvaluation()
         }
     }
 

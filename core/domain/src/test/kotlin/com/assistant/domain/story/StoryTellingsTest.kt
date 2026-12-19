@@ -138,6 +138,7 @@ class StoryTellingsTest {
             override suspend fun getAssessment(id: String): AssessmentRecord? = null
             override suspend fun getAssessmentsForRecording(recordingId: String) = assessments[recordingId].orEmpty()
             override fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>> = flowOf(emptyList())
+            override fun observeAssessedRecordingIds() = kotlinx.coroutines.flow.flowOf(emptySet<String>())
             override suspend fun getAssessmentsForTurn(turnId: String) = emptyList<AssessmentRecord>()
             override fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>> = flowOf(emptyList())
             override suspend fun deleteAssessment(id: String): DomainResult<Unit> = DomainResult.Success(Unit)

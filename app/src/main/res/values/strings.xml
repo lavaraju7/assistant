@@ -451,6 +451,9 @@
     <string name="evaluation_btn_start">Evaluate Communication</string>
     <string name="evaluation_btn_retry">Retry Evaluation</string>
     <string name="evaluation_unavailable_title">Evaluation unavailable</string>
+    <string name="evaluation_failed_step">This step failed: %1$s</string>
+    <string name="evaluation_kept_recording">Your recording, its transcript and its measurements are kept. Try again now, or later from Recordings or History; you do not need to record again.</string>
+    <string name="evaluation_kept_message">Your message is kept. You can try again now.</string>
     <string name="evaluation_invalid_output">The AI\'s feedback did not pass the app\'s checks twice, so nothing was saved. This is a limit of the on-device model, not a problem with your answer. You can try again.</string>
     <string name="conversation_action_evaluate">Evaluate this message</string>
 
@@ -620,7 +623,7 @@
     <string name="analytics_error_recording_missing">Recording ID missing</string>
     <string name="analytics_error_report_not_found">Speech report not found for recording</string>
     <string name="analytics_report_not_found">Report not found</string>
-    <string name="evaluation_error_no_answer">No answer text provided to evaluate</string>
+    <string name="evaluation_error_no_answer">There are no words to give feedback on. A recording analysed without the speech recognition model has no transcript.</string>
     <string name="profile_error_psychological">Item cannot contain psychological or personality judgments.</string>
     <string name="settings_export_cannot_open">Could not open destination file for export.</string>
     <string name="settings_export_done">Exported %1$d sessions, %2$d recordings, %3$d assessments, and %4$d documents.</string>
@@ -672,6 +675,11 @@
     <string name="analytics_pace_consistent">Consistent pace (CV: %1$s)</string>
     <string name="analytics_pace_moderate">Moderate pace variation (CV: %1$s)</string>
     <string name="analytics_pace_variable">Variable pace (CV: %1$s)</string>
+    <!-- AI feedback status of a recording (PLAN.md U2c) -->
+    <string name="feedback_status_ready">AI feedback ready</string>
+    <string name="feedback_status_missing">No AI feedback yet</string>
+    <string name="feedback_action_open">Open feedback</string>
+    <string name="feedback_action_get">Get AI feedback</string>
     <!-- Processing steps (PLAN.md U2b) -->
     <string name="stage_speech_title">Analysing your recording</string>
     <string name="stage_feedback_title">AI feedback</string>

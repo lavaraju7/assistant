@@ -78,6 +78,7 @@ class EvaluateCommunicationUseCaseTest {
         override suspend fun getAssessment(id: String): AssessmentRecord? = savedAssessments.find { it.id == id }
         override suspend fun getAssessmentsForRecording(recordingId: String): List<AssessmentRecord> = savedAssessments
         override fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>> = flowOf(savedAssessments)
+        override fun observeAssessedRecordingIds() = kotlinx.coroutines.flow.flowOf(emptySet<String>())
         override suspend fun getAssessmentsForTurn(turnId: String): List<AssessmentRecord> = savedAssessments
         override fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>> = flowOf(savedAssessments)
         override suspend fun deleteAssessment(id: String): DomainResult<Unit> {

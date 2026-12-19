@@ -67,7 +67,8 @@ import com.assistant.ui.components.readableContentWidth
 fun RecordingStorageScreen(
     viewModel: RecordingStorageViewModel,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFeedback: (recordingId: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     RecordingStorageContent(
@@ -79,7 +80,8 @@ fun RecordingStorageScreen(
         onDeleteRecording = viewModel::deleteRecording,
         onDeleteAllRecordings = viewModel::deleteAllRecordings,
         onNavigateBack = onNavigateBack,
-        modifier = modifier
+        modifier = modifier,
+        onOpenFeedback = onOpenFeedback
     )
 }
 
@@ -94,7 +96,8 @@ fun RecordingStorageContent(
     onDeleteRecording: (String) -> Unit,
     onDeleteAllRecordings: () -> Unit,
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFeedback: (recordingId: String) -> Unit = {}
 ) {
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     var recordingToDelete by remember { mutableStateOf<RecordingItem?>(null) }
@@ -196,7 +199,9 @@ fun RecordingStorageContent(
                             onPause = onPausePlayback,
                             onStop = onStopPlayback,
                             onSeek = onSeekTo,
-                            onDelete = { recordingToDelete = item }
+                            onDelete = { recordingToDelete = item },
+                            hasFeedback = item.id in uiState.recordingsWithFeedback,
+                            onOpenFeedback = { onOpenFeedback(item.id) }
                         )
                     }
                 }
@@ -269,7 +274,9 @@ fun RecordingCard(
     onStop: () -> Unit,
     onSeek: (Long) -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasFeedback: Boolean = false,
+    onOpenFeedback: () -> Unit = {}
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -344,6 +351,9 @@ fun RecordingCard(
                     }
                 }
             }
+
+            // A recording whose evaluation failed, or never ran, can be evaluated now (PLAN.md U2c).
+            com.assistant.ui.components.FeedbackStatusRow(hasFeedback = hasFeedback, onOpenFeedback = onOpenFeedback)
 
             Spacer(modifier = Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

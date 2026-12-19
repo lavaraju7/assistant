@@ -5,6 +5,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.speech.AudioPlayer
 import com.assistant.domain.speech.PlaybackState
 import com.assistant.domain.speech.PlaybackStatus
@@ -23,14 +24,17 @@ data class RecordingStorageUiState(
     val totalStorageBytes: Long = 0L,
     val currentlyPlayingId: String? = null,
     val playbackState: PlaybackState = PlaybackState(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    /** Recordings with AI feedback; the rest offer to get it without recording again (PLAN.md U2c). */
+    val recordingsWithFeedback: Set<String> = emptySet()
 )
 
 @HiltViewModel
 class RecordingStorageViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val audioPlayer: AudioPlayer,
-    private val dispatchers: AppDispatchers
+    private val dispatchers: AppDispatchers,
+    private val evaluationRepository: EvaluationRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RecordingStorageUiState())
@@ -47,6 +51,12 @@ class RecordingStorageViewModel @Inject constructor(
                         isLoading = false
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            evaluationRepository.observeAssessedRecordingIds().collect { ids ->
+                _uiState.update { it.copy(recordingsWithFeedback = ids) }
             }
         }
 

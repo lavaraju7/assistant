@@ -126,6 +126,11 @@ fun EvaluationContent(
                 item {
                     EvaluationErrorCard(
                         errorMessage = if (uiState.errorIsInvalidOutput) stringResource(R.string.evaluation_invalid_output) else uiState.errorMessage.asString(),
+                        // Which step failed and what is kept (PLAN.md U2c, UX redesign 3.5).
+                        failedStep = uiState.stages?.failedStage?.let { stringResource(com.assistant.ui.components.stageLabel(it)) },
+                        keptNote = stringResource(
+                            if (uiState.recordingId.isNullOrBlank()) R.string.evaluation_kept_message else R.string.evaluation_kept_recording
+                        ),
                         onRetry = onRetryEvaluation
                     )
                 }
@@ -208,6 +213,8 @@ fun EvaluationContent(
 @Composable
 private fun EvaluationErrorCard(
     errorMessage: String,
+    failedStep: String?,
+    keptNote: String,
     onRetry: () -> Unit
 ) {
     Card(
@@ -232,7 +239,8 @@ private fun EvaluationErrorCard(
                     tint = MaterialTheme.colorScheme.error
                 )
                 Text(
-                    text = stringResource(R.string.evaluation_unavailable_title),
+                    text = failedStep?.let { stringResource(R.string.evaluation_failed_step, it) }
+                        ?: stringResource(R.string.evaluation_unavailable_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -241,6 +249,12 @@ private fun EvaluationErrorCard(
 
             Text(
                 text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+
+            Text(
+                text = keptNote,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )

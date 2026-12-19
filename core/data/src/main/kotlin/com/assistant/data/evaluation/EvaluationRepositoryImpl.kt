@@ -79,6 +79,9 @@ class EvaluationRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun observeAssessedRecordingIds(): Flow<Set<String>> =
+        assessmentDao.observeAssessedRecordingIds().map { it.toSet() }
+
     override suspend fun getAssessmentsForTurn(turnId: String): List<AssessmentRecord> = withContext(ioDispatcher) {
         assessmentDao.getAssessmentsByTurnId(turnId).mapNotNull { it.toDomainOrNull() }
     }

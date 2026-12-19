@@ -2,6 +2,7 @@ package com.assistant.feature.history
 
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionType
+import com.assistant.testing.AssessedRecordings
 import com.assistant.testing.InMemorySessionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +24,7 @@ class HistoryViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val sessions = InMemorySessionRepository()
+    private val assessed = AssessedRecordings()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
@@ -31,7 +33,7 @@ class HistoryViewModelTest {
 
     @Test
     fun loadingUntilTheFirstListArrives() = runTest(dispatcher) {
-        val vm = HistoryViewModel(sessions)
+        val vm = HistoryViewModel(sessions, assessed)
         assertTrue(vm.uiState.value.isLoading)
         advanceUntilIdle()
         assertFalse(vm.uiState.value.isLoading)
@@ -41,7 +43,7 @@ class HistoryViewModelTest {
     @Test
     fun followsTheStoredSessions() = runTest(dispatcher) {
         sessions.saveSession(session("a", 1))
-        val vm = HistoryViewModel(sessions).also { advanceUntilIdle() }
+        val vm = HistoryViewModel(sessions, assessed).also { advanceUntilIdle() }
         assertEquals(listOf("a"), vm.uiState.value.sessions.map { it.id })
 
         sessions.saveSession(session("b", 2))
@@ -53,11 +55,24 @@ class HistoryViewModelTest {
     fun deletingRemovesTheSessionFromTheList() = runTest(dispatcher) {
         sessions.saveSession(session("a", 1))
         sessions.saveSession(session("b", 2))
-        val vm = HistoryViewModel(sessions).also { advanceUntilIdle() }
+        val vm = HistoryViewModel(sessions, assessed).also { advanceUntilIdle() }
 
         vm.deleteSession("a")
         advanceUntilIdle()
 
         assertEquals(listOf("b"), vm.uiState.value.sessions.map { it.id })
+    }
+
+    @Test
+    fun aPracticeRecordingWithoutFeedbackIsKnownAndUpdatesWhenFeedbackArrives() = runTest(dispatcher) {
+        // An evaluation that failed stores nothing, so the recording stays without feedback (PLAN.md U2c).
+        sessions.saveSession(com.assistant.domain.practice.PracticeSessions.create("rec1", "ex", 1, 2))
+        val vm = HistoryViewModel(sessions, assessed).also { advanceUntilIdle() }
+        assertFalse("rec1" in vm.uiState.value.recordingsWithFeedback)
+
+        assessed.ids.value = setOf("rec1")
+        advanceUntilIdle()
+
+        assertTrue("rec1" in vm.uiState.value.recordingsWithFeedback)
     }
 }

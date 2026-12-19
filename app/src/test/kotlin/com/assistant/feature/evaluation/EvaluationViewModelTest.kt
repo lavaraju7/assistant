@@ -115,6 +115,7 @@ class EvaluationViewModelTest {
         override suspend fun getAssessment(id: String): AssessmentRecord? = saved.find { it.id == id }
         override suspend fun getAssessmentsForRecording(recordingId: String): List<AssessmentRecord> = saved
         override fun observeAssessmentsForRecording(recordingId: String): Flow<List<AssessmentRecord>> = flowOf(saved)
+        override fun observeAssessedRecordingIds() = kotlinx.coroutines.flow.flowOf(emptySet<String>())
         override suspend fun getAssessmentsForTurn(turnId: String): List<AssessmentRecord> = saved
         override fun observeAssessmentsForTurn(turnId: String): Flow<List<AssessmentRecord>> = flowOf(saved)
         override suspend fun deleteAssessment(id: String): DomainResult<Unit> = DomainResult.Success(Unit)
@@ -328,6 +329,28 @@ class EvaluationViewModelTest {
         advanceUntilIdle()
         assertEquals("", viewModel.uiState.value.userAnswer)
         assertNull(viewModel.uiState.value.assessment)
+        // Opened from Recordings for a recording without a transcript: the screen says why (PLAN.md U2c).
+        assertEquals(com.assistant.ui.UiText.of(com.assistant.R.string.evaluation_error_no_answer), viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun aFailedEvaluationOfARecordingCanBeRunAgainWithoutRecording() = runTest(testDispatcher) {
+        fakeLlmEngine.output = "not json"
+        val viewModel = evaluate(SavedStateHandle(mapOf("recordingId" to "rec_001")), FakeSessionRepository())
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        assertTrue(fakeEvaluationRepo.saved.isEmpty())
+
+        // Opening the recording later (from Recordings or History) or Retry evaluates the saved transcript.
+        fakeLlmEngine.output = sampleJson
+        viewModel.retryEvaluation()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNull(state.errorMessage)
+        assertNotNull(state.assessment)
+        assertEquals(1, fakeEvaluationRepo.saved.size)
+        assertEquals(true, state.stages?.isFinished)
     }
 
     private fun evaluate(handle: SavedStateHandle, sessions: FakeSessionRepository) = EvaluationViewModel(
