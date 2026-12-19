@@ -142,7 +142,7 @@ class DeviceSpeechSettingsTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Speech Intelligence & Analytics")
+        composeTestRule.onNodeWithText("Learning")
             .performScrollTo()
             .assertIsDisplayed()
 

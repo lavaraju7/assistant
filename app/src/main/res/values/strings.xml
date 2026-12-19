@@ -289,8 +289,12 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_profile_section">User Profile</string>
-    <string name="settings_privacy_section">Privacy &amp; Security</string>
+    <string name="settings_group_learning">Learning</string>
+    <string name="settings_group_profile">My profile</string>
+    <string name="settings_group_models">Models and storage</string>
+    <string name="settings_group_privacy">Privacy</string>
+    <string name="settings_group_advanced">Advanced</string>
+    <string name="settings_btn_priorities">What I am learning, and for how long</string>
     <string name="privacy_architecture_title">Zero-Network Confinement</string>
     <string name="privacy_architecture_desc">All AI inference runs strictly on-device using local weights. Network access is restricted solely to user-initiated model downloads.</string>
     <string name="privacy_encryption_title">Database Encryption</string>
@@ -302,9 +306,9 @@
     <string name="history_empty">No sessions recorded yet. Start a chat or practice session to review it here.</string>
 
     <!-- Generation Settings -->
-    <string name="settings_generation_section">AI Generation Parameters</string>
+    <string name="settings_generation_section">AI writing settings</string>
     <string name="settings_temperature_label">Temperature: %1$.2f</string>
-    <string name="settings_context_label">Context Window: %1$d tokens</string>
+    <string name="settings_context_label">Chat memory: %1$d tokens</string>
 
     <!-- Conversation -->
     <string name="chat_title">AI Conversation</string>
@@ -355,7 +359,6 @@
     <string name="playback_security_note">Encrypted at rest • decrypted to transient cache for playback</string>
 
     <!-- Speech & Voice Intelligence Settings (M4 Task 5) -->
-    <string name="settings_speech_section">Speech Intelligence &amp; Analytics</string>
     <string name="settings_retention_label">Audio File Retention</string>
     <string name="settings_retention_desc">Control how long encrypted audio recordings remain stored on your device. Transcripts and speech metrics are always kept.</string>
     <string name="settings_retention_forever">Keep forever</string>
@@ -556,7 +559,7 @@
     <string name="settings_saved">Saved</string>
     <string name="settings_save_changes">Save Changes</string>
     <string name="settings_controls_randomness_lower_is_more">Controls randomness: lower is more deterministic, higher is more creative.</string>
-    <string name="settings_maximum_prompt_context_memory_allocated">Maximum prompt context memory allocated in RAM.</string>
+    <string name="settings_maximum_prompt_context_memory_allocated">How much of a conversation the coach can see at once, and how much memory it takes. It applies to Chat only: feedback on a take always uses a larger fixed window, so changing this never affects feedback.</string>
     <string name="settings_remove">Remove %1$s</string>
     <string name="settings_add_filler">Add Filler</string>
     <string name="settings_reset">Reset</string>

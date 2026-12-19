@@ -97,11 +97,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onTemperatureChanged(temperature: Float) {
-        _uiState.update { it.copy(temperature = temperature, isSaved = false) }
+        _uiState.update { it.copy(temperature = temperature) }
+        saveGenerationSettings()
     }
 
     fun onContextLengthChanged(contextLength: Int) {
-        _uiState.update { it.copy(contextLength = contextLength, isSaved = false) }
+        _uiState.update { it.copy(contextLength = contextLength) }
+        saveGenerationSettings()
     }
 
     fun setAudioRetentionPolicy(policy: AudioRetentionPolicy) {
@@ -139,6 +141,22 @@ class SettingsViewModel @Inject constructor(
     fun resetFillerLexicon() {
         viewModelScope.launch {
             speechSettingsRepository.resetFillerLexicon()
+        }
+    }
+
+    /** The generation settings sit under Advanced with no Save button, so a change is kept at once. */
+    private fun saveGenerationSettings() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            profileRepository.updateProfile { current ->
+                current.copy(
+                    preferencesJson = ProfilePreferences.withGenerationSettings(
+                        current.preferencesJson,
+                        ProfilePreferences.GenerationSettings(state.temperature, state.contextLength)
+                    ),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
         }
     }
 

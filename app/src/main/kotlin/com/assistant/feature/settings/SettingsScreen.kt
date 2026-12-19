@@ -84,6 +84,7 @@ fun SettingsScreen(
     onNavigateToPacks: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToProgress: () -> Unit = {},
+    onNavigateToPriorities: () -> Unit = {},
     onResetCompleted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -121,6 +122,7 @@ fun SettingsScreen(
         onNavigateToPacks = onNavigateToPacks,
         onNavigateToProfile = onNavigateToProfile,
         onNavigateToProgress = onNavigateToProgress,
+        onNavigateToPriorities = onNavigateToPriorities,
         modifier = modifier
     )
 }
@@ -149,6 +151,7 @@ fun SettingsContent(
     onNavigateToPacks: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToProgress: () -> Unit = {},
+    onNavigateToPriorities: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
@@ -172,160 +175,17 @@ fun SettingsContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Profile Section
-            Text(
-                text = stringResource(R.string.settings_profile_section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    OutlinedTextField(
-                        value = uiState.name,
-                        onValueChange = onNameChanged,
-                        label = { Text(stringResource(R.string.onboarding_name_label)) },
-                        trailingIcon = { DictationMic("settings_name", uiState.name, onNameChanged, fit = DictationFit.LINE) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = uiState.goals,
-                        onValueChange = onGoalsChanged,
-                        label = { Text(stringResource(R.string.onboarding_goals_label)) },
-                        trailingIcon = { DictationMic("settings_goals", uiState.goals, onGoalsChanged) },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                        maxLines = 4
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (uiState.isSaved) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.settings_saved), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.width(1.dp))
-                        }
-                        Button(onClick = onSaveProfile) {
-                            Text(stringResource(R.string.settings_save_changes))
-                        }
-                    }
-                }
+            SettingsGroupTitle(stringResource(R.string.settings_group_learning))
+            OutlinedButton(
+                onClick = onNavigateToPriorities,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_btn_priorities))
             }
-
-            // AI Generation Settings Section (M3 Task 3)
-            Text(
-                text = stringResource(R.string.settings_generation_section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_temperature_label, uiState.temperature),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_controls_randomness_lower_is_more),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = uiState.temperature,
-                        onValueChange = { onTemperatureChanged(Math.round(it * 100f) / 100f) },
-                        valueRange = 0.1f..1.5f,
-                        steps = 13,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.settings_context_label, uiState.contextLength),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_maximum_prompt_context_memory_allocated),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(2048, 4096, 8192).forEach { ctx ->
-                            FilterChip(
-                                selected = uiState.contextLength == ctx,
-                                onClick = { onContextLengthChanged(ctx) },
-                                label = { Text("$ctx") }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Speech Intelligence & Analytics Section (M4 Tasks 5 & 8)
-            Text(
-                text = stringResource(R.string.settings_speech_section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    // Retention
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.settings_retention_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.settings_retention_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.KEEP_FOREVER,
-                            onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER) },
-                            label = { Text(stringResource(R.string.settings_retention_forever)) }
-                        )
-                        FilterChip(
-                            selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.THIRTY_DAYS,
-                            onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.THIRTY_DAYS) },
-                            label = { Text(stringResource(R.string.settings_retention_30_days)) }
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    FilterChip(
-                        selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.DELETE_AFTER_ANALYSIS,
-                        onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.DELETE_AFTER_ANALYSIS) },
-                        label = { Text(stringResource(R.string.settings_retention_delete_after)) }
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
                     // Live coach (P2.3, LC5)
                     Text(
                         text = stringResource(R.string.settings_live_coach_label),
@@ -471,13 +331,102 @@ fun SettingsContent(
                 }
             }
 
-            // Privacy & Security Section
-            Text(
-                text = stringResource(R.string.settings_privacy_section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            SettingsGroupTitle(stringResource(R.string.settings_group_profile))
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = uiState.name,
+                        onValueChange = onNameChanged,
+                        label = { Text(stringResource(R.string.onboarding_name_label)) },
+                        trailingIcon = { DictationMic("settings_name", uiState.name, onNameChanged, fit = DictationFit.LINE) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = uiState.goals,
+                        onValueChange = onGoalsChanged,
+                        label = { Text(stringResource(R.string.onboarding_goals_label)) },
+                        trailingIcon = { DictationMic("settings_goals", uiState.goals, onGoalsChanged) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (uiState.isSaved) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.settings_saved), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+                        Button(onClick = onSaveProfile) {
+                            Text(stringResource(R.string.settings_save_changes))
+                        }
+                    }
+                }
+            }
 
+            // Quick link to profile and memory (M8 Task 4)
+            OutlinedButton(
+                onClick = onNavigateToProfile,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_profile_coaching_memory))
+            }
+
+            // Quick link to progress dashboard (M8 Task 6)
+            OutlinedButton(
+                onClick = onNavigateToProgress,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.progress_title))
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroupTitle(stringResource(R.string.settings_group_models))
+            // Quick link to models
+            OutlinedButton(
+                onClick = onNavigateToModels,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Storage, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_manage_models_storage))
+            }
+
+            // Quick link to recording storage (M4 Task 8)
+            OutlinedButton(
+                onClick = onNavigateToRecordings,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_btn_manage_recordings))
+            }
+
+            // Quick link to coaching packs (M7 Task 8)
+            OutlinedButton(
+                onClick = onNavigateToPacks,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_btn_manage_packs))
+            }
+
+            SettingsGroupTitle(stringResource(R.string.settings_group_privacy))
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -517,57 +466,50 @@ fun SettingsContent(
                 }
             }
 
-            // Quick link to models
-            OutlinedButton(
-                onClick = onNavigateToModels,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Storage, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_manage_models_storage))
-            }
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Retention
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_retention_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.settings_retention_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.KEEP_FOREVER,
+                            onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.KEEP_FOREVER) },
+                            label = { Text(stringResource(R.string.settings_retention_forever)) }
+                        )
+                        FilterChip(
+                            selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.THIRTY_DAYS,
+                            onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.THIRTY_DAYS) },
+                            label = { Text(stringResource(R.string.settings_retention_30_days)) }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FilterChip(
+                        selected = uiState.audioRetentionPolicy == AudioRetentionPolicy.DELETE_AFTER_ANALYSIS,
+                        onClick = { onSetAudioRetentionPolicy(AudioRetentionPolicy.DELETE_AFTER_ANALYSIS) },
+                        label = { Text(stringResource(R.string.settings_retention_delete_after)) }
+                    )
 
-            // Quick link to recording storage (M4 Task 8)
-            OutlinedButton(
-                onClick = onNavigateToRecordings,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_btn_manage_recordings))
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
-
-            // Quick link to coaching packs (M7 Task 8)
-            OutlinedButton(
-                onClick = onNavigateToPacks,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_btn_manage_packs))
-            }
-
-            // Quick link to profile and memory (M8 Task 4)
-            OutlinedButton(
-                onClick = onNavigateToProfile,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_profile_coaching_memory))
-            }
-
-            // Quick link to progress dashboard (M8 Task 6)
-            OutlinedButton(
-                onClick = onNavigateToProgress,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.progress_title))
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             // Export personal data to ZIP (D19, M9 Task 1)
             OutlinedButton(
@@ -595,6 +537,57 @@ fun SettingsContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.btn_clear_data))
+            }
+
+            SettingsGroupTitle(stringResource(R.string.settings_group_advanced))
+            com.assistant.ui.components.ExpandableSection(title = stringResource(R.string.settings_generation_section)) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_temperature_label, uiState.temperature),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_controls_randomness_lower_is_more),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = uiState.temperature,
+                        onValueChange = { onTemperatureChanged(Math.round(it * 100f) / 100f) },
+                        valueRange = 0.1f..1.5f,
+                        steps = 13,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.settings_context_label, uiState.contextLength),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_maximum_prompt_context_memory_allocated),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(2048, 4096, 8192).forEach { ctx ->
+                            FilterChip(
+                                selected = uiState.contextLength == ctx,
+                                onClick = { onContextLengthChanged(ctx) },
+                                label = { Text("$ctx") }
+                            )
+                        }
+                    }
+                }
+            }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -733,5 +726,16 @@ fun AddFillerWordDialog(
                 Text(stringResource(R.string.btn_cancel))
             }
         }
+    )
+}
+
+@Composable
+private fun SettingsGroupTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp)
     )
 }

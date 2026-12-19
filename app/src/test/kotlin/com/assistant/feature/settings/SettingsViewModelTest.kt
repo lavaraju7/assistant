@@ -101,6 +101,22 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun advancedSettingsAreKeptAtOnceWithoutSavingTheProfileText() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository(savedProfile())
+        val vm = viewModel(profiles).also { advanceUntilIdle() }
+
+        vm.onNameChanged("Unsaved name")
+        vm.onTemperatureChanged(1.1f)
+        vm.onContextLengthChanged(8192)
+        advanceUntilIdle()
+
+        val stored = profiles.profile.value!!
+        assertEquals(ProfilePreferences.GenerationSettings(1.1f, 8192), ProfilePreferences.generationSettings(stored.preferencesJson))
+        assertEquals("the profile text still waits for Save", "Asha", stored.name)
+        assertTrue(ProfilePreferences.hasRecordingConsent(stored.preferencesJson))
+    }
+
+    @Test
     fun speechSettingsAreShownAndChangesAreForwarded() = runTest(dispatcher) {
         val vm = viewModel(FakeProfileRepository(savedProfile())).also { advanceUntilIdle() }
 

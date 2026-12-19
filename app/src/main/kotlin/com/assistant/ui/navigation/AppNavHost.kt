@@ -360,6 +360,7 @@ fun AppNavHost(
                 onNavigateToRecordings = { navController.open(Destinations.RECORDINGS) },
                 onNavigateToPacks = { navController.open(Destinations.PACKS) },
                 onNavigateToProfile = { navController.open(Destinations.PROFILE) },
+                onNavigateToPriorities = { navController.open(Destinations.LEARNING_PRIORITIES) },
                 onNavigateToProgress = { navController.navigateToTab(Destinations.PROGRESS) },
                 onResetCompleted = {
                     navController.navigate(Destinations.ONBOARDING) {
