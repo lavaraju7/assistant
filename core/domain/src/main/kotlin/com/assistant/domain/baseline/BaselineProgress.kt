@@ -29,12 +29,21 @@ class BaselineProgress private constructor(
     val doneCount: Int get() = current.size
     val nextTask: BaselineTask? get() = remainingTasks.firstOrNull()
 
+    /**
+     * Rough minutes still needed to record [remainingTasks]: each task's length plus
+     * [TASK_OVERHEAD_SEC] to read the prompt and wait for the measurements. AI reviews are
+     * optional and not counted. Rounded up, so it never promises less than it takes.
+     */
+    val minutesLeft: Int
+        get() = (remainingTasks.sumOf { it.targetDurationSec + TASK_OVERHEAD_SEC } + 59) / 60
+
     /** True once [REPEAT_AFTER_DAYS] have passed since the latest finished round, and no repeat is under way. */
     fun isRepeatDue(nowMs: Long): Boolean =
         !isInProgress && latestRound?.let { nowMs - it.completedAt >= REPEAT_AFTER_DAYS * DAY_MS } == true
 
     companion object {
         const val REPEAT_AFTER_DAYS = 28
+        const val TASK_OVERHEAD_SEC = 90
         private const val DAY_MS = 24L * 60 * 60 * 1000
 
         fun from(attempts: List<ExerciseAttempt>): BaselineProgress {

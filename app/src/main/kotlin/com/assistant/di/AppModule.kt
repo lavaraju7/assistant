@@ -237,9 +237,12 @@ object AppModule {
     fun provideLoadWeaknessPlanUseCase(
         loadBaseline: com.assistant.domain.baseline.LoadBaselineUseCase,
         recordingRepository: com.assistant.domain.speech.RecordingRepository,
-        learningRepository: LearningRepository
+        learningRepository: LearningRepository,
+        profileRepository: com.assistant.domain.profile.UserProfileRepository
     ): com.assistant.domain.plan.LoadWeaknessPlanUseCase =
-        com.assistant.domain.plan.LoadWeaknessPlanUseCase(loadBaseline, recordingRepository, learningRepository)
+        com.assistant.domain.plan.LoadWeaknessPlanUseCase(loadBaseline, recordingRepository, learningRepository) {
+            com.assistant.domain.profile.ProfilePreferences.speakingTargets(profileRepository.getProfile()?.preferencesJson ?: "{}")
+        }
 
     @Provides
     @Singleton

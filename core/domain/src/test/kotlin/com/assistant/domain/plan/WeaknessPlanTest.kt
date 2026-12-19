@@ -132,6 +132,29 @@ class WeaknessPlanTest {
         assertEquals(140.0, item.current!!, 1e-9)
     }
 
+    @Test
+    fun theUsersOwnTargetsDecideWhenAnItemIsMet() {
+        // 175 wpm on three days misses the default 120 to 160 but meets a user target of 140 to 180.
+        val days = listOf(175.0, 175.0, 175.0).mapIndexed { i, w -> TimedReport(baselineAt + (i + 1) * day, speech(wpm = w)) }
+        val defaults = build(baseline(listOf(paceWeakness())), evidence(days))!!
+        assertTrue(defaults.mastered.isEmpty())
+        val own = WeaknessPlanBuilder.build(
+            baseline(listOf(paceWeakness())), evidence(days), zone,
+            com.assistant.domain.profile.SpeakingTargets(paceMinWpm = 140.0, paceMaxWpm = 180.0)
+        )!!
+        assertEquals(ItemStatus.MASTERED, own.mastered.single().status)
+        assertEquals(180.0, own.mastered.single().target.max, 0.0)
+    }
+
+    @Test
+    fun aLooserFillerTargetIsUsedForTheFillerItem() {
+        val plan = WeaknessPlanBuilder.build(
+            baseline(listOf(fillerWeakness())), evidence(fillerDays(4.5, 4.5, 4.5)), zone,
+            com.assistant.domain.profile.SpeakingTargets(fillersMaxPer100Words = 5.0)
+        )!!
+        assertEquals(ItemStatus.MASTERED, plan.mastered.single().status)
+    }
+
     private fun skill(level: Double?, provisional: Boolean = false) =
         Skill("grammar", SkillCategory.COMMUNICATION, "Grammar", level = level, isProvisional = provisional)
 

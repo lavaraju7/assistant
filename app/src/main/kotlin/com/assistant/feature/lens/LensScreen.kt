@@ -30,7 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
 import com.assistant.domain.evaluation.BuiltInPacks
+import com.assistant.domain.lens.ConfidenceReason
+import com.assistant.domain.lens.LensFinding
 import com.assistant.domain.lens.LensItem
+import com.assistant.domain.lens.PossibleInfluence
 import com.assistant.domain.lens.TendencyCheck
 import com.assistant.domain.lens.TendencyStatus
 import com.assistant.domain.speech.metrics.MetricConfidence
@@ -42,8 +45,8 @@ import kotlin.math.roundToInt
 
 /**
  * "Your English and <language>" (PLAN.md P3.3, NL5; SPEC.md CC8–CC9). Each tendency shows what
- * the app could check: measured values, AI opinion (labelled), not enough data, or explained only.
- * The wording never says "wrong" or "accent".
+ * the app could check in four parts: a possible influence, the evidence observed, a confidence
+ * with its reason, and a suggested exercise (decision 118). Never a verdict on how the user sounds.
  */
 @Composable
 fun LensScreen(
@@ -92,7 +95,7 @@ fun LensScreen(
                     )
                 }
             }
-            report.items.forEach { item -> TendencyCard(item, onPractise) }
+            state.findings.forEach { finding -> TendencyCard(finding, onPractise) }
             Text(
                 stringResource(R.string.lens_footer, report.profile.version),
                 style = MaterialTheme.typography.bodySmall,
@@ -104,7 +107,8 @@ fun LensScreen(
 }
 
 @Composable
-private fun TendencyCard(item: LensItem, onPractise: (String) -> Unit) {
+private fun TendencyCard(finding: LensFinding, onPractise: (String) -> Unit) {
+    val item = finding.item
     val tendency = item.tendency
     var showSources by rememberSaveable(tendency.id) { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth()) {
@@ -113,10 +117,12 @@ private fun TendencyCard(item: LensItem, onPractise: (String) -> Unit) {
             Text(stringResource(kindLabel(item)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(tendency.description, style = MaterialTheme.typography.bodyMedium)
             Text(tendency.whyItMatters, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            StatusText(item)
-            Text(stringResource(R.string.lens_drill_label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            Text(tendency.drill, style = MaterialTheme.typography.bodyMedium)
-            tendency.readAloudId?.let { id ->
+
+            Part(R.string.lens_part_influence, stringResource(influenceRes(finding.influence)))
+            Part(R.string.lens_part_evidence, evidenceText(item))
+            Part(R.string.lens_part_confidence, confidenceText(finding))
+            Part(R.string.lens_part_exercise, finding.suggestedExercise)
+            finding.readAloudId?.let { id ->
                 OutlinedButton(onClick = { onPractise(id) }) { Text(stringResource(R.string.lens_read_aloud)) }
             }
             TextButton(onClick = { showSources = !showSources }) {
@@ -131,6 +137,33 @@ private fun TendencyCard(item: LensItem, onPractise: (String) -> Unit) {
     }
 }
 
+/** One labelled part of a finding, so the four parts never run together. */
+@Composable
+private fun Part(labelRes: Int, text: String) {
+    Column(Modifier.padding(top = 4.dp)) {
+        Text(stringResource(labelRes), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun influenceRes(influence: PossibleInfluence): Int = when (influence) {
+    PossibleInfluence.POSSIBLE -> R.string.lens_influence_possible
+    PossibleInfluence.NOT_INDICATED -> R.string.lens_influence_not_indicated
+    PossibleInfluence.NOT_JUDGED -> R.string.lens_influence_not_judged
+    PossibleInfluence.UNKNOWN -> R.string.lens_influence_unknown
+}
+
+@Composable
+private fun confidenceText(finding: LensFinding): String {
+    val level = finding.confidence ?: return stringResource(R.string.lens_confidence_none)
+    return when (finding.confidenceReason) {
+        ConfidenceReason.UNVALIDATED_PROXY -> stringResource(R.string.lens_confidence_proxy)
+        ConfidenceReason.AI_OPINION -> stringResource(R.string.lens_confidence_ai)
+        ConfidenceReason.MEASUREMENT_QUALITY -> stringResource(R.string.lens_confidence_measured, stringResource(confidenceRes(level)))
+        ConfidenceReason.NO_EVIDENCE -> stringResource(R.string.lens_confidence_none)
+    }
+}
+
 /** Measured, AI opinion or explained only: the kind of evidence is always named (Hard Rule 5). */
 private fun kindLabel(item: LensItem): Int = when (item.tendency.check) {
     TendencyCheck.RHYTHM, TendencyCheck.READ_ALOUD -> R.string.lens_kind_measured
@@ -139,8 +172,8 @@ private fun kindLabel(item: LensItem): Int = when (item.tendency.check) {
 }
 
 @Composable
-private fun StatusText(item: LensItem) {
-    val text = when (val status = item.status) {
+private fun evidenceText(item: LensItem): String =
+    when (val status = item.status) {
         is TendencyStatus.RhythmChecked -> buildString {
             append(
                 stringResource(
@@ -167,7 +200,6 @@ private fun StatusText(item: LensItem) {
                     status.attempts
                 )
             )
-            if (status.mayAffectUnderstanding) append(' ').append(stringResource(R.string.lens_read_may_affect))
             if (status.oftenNotHeard.isNotEmpty()) {
                 append(' ').append(stringResource(R.string.lens_read_often, status.oftenNotHeard.joinToString(", ")))
             }
@@ -176,7 +208,7 @@ private fun StatusText(item: LensItem) {
             val levels = status.levels.entries.joinToString(", ") { (key, level) ->
                 "${dimensionName(key)} ${String.format(Locale.US, "%.1f", level)}"
             }
-            stringResource(if (status.mayRelate) R.string.lens_ai_may_relate else R.string.lens_ai_not_suggested, levels)
+            stringResource(R.string.lens_ai_levels, levels)
         }
         is TendencyStatus.NotEnoughData -> when (item.tendency.check) {
             TendencyCheck.RHYTHM -> pluralStringResource(R.plurals.lens_need_rhythm, status.need, status.need, status.have)
@@ -185,8 +217,6 @@ private fun StatusText(item: LensItem) {
         }
         TendencyStatus.ExplainedOnly -> stringResource(R.string.lens_explained_only)
     }
-    Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-}
 
 private fun confidenceRes(confidence: MetricConfidence): Int = when (confidence) {
     MetricConfidence.LOW -> R.string.baseline_confidence_low

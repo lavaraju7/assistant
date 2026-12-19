@@ -4,6 +4,7 @@ import com.assistant.domain.baseline.BaselineReport
 import com.assistant.domain.baseline.MeasuredWeaknessKind
 import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.SkillObservation
+import com.assistant.domain.profile.SpeakingTargets
 import com.assistant.domain.speech.metrics.MetricConfidence
 import com.assistant.domain.speech.metrics.SpeechReport
 import java.time.Instant
@@ -35,7 +36,12 @@ data class PlanEvidence(
  */
 object WeaknessPlanBuilder {
 
-    fun build(report: BaselineReport.Ready?, evidence: PlanEvidence, zone: ZoneId): WeaknessPlan? {
+    fun build(
+        report: BaselineReport.Ready?,
+        evidence: PlanEvidence,
+        zone: ZoneId,
+        targets: SpeakingTargets = SpeakingTargets.DEFAULT
+    ): WeaknessPlan? {
         report ?: return null
         val since = evidence.recordings
             .filter { it.createdAt > report.completedAt }
@@ -45,11 +51,11 @@ object WeaknessPlanBuilder {
         val measured = report.measured.map { weakness ->
             val fillers = weakness.kind == MeasuredWeaknessKind.FILLER_WORDS
             if (fillers) {
-                measuredItem("fillers", ItemKind.FILLERS, weakness.value, WeaknessTargets.FILLERS, since, zone) {
+                measuredItem("fillers", ItemKind.FILLERS, weakness.value, WeaknessTargets.fillersOf(targets), since, zone) {
                     it.fluency.value.fillersPer100Words
                 }
             } else {
-                measuredItem("pace", ItemKind.PACE, weakness.value, WeaknessTargets.PACE, since.filter { it.report.pace.value.overallWpm > 0 }, zone) {
+                measuredItem("pace", ItemKind.PACE, weakness.value, WeaknessTargets.paceOf(targets), since.filter { it.report.pace.value.overallWpm > 0 }, zone) {
                     it.pace.value.overallWpm
                 }
             }

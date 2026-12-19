@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,14 @@ class DictationController @Inject constructor(
     private var recordJob: Job? = null
     private var file: File? = null
 
+    /**
+     * True once this dictation's own capture has delivered audio. [AudioRecorder.stop] stops
+     * whichever recording is active, so it is only called when that is surely ours: a Practice
+     * recording running in the background must never be ended by a field's mic.
+     */
+    @Volatile
+    private var capturing = false
+
     /** Starts listening for [owner]. A refusal is in [state] as [DictationState.Failed]. */
     suspend fun start(owner: String) = lock.withLock {
         if (_state.value != DictationState.Idle) return@withLock
@@ -86,11 +95,13 @@ class DictationController @Inject constructor(
         dictationDir.mkdirs()
         val target = File(dictationDir, "dictation_${UUID.randomUUID()}.encwav")
         file = target
+        capturing = false
         _state.value = DictationState.Listening(owner, seconds = 0)
         recordJob = scope.launch {
             try {
                 audioRecorder.start(RecordingTarget(UUID.randomUUID().toString(), target.absolutePath))
                     .collect { frame ->
+                        capturing = true
                         val seconds = (frame.timestampMs / 1000).toInt()
                         _state.value.let { s ->
                             if (s is DictationState.Listening && s.owner == owner && s.seconds != seconds) {
@@ -117,9 +128,7 @@ class DictationController @Inject constructor(
         if (current !is DictationState.Listening || current.owner != owner) return@withLock null
         _state.value = DictationState.Transcribing(owner)
         try {
-            audioRecorder.stop()
-            recordJob?.cancel()
-            recordJob = null
+            stopOwnCapture()
             // Sound tags are not words: a recording of only a cough or a hum is "nothing heard".
             val text = DictationText.clean(file?.let { transcribe(it) }.orEmpty(), DictationFit.TEXT)
             if (text.isBlank()) {
@@ -130,7 +139,7 @@ class DictationController @Inject constructor(
                 text
             }
         } catch (e: CancellationException) {
-            withContext(NonCancellable) { audioRecorder.runCatching { stop() } }
+            withContext(NonCancellable) { runCatching { stopOwnCapture() } }
             _state.value = DictationState.Idle
             throw e
         } catch (e: Exception) {
@@ -148,9 +157,7 @@ class DictationController @Inject constructor(
             (current as? DictationState.Transcribing)?.owner == owner
         if (!mine) return@withLock
         withContext(NonCancellable) {
-            recordJob?.cancel()
-            recordJob = null
-            audioRecorder.runCatching { stop() }
+            runCatching { stopOwnCapture() }
             discardFile()
             _state.value = DictationState.Idle
         }
@@ -165,6 +172,18 @@ class DictationController @Inject constructor(
     fun dismiss(owner: String) {
         val s = _state.value
         if (s is DictationState.Failed && s.owner == owner) _state.value = DictationState.Idle
+    }
+
+    /**
+     * Ends this dictation's capture. [AudioRecorder.stop] flushes the last frames, but only once
+     * the capture is surely ours; cancelling the job then frees the recorder only if this job
+     * opened it, so a refused start (the recorder busy with Practice) leaves that recording alone.
+     */
+    private suspend fun stopOwnCapture() {
+        if (capturing) audioRecorder.runCatching { stop() }
+        capturing = false
+        recordJob?.cancelAndJoin()
+        recordJob = null
     }
 
     private fun fail(owner: String, message: UiText) {

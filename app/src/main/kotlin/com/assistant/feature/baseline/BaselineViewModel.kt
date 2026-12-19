@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.assistant.domain.baseline.BaselineReport
 import com.assistant.domain.baseline.BaselineTaskStatus
+import com.assistant.domain.baseline.EarlyMeasures
 import com.assistant.domain.baseline.LoadBaselineUseCase
 import com.assistant.domain.baseline.BaselineProgress
 import com.assistant.domain.learning.LearningRepository
@@ -29,6 +30,8 @@ data class BaselineUiState(
     val tasks: List<BaselineTaskStatus> = emptyList(),
     /** For the latest finished round; null until one is finished. */
     val report: BaselineReport.Ready? = null,
+    /** Provisional measurements of the round under way, labelled as such and never ranked. */
+    val early: EarlyMeasures? = null,
     val isRepeatDue: Boolean = false,
     val errorMessage: UiText? = null,
     /** AI-judged skills the user's language profile relates to (P3.3, NL5); null when the lens is off. */
@@ -68,6 +71,7 @@ class BaselineViewModel @Inject constructor(
                             progress = state.progress,
                             tasks = state.tasks,
                             report = state.report,
+                            early = state.early,
                             isRepeatDue = state.progress.isRepeatDue(clock()),
                             errorMessage = null
                         )
@@ -114,7 +118,7 @@ class BaselineViewModel @Inject constructor(
                 val attempts = learningRepository.getExerciseAttemptsFlow().first()
                 val state = loadBaseline.load(attempts)
                 _uiState.update {
-                    it.copy(tasks = state.tasks, report = state.report, progress = state.progress, isRepeatDue = state.progress.isRepeatDue(clock()))
+                    it.copy(tasks = state.tasks, report = state.report, early = state.early, progress = state.progress, isRepeatDue = state.progress.isRepeatDue(clock()))
                 }
             } catch (e: CancellationException) {
                 throw e

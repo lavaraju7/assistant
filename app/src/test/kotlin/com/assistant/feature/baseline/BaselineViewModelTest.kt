@@ -193,4 +193,25 @@ class BaselineViewModelTest {
         assertEquals(1, vm.uiState.value.progress.doneCount)
         assertTrue(vm.uiState.value.tasks[0].done)
     }
+
+    @Test
+    fun aRoundUnderWayShowsEarlyMeasurementsAndTheTimeLeft() = runTest(dispatcher) {
+        val stored = com.assistant.testing.FakeRecordingRepository()
+        BaselineTasks.ALL.take(2).forEachIndexed { i, _ ->
+            stored.saveRecording(
+                RecordingItem(id = "rec$i", filePath = "", durationMs = 60_000L, createdAt = 1_000L + i),
+                listOf(AsrWord("hello", 0, 100)), com.assistant.testing.speechReport(fillers = 4.0, wpm = 150.0), "asr",
+                PracticeSessions.sessionIdFor("rec$i")
+            )
+        }
+        learning.attemptsState.value = BaselineTasks.ALL.take(2).mapIndexed { i, t -> attempt(i, t.id, 1000L + i) }
+        val vm = BaselineViewModel(learning, LoadBaselineUseCase(stored, evaluations)).also { it.clock = { 2_000L } }
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(null, state.report)
+        assertEquals(2, state.early?.tasksMeasured)
+        assertEquals(150.0, state.early!!.medianWpm, 0.001)
+        assertEquals(9, state.progress.minutesLeft)
+    }
 }

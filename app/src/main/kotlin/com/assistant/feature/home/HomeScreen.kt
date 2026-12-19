@@ -285,7 +285,7 @@ private fun SetupCard(onOpenPriorities: () -> Unit) {
 @Composable
 private fun BaselineCard(baseline: com.assistant.domain.baseline.BaselineProgress, repeatDue: Boolean, onOpen: () -> Unit) {
     val (title, body) = when {
-        baseline.isInProgress -> R.string.home_baseline_continue to stringResource(R.string.home_baseline_continue_desc, baseline.doneCount, com.assistant.domain.baseline.BaselineTasks.ALL.size)
+        baseline.isInProgress -> R.string.home_baseline_continue to stringResource(R.string.home_baseline_continue_desc, baseline.doneCount, com.assistant.domain.baseline.BaselineTasks.ALL.size, baseline.minutesLeft)
         !baseline.hasCompletedRound -> R.string.home_baseline_start to stringResource(R.string.home_baseline_start_desc)
         repeatDue -> R.string.home_baseline_repeat to stringResource(R.string.home_baseline_repeat_desc)
         else -> return

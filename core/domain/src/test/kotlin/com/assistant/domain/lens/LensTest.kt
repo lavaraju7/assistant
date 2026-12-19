@@ -54,6 +54,16 @@ class LensTest {
     }
 
     @Test
+    fun theWordingRuleRejectsVerdictWordsButNotOrdinaryOnes() {
+        listOf("A speech defect.", "An error in vowels.", "Common mistakes.", "Incorrect sounds.", "You mispronounce it.").forEach { text ->
+            val p = profile.copy(tendencies = listOf(tendency("a", TendencyCheck.EXPLAINED_ONLY).copy(whyItMatters = text)))
+            assertTrue(text, invalid(p).errors.any { "wording" in it })
+        }
+        val fine = profile.copy(tendencies = listOf(tendency("a", TendencyCheck.EXPLAINED_ONLY).copy(whyItMatters = "Listeners may hear another word.")))
+        assertTrue(LanguageProfileValidator.validate(fine) is LanguageProfileValidation.Valid)
+    }
+
+    @Test
     fun everyTendencyNeedsACitationThatIsNotALink() {
         val none = profile.copy(tendencies = listOf(tendency("a", TendencyCheck.EXPLAINED_ONLY).copy(sources = emptyList())))
         val link = profile.copy(tendencies = listOf(tendency("a", TendencyCheck.EXPLAINED_ONLY).copy(sources = listOf("see https://example.org"))))

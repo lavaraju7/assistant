@@ -14,6 +14,11 @@ import com.assistant.domain.profile.UserProfileRepository
 import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.domain.speech.SpeechSettingsRepository
 import com.assistant.domain.speech.metrics.FillerLexicon
+import com.assistant.domain.profile.SpeakingTargets
+import com.assistant.domain.profile.UsualSpeaking
+import com.assistant.domain.profile.UsualSpeakingRule
+import com.assistant.domain.speech.RecordingRepository
+import com.assistant.domain.speech.metrics.MetricConfidence
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +38,10 @@ data class SettingsUiState(
     val liveCoachLevel: LiveCoachLevel = LiveCoachLevel.GENTLE,
     val liveCoachVibration: Boolean = false,
     val themeChoice: ThemeChoice = ThemeChoice.SYSTEM,
+    /** The user's pace and filler targets (decision 119). */
+    val speakingTargets: SpeakingTargets = SpeakingTargets.DEFAULT,
+    /** The user's usual pace and filler rate, shown beside the targets; null until 5 recordings are measured. */
+    val usualSpeaking: UsualSpeaking? = null,
     val isSaved: Boolean = false,
     val isExporting: Boolean = false,
     val exportStatusMessage: UiText? = null,
@@ -43,7 +52,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val profileRepository: UserProfileRepository,
     private val speechSettingsRepository: SpeechSettingsRepository,
-    private val personalDataManager: PersonalDataManager
+    private val personalDataManager: PersonalDataManager,
+    private val recordingRepository: RecordingRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -60,11 +70,14 @@ class SettingsViewModel @Inject constructor(
                         goals = profile.goals,
                         temperature = settings.temperature,
                         contextLength = settings.contextLength,
-                        themeChoice = ProfilePreferences.themeChoice(profile.preferencesJson)
+                        themeChoice = ProfilePreferences.themeChoice(profile.preferencesJson),
+                        speakingTargets = ProfilePreferences.speakingTargets(profile.preferencesJson)
                     )
                 }
             }
         }
+
+        loadUsualSpeaking()
 
         viewModelScope.launch {
             speechSettingsRepository.fillerLexicon.collect { lexicon ->
@@ -157,6 +170,47 @@ class SettingsViewModel @Inject constructor(
                     updatedAt = System.currentTimeMillis()
                 )
             }
+        }
+    }
+
+    /** While a slider moves: shown at once, kept by [saveSpeakingTargets] when the slider is let go. */
+    fun onSpeakingTargetsChanged(paceMin: Double, paceMax: Double, fillersMax: Double) {
+        _uiState.update { it.copy(speakingTargets = SpeakingTargets.coerced(paceMin, paceMax, fillersMax)) }
+    }
+
+    fun saveSpeakingTargets() {
+        val targets = _uiState.value.speakingTargets
+        viewModelScope.launch {
+            profileRepository.updateProfile { current ->
+                current.copy(
+                    preferencesJson = ProfilePreferences.withSpeakingTargets(current.preferencesJson, targets),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    fun resetSpeakingTargets() {
+        _uiState.update { it.copy(speakingTargets = SpeakingTargets.DEFAULT) }
+        saveSpeakingTargets()
+    }
+
+    private fun loadUsualSpeaking() {
+        val recordings = recordingRepository ?: return
+        viewModelScope.launch {
+            val usual = try {
+                val measured = recordings.getAllRecordings().sortedBy { it.createdAt }.mapNotNull { item ->
+                    recordings.getSpeechReport(item.id)
+                        ?.takeIf { it.pace.confidence != MetricConfidence.LOW }
+                        ?.let { it.pace.value.overallWpm to it.fluency.value.fillersPer100Words }
+                }
+                UsualSpeakingRule.of(measured)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            _uiState.update { it.copy(usualSpeaking = usual) }
         }
     }
 

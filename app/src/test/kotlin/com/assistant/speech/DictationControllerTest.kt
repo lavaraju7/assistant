@@ -190,4 +190,30 @@ class DictationControllerTest {
         assertEquals(R.string.dictation_error_recorder, failedWith(c))
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
+
+    @Test
+    fun leavingTheFieldBeforeABusyRecorderAnswersNeverStopsTheOtherRecording() = runTest(dispatcher) {
+        // A Practice recording owns the recorder; its stop() would end that recording.
+        val practice = ListeningRecorder(busy = true)
+        val c = controller(practice)
+        c.start("field")
+        // The field leaves the screen before the recorder has refused.
+        c.cancel("field")
+        advanceUntilIdle()
+
+        assertEquals(0, practice.stops)
+        assertEquals(DictationState.Idle, c.state.value)
+    }
+
+    @Test
+    fun stoppingBeforeABusyRecorderAnswersNeverStopsTheOtherRecording() = runTest(dispatcher) {
+        val practice = ListeningRecorder(busy = true)
+        val c = controller(practice)
+        c.start("field")
+
+        assertNull(c.finish("field"))
+        advanceUntilIdle()
+
+        assertEquals(0, practice.stops)
+    }
 }

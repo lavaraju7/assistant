@@ -12,7 +12,7 @@ import com.assistant.domain.learning.PracticeWeek
 import com.assistant.domain.learning.RecommendationChoiceRepository
 import com.assistant.domain.learning.RecommendationOutcomes
 import com.assistant.domain.plan.LoadWeaknessPlanUseCase
-import com.assistant.domain.plan.WeaknessTargets
+import com.assistant.domain.profile.SpeakingTargets
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.session.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -84,20 +84,23 @@ class HowItsGoingViewModel @Inject constructor(
     private suspend fun build(inputs: Inputs): HowItsGoingUiState {
         val now = clock()
         val recent = loadRecentAttempts.load(now - FourWeekMeasure.WINDOW_DAYS * DAY_MS)
-        val fourWeek = FourWeekMeasure.of(
-            recent, now,
-            MeasureTargets(
-                pace = WeaknessTargets.PACE.min..WeaknessTargets.PACE.max,
-                fillersPer100Words = WeaknessTargets.FILLERS.min..WeaknessTargets.FILLERS.max
-            )
-        )
-        val plan = try {
-            loadWeaknessPlan.load(inputs.attempts, inputs.skills, zone).plan
+        val planState = try {
+            loadWeaknessPlan.load(inputs.attempts, inputs.skills, zone)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         }
+        val plan = planState?.plan
+        // The user's own targets (decision 119), the same ones the plan used.
+        val targets = planState?.targets ?: SpeakingTargets.DEFAULT
+        val fourWeek = FourWeekMeasure.of(
+            recent, now,
+            MeasureTargets(
+                pace = targets.paceMinWpm..targets.paceMaxWpm,
+                fillersPer100Words = 0.0..targets.fillersMaxPer100Words
+            )
+        )
         return HowItsGoingUiState(
             isLoading = false,
             weeks = HowItsGoing.practiceWeeks(inputs.sessions, inputs.attempts, now, zone),

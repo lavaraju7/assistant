@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.assistant.domain.lens.LensFinding
+import com.assistant.domain.lens.LensFindings
 import javax.inject.Inject
 
 data class LensUiState(
@@ -26,7 +28,10 @@ data class LensUiState(
     /** Null when the lens is off (CC8): not answered, "not listed", or no valid profile. */
     val report: LensReport? = null,
     val errorMessage: UiText? = null
-)
+) {
+    /** Each pattern as possible influence, evidence, confidence and exercise, possible ones first. */
+    val findings: List<LensFinding> get() = report?.let(LensFindings::of).orEmpty()
+}
 
 /**
  * "Your English and <language>" (PLAN.md P3.3, NL5). Reads only: the read-aloud checks open in

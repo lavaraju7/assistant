@@ -100,4 +100,22 @@ class BaselineProgressTest {
         val progress = BaselineProgress.from(fullRound(1) + attempt(ids[0], 40 * day))
         assertFalse(progress.isRepeatDue(100 * day))
     }
+
+    @Test
+    fun minutesLeftCountsOnlyTheTasksStillToRecordAndRoundsUp() {
+        // 60 + 4 x 90 seconds of speaking, plus 90 seconds per task to read and wait: 870 s.
+        assertEquals(15, BaselineProgress.from(emptyList()).minutesLeft)
+        // After the 60 s introduction: 4 x (90 + 90) = 720 s.
+        assertEquals(12, BaselineProgress.from(listOf(attempt("baseline_intro", day))).minutesLeft)
+        val fourDone = ids.take(4).mapIndexed { i, id -> attempt(id, (i + 1) * day) }
+        assertEquals(3, BaselineProgress.from(fourDone).minutesLeft)
+    }
+
+    @Test
+    fun aRoundCanBeSpreadOverSeveralDays() {
+        val progress = BaselineProgress.from(listOf(attempt(ids[0], day), attempt(ids[1], 9 * day)))
+        assertTrue(progress.isInProgress)
+        assertEquals(2, progress.doneCount)
+        assertEquals(ids.drop(2), progress.remainingTasks.map { it.id })
+    }
 }

@@ -24,6 +24,10 @@ import com.assistant.domain.evaluation.AnswerMode
 import com.assistant.domain.evaluation.EvaluationRequest
 import com.assistant.domain.evaluation.GoldenAnswer
 import com.assistant.domain.evaluation.GoldenSet
+import com.assistant.domain.evaluation.RubricChoice
+import com.assistant.domain.evaluation.StoryGoldenScoring
+import com.assistant.domain.evaluation.StoryGoldenSet
+import com.assistant.domain.evaluation.StoryRun
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.evaluation.SpeechFactsContext
@@ -411,6 +415,59 @@ class DeviceEvaluationBenchmarkTest {
             }
         }
     }
+
+    /**
+     * The story golden set (decision 117): each of the twelve stories is scored on the story
+     * rubric `storyRuns` times (instrumentation argument, default 2), and [StoryGoldenScoring]
+     * reports agreement, shape probes, run-to-run consistency and whether flawed stories got a
+     * problem named. Logged for PROGRESS.md and not asserted, like the communication set:
+     * a low number is a finding, not a broken build. Run with
+     * `-e class com.assistant.DeviceEvaluationBenchmarkTest#testStoryGoldenSet [-e storyRuns 3]`.
+     */
+    @Test
+    fun testStoryGoldenSet() {
+        runBlocking {
+            val repeats = androidx.test.platform.app.InstrumentationRegistry.getArguments()
+                .getString("storyRuns")?.toIntOrNull()?.coerceIn(1, 5) ?: 2
+            Log.i(tag, "=== STORY GOLDEN SET: ${StoryGoldenSet.STORIES.size} stories x $repeats runs ===")
+            val runs = mutableListOf<StoryRun>()
+            for (pass in 1..repeats) {
+                for (story in StoryGoldenSet.STORIES) {
+                    val started = System.currentTimeMillis()
+                    val events = evaluateUseCase.execute(
+                        EvaluationRequest(
+                            answerMode = AnswerMode.SPOKEN,
+                            userAnswer = story.transcript,
+                            questionOrPrompt = story.prompt,
+                            rubricChoice = RubricChoice.STORY
+                        )
+                    ).toList()
+                    events.filterIsInstance<EvaluationProgress.Failed>().forEach { Log.e(tag, "${story.id} FAILED: ${it.error}") }
+                    val report = events.filterIsInstance<EvaluationProgress.Completed>().firstOrNull()?.record?.report
+                    val bands = report?.dimensions?.associate { it.key to it.band }.orEmpty()
+                    runs += StoryRun(story.id, bands, report?.problems?.size ?: 0, completed = report != null)
+                    Log.i(
+                        tag,
+                        "pass $pass ${story.id} [${story.shape}] ${(System.currentTimeMillis() - started) / 1000}s " +
+                            "expected=${story.expectedBands.values} actual=${storyRubricKeys.map { bands[it] ?: "-" }} " +
+                            "problems=${report?.problems?.map { it.point }}"
+                    )
+                }
+            }
+            val result = StoryGoldenScoring.score(runs)
+            Log.i(
+                tag,
+                "=== STORY GOLDEN RESULT: completed ${result.completedRuns}/${result.totalRuns}, " +
+                    "agreement ${"%.0f".format(result.agreement * 100)}% (gate ${"%.0f".format(StoryGoldenScoring.AGREEMENT_GATE * 100)}%), " +
+                    "probes ${"%.0f".format(result.probeHitRate * 100)}% (gate ${"%.0f".format(StoryGoldenScoring.PROBE_GATE * 100)}%), " +
+                    "consistency ${result.consistency?.let { "%.0f".format(it * 100) + "%" } ?: "n/a"} (gate ${"%.0f".format(StoryGoldenScoring.CONSISTENCY_GATE * 100)}%), " +
+                    "flawed with a problem named ${"%.0f".format(result.flawedWithProblems * 100)}%, passes=${result.passes} ==="
+            )
+            result.misses.forEach { Log.w(tag, "probe miss: $it") }
+        }
+    }
+
+    private val storyRubricKeys = com.assistant.domain.evaluation.StoryRubric.KEYS
 }
 
 /** Test-only: logs each generation's prompt and raw output (in logcat-sized pieces). */

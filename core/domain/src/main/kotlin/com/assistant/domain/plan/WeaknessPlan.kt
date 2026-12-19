@@ -1,6 +1,7 @@
 package com.assistant.domain.plan
 
 import com.assistant.domain.learning.PlanFocus
+import com.assistant.domain.profile.SpeakingTargets
 
 enum class ItemKind { FILLERS, PACE, AI_SKILL }
 
@@ -99,11 +100,14 @@ object WeaknessTargets {
     const val FILLER_SKILL = "filler_rate"
     const val PACE_SKILL = "pace_wpm"
 
-    /** Fillers per 100 words (the baseline limit is 5). */
-    val FILLERS = TargetRange(0.0, 3.0)
+    /** Default fillers per 100 words (the baseline limit is 5); the user's own is [SpeakingTargets]. */
+    val FILLERS = fillersOf(SpeakingTargets.DEFAULT)
 
-    /** Words a minute (the baseline limits are 105 and 170). */
-    val PACE = TargetRange(120.0, 160.0)
+    /** Default words a minute (the baseline limits are 105 and 170); the user's own is [SpeakingTargets]. */
+    val PACE = paceOf(SpeakingTargets.DEFAULT)
+
+    fun paceOf(targets: SpeakingTargets) = TargetRange(targets.paceMinWpm, targets.paceMaxWpm)
+    fun fillersOf(targets: SpeakingTargets) = TargetRange(0.0, targets.fillersMaxPer100Words)
 
     /** Established skill level (the baseline's own line, 3.5). */
     val AI_SKILL = TargetRange(3.5, 5.0)

@@ -31,6 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -103,8 +107,21 @@ fun DictationMic(
                     )
                 }
             }
-            transcribing -> IconButton(onClick = {}, enabled = false) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            transcribing -> {
+                // Whisper works after the recording stops, so say what the wait is (CC12).
+                val writing = stringResource(R.string.dictation_transcribing)
+                Text(
+                    text = writing,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+                IconButton(onClick = {}, enabled = false) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics { contentDescription = writing },
+                        strokeWidth = 2.dp
+                    )
+                }
             }
             else -> IconButton(
                 enabled = enabled && !busyElsewhere,

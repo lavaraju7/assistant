@@ -32,7 +32,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
 import com.assistant.domain.baseline.AiWeakness
 import com.assistant.domain.baseline.BaselineReport
+import com.assistant.domain.baseline.BaselineTasks
 import com.assistant.domain.baseline.BaselineTaskStatus
+import com.assistant.domain.baseline.EarlyMeasures
 import com.assistant.domain.baseline.MeasuredWeakness
 import com.assistant.domain.baseline.MeasuredWeaknessKind
 import com.assistant.domain.evaluation.AssessmentConfidence
@@ -94,10 +96,16 @@ fun BaselineScreen(
 
             if (state.progress.isInProgress) {
                 Text(
-                    stringResource(R.string.baseline_progress, state.progress.doneCount, state.tasks.size),
+                    stringResource(R.string.baseline_progress_left, state.progress.doneCount, state.tasks.size, state.progress.minutesLeft),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
+                Text(
+                    stringResource(R.string.baseline_resume_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                state.early?.let { EarlyMeasuresCard(it) }
             }
             if (!state.progress.isInProgress && state.progress.hasCompletedRound) {
                 RepeatCard(isDue = state.isRepeatDue, onRepeat = { onStartTask(state.progress.nextTask!!.id) })
@@ -124,6 +132,26 @@ fun BaselineScreen(
                 )
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** Provisional numbers from the tasks recorded so far: labelled as early and never ranked (Hard Rule 6). */
+@Composable
+private fun EarlyMeasuresCard(early: EarlyMeasures) {
+    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.baseline_early_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.baseline_early_desc, early.tasksMeasured, BaselineTasks.ALL.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(stringResource(R.string.baseline_early_pace, early.medianWpm.roundToInt()), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.baseline_early_fillers, String.format(java.util.Locale.US, "%.1f", early.medianFillersPer100Words)),
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
@@ -192,6 +220,14 @@ private fun ReportSection(report: BaselineReport.Ready, hint: NativeLanguageHint
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 8.dp)
     )
+    if (!report.isFullyReviewed) {
+        // Measured results never wait for the slow AI reviews; say plainly what is still missing.
+        Text(
+            stringResource(R.string.baseline_incomplete, report.tasksEvaluated, BaselineTasks.ALL.size),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.tertiary
+        )
+    }
 
     ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

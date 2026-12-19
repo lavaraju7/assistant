@@ -25,6 +25,7 @@ object ProfilePreferences {
     const val COMMUNICATION_PROFILE = "communicationProfile"
     const val ONBOARDING_STEP = "onboardingStep"
     const val THEME = "theme"
+    const val SPEAKING_TARGETS = "speakingTargets"
 
     const val DEFAULT_TEMPERATURE = 0.7f
     const val DEFAULT_CONTEXT_LENGTH = 4096
@@ -92,6 +93,32 @@ object ProfilePreferences {
 
     fun withThemeChoice(preferencesJson: String, choice: ThemeChoice): String =
         write(parse(preferencesJson) + (THEME to JsonPrimitive(choice.name)))
+
+    /** The stored targets, or the defaults when none are stored or the stored ones are out of range. */
+    fun speakingTargets(preferencesJson: String): SpeakingTargets {
+        val obj = parse(preferencesJson)[SPEAKING_TARGETS] as? JsonObject ?: return SpeakingTargets.DEFAULT
+        val targets = SpeakingTargets(
+            paceMinWpm = obj["paceMin"]?.primitiveOrNull()?.doubleOrNull ?: return SpeakingTargets.DEFAULT,
+            paceMaxWpm = obj["paceMax"]?.primitiveOrNull()?.doubleOrNull ?: return SpeakingTargets.DEFAULT,
+            fillersMaxPer100Words = obj["fillersMax"]?.primitiveOrNull()?.doubleOrNull ?: return SpeakingTargets.DEFAULT
+        )
+        return if (targets.isValid) targets else SpeakingTargets.DEFAULT
+    }
+
+    /** Stores [targets]; the defaults are stored as no entry, so a later change of default reaches the user. */
+    fun withSpeakingTargets(preferencesJson: String, targets: SpeakingTargets): String {
+        val rest = parse(preferencesJson) - SPEAKING_TARGETS
+        if (targets.isDefault || !targets.isValid) return write(rest)
+        return write(
+            rest + (SPEAKING_TARGETS to JsonObject(
+                mapOf(
+                    "paceMin" to JsonPrimitive(targets.paceMinWpm),
+                    "paceMax" to JsonPrimitive(targets.paceMaxWpm),
+                    "fillersMax" to JsonPrimitive(targets.fillersMaxPer100Words)
+                )
+            ))
+        )
+    }
 
     fun onboardingStep(preferencesJson: String): Int =
         (parse(preferencesJson)[ONBOARDING_STEP]?.primitiveOrNull()?.intOrNull ?: 1).coerceAtLeast(1)

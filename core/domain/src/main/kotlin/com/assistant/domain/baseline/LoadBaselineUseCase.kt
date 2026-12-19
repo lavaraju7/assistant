@@ -25,7 +25,9 @@ data class BaselineTaskStatus(
 data class BaselineState(
     val progress: BaselineProgress,
     val tasks: List<BaselineTaskStatus>,
-    val report: BaselineReport.Ready?
+    val report: BaselineReport.Ready?,
+    /** Provisional measurements of the round under way; null when none is under way or nothing is measured yet. */
+    val early: EarlyMeasures? = null
 )
 
 /**
@@ -57,7 +59,14 @@ class LoadBaselineUseCase(
             }
             BaselineReportBuilder.build(round, results) as? BaselineReport.Ready
         }
-        return BaselineState(progress, statuses.map { it.second }, report)
+        val early = if (!progress.isInProgress) null else BaselineReportBuilder.early(
+            progress.current.mapNotNull { (taskId, attempt) ->
+                val task = BaselineTasks.byId(taskId) ?: return@mapNotNull null
+                val recordingId = recordingIdOf(attempt)
+                BaselineTaskResult(task, recordingId?.let { recordingRepository.getSpeechReport(it) }, assessment = null)
+            }
+        )
+        return BaselineState(progress, statuses.map { it.second }, report, early)
     }
 
     private suspend fun statusOf(task: BaselineTask, attempt: ExerciseAttempt?): BaselineTaskStatus {

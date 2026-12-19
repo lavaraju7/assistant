@@ -58,8 +58,24 @@ sealed interface BaselineReport {
     ) : BaselineReport {
         val measuredPossible: Boolean get() = recordingsMeasured >= BaselineReportBuilder.MIN_TASKS
         val aiPossible: Boolean get() = tasksEvaluated >= BaselineReportBuilder.MIN_TASKS
+
+        /** Answers still without an AI review. Above zero the report is labelled incomplete. */
+        val aiReviewsMissing: Int get() = BaselineTasks.ALL.size - tasksEvaluated
+        val isFullyReviewed: Boolean get() = aiReviewsMissing == 0
     }
 }
+
+/**
+ * Measurements from the tasks recorded so far in a round that is not finished. Shown as
+ * provisional and never ranked or turned into weaknesses (Hard Rule 6); the measured values only.
+ */
+data class EarlyMeasures(
+    val tasksRecorded: Int,
+    /** Recordings long and clear enough to measure; the medians come from these. */
+    val tasksMeasured: Int,
+    val medianWpm: Double,
+    val medianFillersPer100Words: Double
+)
 
 /**
  * Turns a finished round into a ranked weakness list. Pure and deterministic.
@@ -92,6 +108,21 @@ object BaselineReportBuilder {
             aiJudged = if (assessments.size >= MIN_TASKS) aiWeaknesses(assessments) else emptyList(),
             recordingsMeasured = reports.size,
             tasksEvaluated = assessments.size
+        )
+    }
+
+    /**
+     * Provisional measurements of an unfinished round: medians over the recordings measured so
+     * far, with the same quality filter as [build]. Null when nothing could be measured yet.
+     */
+    fun early(results: List<BaselineTaskResult>): EarlyMeasures? {
+        val reports = results.mapNotNull { r -> r.speech?.takeIf { it.pace.confidence != MetricConfidence.LOW } }
+        if (reports.isEmpty()) return null
+        return EarlyMeasures(
+            tasksRecorded = results.size,
+            tasksMeasured = reports.size,
+            medianWpm = median(reports.map { it.pace.value.overallWpm }),
+            medianFillersPer100Words = median(reports.map { it.fluency.value.fillersPer100Words })
         )
     }
 

@@ -14,7 +14,7 @@ sealed interface LanguageProfileValidation {
  * closed schema, a listed language that is marked as having a profile, a semver version, unique
  * tendency ids, length caps, at least one source per tendency, no links, a known read-aloud
  * exercise for read-aloud tendencies, related skills for AI tendencies, and the wording rule:
- * no "wrong" and no "accent" in anything the user reads.
+ * nothing the user reads calls a pattern wrong, an error, a mistake, a defect or an accent.
  */
 object LanguageProfileValidator {
     const val MAX_TENDENCIES = 12
@@ -26,7 +26,7 @@ object LanguageProfileValidator {
     private val idRegex = Regex("^[a-z0-9_]+$")
     private val semverRegex = Regex("^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$")
     private val linkRegex = Regex("(?i)(https?://|www\\.)")
-    private val forbiddenWording = Regex("(?i)\\b(wrong\\w*|accent\\w*)\\b")
+    private val forbiddenWording = Regex("(?i)\\b(wrong\\w*|accent\\w*|defect\\w*|incorrect\\w*|errors?|mistakes?|mispronounc\\w*)\\b")
 
     fun parseAndValidate(text: String): LanguageProfileValidation {
         val profile = try {

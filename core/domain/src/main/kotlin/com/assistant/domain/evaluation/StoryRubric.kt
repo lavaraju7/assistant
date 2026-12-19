@@ -3,8 +3,8 @@ package com.assistant.domain.evaluation
 /**
  * The story-structure rubric (SPEC.md CC7, PLAN.md P3.2 ST2). Every story recording is scored on
  * these six parts, whatever pack is active, and it is also the rubric of the built-in
- * Storytelling pack (2.0.0). There is no story golden set, so its scores are AI opinion of
- * unknown reliability and are labelled that way.
+ * Storytelling pack (2.0.0). [StoryGoldenSet] checks it, but it has not been run on a device
+ * yet, so its scores are AI opinion of unknown reliability and are labelled that way.
  */
 object StoryRubric {
 

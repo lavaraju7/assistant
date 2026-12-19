@@ -133,6 +133,42 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun speakingTargetsAreKeptWhenTheSliderIsLetGoAndCanBeReset() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository(savedProfile())
+        val vm = viewModel(profiles).also { advanceUntilIdle() }
+        assertEquals(com.assistant.domain.profile.SpeakingTargets.DEFAULT, vm.uiState.value.speakingTargets)
+
+        // A pace range narrower than 10 is widened; moving alone stores nothing.
+        vm.onSpeakingTargetsChanged(140.0, 142.0, 4.5)
+        advanceUntilIdle()
+        assertEquals(com.assistant.domain.profile.SpeakingTargets(140.0, 150.0, 4.5), vm.uiState.value.speakingTargets)
+        assertEquals(com.assistant.domain.profile.SpeakingTargets.DEFAULT, ProfilePreferences.speakingTargets(profiles.profile.value!!.preferencesJson))
+
+        vm.saveSpeakingTargets()
+        advanceUntilIdle()
+        assertEquals(com.assistant.domain.profile.SpeakingTargets(140.0, 150.0, 4.5), ProfilePreferences.speakingTargets(profiles.profile.value!!.preferencesJson))
+
+        vm.resetSpeakingTargets()
+        advanceUntilIdle()
+        assertEquals(com.assistant.domain.profile.SpeakingTargets.DEFAULT, ProfilePreferences.speakingTargets(profiles.profile.value!!.preferencesJson))
+    }
+
+    @Test
+    fun theUsualPaceIsShownFromFiveMeasuredRecordings() = runTest(dispatcher) {
+        val recordings = com.assistant.testing.FakeRecordingRepository()
+        repeat(5) { i ->
+            recordings.saveRecording(
+                com.assistant.domain.speech.RecordingItem(id = "r$i", filePath = "", durationMs = 60_000L, createdAt = 1_000L + i),
+                emptyList(), com.assistant.testing.speechReport(fillers = 2.0, wpm = 150.0), "asr", null
+            )
+        }
+        val vm = SettingsViewModel(FakeProfileRepository(savedProfile()), speech, personalData, recordings)
+        advanceUntilIdle()
+        assertEquals(150.0, vm.uiState.value.usualSpeaking!!.medianWpm, 0.0)
+        assertEquals(5, vm.uiState.value.usualSpeaking!!.recordings)
+    }
+
+    @Test
     fun speechSettingsAreShownAndChangesAreForwarded() = runTest(dispatcher) {
         val vm = viewModel(FakeProfileRepository(savedProfile())).also { advanceUntilIdle() }
 

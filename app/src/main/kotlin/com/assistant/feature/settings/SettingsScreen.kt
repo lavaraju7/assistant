@@ -113,6 +113,9 @@ fun SettingsScreen(
         onAddContextDependentFiller = viewModel::addContextDependentFiller,
         onRemoveFiller = viewModel::removeFiller,
         onResetFillerLexicon = viewModel::resetFillerLexicon,
+        onSpeakingTargetsChanged = viewModel::onSpeakingTargetsChanged,
+        onSaveSpeakingTargets = viewModel::saveSpeakingTargets,
+        onResetSpeakingTargets = viewModel::resetSpeakingTargets,
         onSaveProfile = viewModel::saveProfile,
         onExportAllData = {
             exportLauncher.launch("assistant_export_${System.currentTimeMillis()}.zip")
@@ -145,6 +148,9 @@ fun SettingsContent(
     onAddContextDependentFiller: (String) -> Unit = {},
     onRemoveFiller: (String) -> Unit = {},
     onResetFillerLexicon: () -> Unit = {},
+    onSpeakingTargetsChanged: (Double, Double, Double) -> Unit = { _, _, _ -> },
+    onSaveSpeakingTargets: () -> Unit = {},
+    onResetSpeakingTargets: () -> Unit = {},
     onSaveProfile: () -> Unit,
     onExportAllData: () -> Unit = {},
     onResetAllData: () -> Unit,
@@ -333,6 +339,13 @@ fun SettingsContent(
                     }
                 }
             }
+            SpeakingTargetsCard(
+                targets = uiState.speakingTargets,
+                usual = uiState.usualSpeaking,
+                onChange = onSpeakingTargetsChanged,
+                onChangeFinished = onSaveSpeakingTargets,
+                onReset = onResetSpeakingTargets
+            )
 
             SettingsGroupTitle(stringResource(R.string.settings_group_profile))
             ElevatedCard(modifier = Modifier.fillMaxWidth()) {

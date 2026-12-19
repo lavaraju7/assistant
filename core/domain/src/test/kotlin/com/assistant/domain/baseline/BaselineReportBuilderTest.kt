@@ -178,4 +178,32 @@ class BaselineReportBuilderTest {
         val input = results(speechFor = { speech(fillersPer100 = 8.0, wpm = 180.0) }, assessmentFor = { assessment(mapOf("grammar" to 2, "clarity" to 2)) })
         assertEquals(ready(input), ready(input))
     }
+
+    @Test
+    fun earlyMeasuresAreMediansOfTheRecordingsMeasuredSoFar() {
+        val two = BaselineTasks.ALL.take(3).mapIndexed { i, t ->
+            BaselineTaskResult(t, if (i == 2) null else speech(wpm = 120.0 + i * 20, fillersPer100 = 2.0 + i * 2), null)
+        }
+        val early = BaselineReportBuilder.early(two)!!
+        assertEquals(3, early.tasksRecorded)
+        assertEquals(2, early.tasksMeasured)
+        assertEquals(130.0, early.medianWpm, 0.001)
+        assertEquals(3.0, early.medianFillersPer100Words, 0.001)
+    }
+
+    @Test
+    fun noEarlyMeasuresWhenNothingCouldBeMeasured() {
+        val unclear = listOf(BaselineTaskResult(BaselineTasks.ALL[0], speech(confidence = MetricConfidence.LOW), null))
+        assertEquals(null, BaselineReportBuilder.early(unclear))
+        assertEquals(null, BaselineReportBuilder.early(emptyList()))
+    }
+
+    @Test
+    fun aReportWithAnswersStillToReviewIsMarkedIncomplete() {
+        val twoReviewed = ready(results(assessmentFor = { if (it < 2) assessment(mapOf("clarity" to 3)) else null }))
+        assertEquals(3, twoReviewed.aiReviewsMissing)
+        assertTrue(!twoReviewed.isFullyReviewed)
+        val allReviewed = ready(results(assessmentFor = { assessment(mapOf("clarity" to 3)) }))
+        assertTrue(allReviewed.isFullyReviewed)
+    }
 }
