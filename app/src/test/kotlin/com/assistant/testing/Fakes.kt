@@ -192,6 +192,8 @@ class AttemptsLearningRepository : com.assistant.domain.learning.LearningReposit
     override suspend fun saveReviewCard(card: com.assistant.domain.learning.ReviewCard) {}
     override suspend fun deleteReviewCard(id: String) {}
     override suspend fun updateAssessmentFeedback(assessmentId: String, quality: com.assistant.domain.learning.EvidenceQuality) {}
+    override suspend fun dismissSkill(skillId: String, nowMs: Long) = Unit
+    override suspend fun restoreSkill(skillId: String) = Unit
     override suspend fun clearAll() {}
 }
 

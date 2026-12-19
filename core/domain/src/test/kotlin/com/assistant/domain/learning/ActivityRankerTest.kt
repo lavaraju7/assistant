@@ -289,4 +289,31 @@ class ActivityRankerTest {
         assertEquals("drill:practise_transitions", rec.activity.id)
         assertEquals(RecommendationReason.WeakInContext("clarity", "Clarity", 2.0, 2), rec.reason)
     }
+
+    // --- Dismissed skills (PLAN.md U5c) ---
+
+    @Test
+    fun aDismissedWeakSkillNoLongerSteersTheRecommendation() {
+        val weak = established("transitions", 1.5)
+        assertEquals("drill:practise_transitions", recommended(ActivityRanker.recommend(input(skills = listOf(weak)))).activity.id)
+
+        val dismissed = weak.copy(isDismissed = true)
+        assertEquals(
+            ActivityRanker.recommend(input()),
+            ActivityRanker.recommend(input(skills = listOf(dismissed)))
+        )
+    }
+
+    @Test
+    fun aDismissedSkillsDueReviewIsNotAReason() {
+        val skills = listOf(established("logical_structure", 3.5).copy(isDismissed = true))
+        val cards = listOf(ReviewCard("c1", "logical_structure", nextReviewDue = now - day))
+        assertEquals(ActivityRanker.recommend(input()), ActivityRanker.recommend(input(skills = skills, cards = cards)))
+    }
+
+    @Test
+    fun aDismissedSkillThatWasSlippingIsNotReportedAsASlip() {
+        val slipping = established("transitions", 3.0).copy(trend = SkillTrend.REGRESSING, isDismissed = true)
+        assertEquals(ActivityRanker.recommend(input()), ActivityRanker.recommend(input(skills = listOf(slipping))))
+    }
 }

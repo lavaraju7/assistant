@@ -11,6 +11,7 @@ import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus
 import com.assistant.domain.learning.MemoryItemType
 import com.assistant.domain.learning.Skill
+import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.profile.UserProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +35,8 @@ data class ProfileUiState(
     val userName: String = "",
     val userGoals: String = "",
     val skills: List<Skill> = emptyList(),
+    /** The latest quoted evidence behind each skill, newest first (PLAN.md U5c). */
+    val evidenceBySkill: Map<String, List<SkillObservation>> = emptyMap(),
     val memoryItems: List<MemoryItemWithEvidence> = emptyList(),
     val isLoading: Boolean = false,
     val selectedItemForEvidence: MemoryItemWithEvidence? = null,
@@ -70,11 +73,17 @@ class ProfileViewModel @Inject constructor(
                     MemoryItemWithEvidence(item, evidence)
                 }
 
+                val evidenceBySkill = learningRepository.getAllObservations()
+                    .filter { it.evidence.isNotBlank() }
+                    .groupBy { it.skillId }
+                    .mapValues { (_, observations) -> observations.sortedByDescending { it.timestamp }.take(MAX_EVIDENCE_PER_SKILL) }
+
                 _uiState.update { current ->
                     current.copy(
                         userName = profile?.name.orEmpty(),
                         userGoals = profile?.goals.orEmpty(),
-                        skills = skills.sortedBy { it.name },
+                        skills = skills.sortedWith(compareBy({ it.isDismissed }, { it.name })),
+                        evidenceBySkill = evidenceBySkill,
                         memoryItems = itemsWithEvidence,
                         lensLanguage = ProfilePreferences.communicationProfile(profile?.preferencesJson ?: "{}")
                             .let { c -> c.knownNativeLanguage?.name?.takeIf { c.lensAvailable } },
@@ -83,6 +92,15 @@ class ProfileViewModel @Inject constructor(
                 }
             }.collect {}
         }
+    }
+
+    /** Marks a skill as not steering recommendations or the plan; its measurements stay (PLAN.md U5c). */
+    fun dismissSkill(skillId: String) {
+        viewModelScope.launch { learningRepository.dismissSkill(skillId, System.currentTimeMillis()) }
+    }
+
+    fun restoreSkill(skillId: String) {
+        viewModelScope.launch { learningRepository.restoreSkill(skillId) }
     }
 
     fun updateGoals(newGoals: String) {
@@ -173,5 +191,9 @@ class ProfileViewModel @Inject constructor(
             learningRepository.clearAll()
             _uiState.update { it.copy(showClearAllDialog = false) }
         }
+    }
+
+    private companion object {
+        const val MAX_EVIDENCE_PER_SKILL = 3
     }
 }

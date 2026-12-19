@@ -34,7 +34,7 @@ object RegressionWatch {
     fun find(skills: List<Skill>, observations: List<SkillObservation>, reportsOldestFirst: List<SpeechReport>): RecentSlips {
         val bySkill = observations.groupBy { it.skillId }
         val ai = skills
-            .filter { !it.isProvisional && it.trend == SkillTrend.REGRESSING && it.category != SkillCategory.SPEECH }
+            .filter { !it.isDismissed && !it.isProvisional && it.trend == SkillTrend.REGRESSING && it.category != SkillCategory.SPEECH }
             .mapNotNull { skill ->
                 val scores = bySkill[skill.id].orEmpty().sortedBy { it.timestamp }.map { it.score }
                 if (scores.size < 2 * RECENT) return@mapNotNull null

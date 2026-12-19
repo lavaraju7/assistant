@@ -38,7 +38,7 @@ object ContextWeaknesses {
         observations: List<SkillObservation>,
         contexts: Map<String, ObservationContext>
     ): List<ContextWeakness> {
-        val established = skills.filter { !it.isProvisional && it.category != SkillCategory.SPEECH }.associateBy { it.id }
+        val established = skills.filter { !it.isDismissed && !it.isProvisional && it.category != SkillCategory.SPEECH }.associateBy { it.id }
         val result = mutableListOf<ContextWeakness>()
         for ((skillId, skillObs) in observations.filter { it.skillId in established }.groupBy { it.skillId }) {
             val withContext = skillObs.mapNotNull { obs -> contexts[obs.id]?.let { it to obs } }

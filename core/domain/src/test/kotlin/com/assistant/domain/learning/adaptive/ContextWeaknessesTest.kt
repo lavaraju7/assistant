@@ -75,4 +75,11 @@ class ContextWeaknessesTest {
         // Old interview sessions have no activity, so they group under their type alone.
         assertEquals("INTERVIEW", ObservationContext.of(Session("i", SessionType.INTERVIEW, "technical")).key)
     }
+
+    @Test
+    fun aDismissedSkillHasNoWeakSpots() {
+        val observations = listOf(obs("chat1", 4.0), obs("chat1", 4.0), obs("chat2", 4.0), obs("int1", 2.0), obs("int1", 2.0), obs("int2", 3.0))
+        assertEquals(1, find(observations).size)
+        assertTrue(find(observations, listOf(skill.copy(isDismissed = true))).isEmpty())
+    }
 }

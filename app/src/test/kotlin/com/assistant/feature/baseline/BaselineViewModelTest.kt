@@ -90,6 +90,8 @@ class BaselineViewModelTest {
         override suspend fun getExerciseAttempts(): List<ExerciseAttempt> = attemptsState.value
 
         override suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality) {}
+        override suspend fun dismissSkill(skillId: String, nowMs: Long) = Unit
+        override suspend fun restoreSkill(skillId: String) = Unit
         override suspend fun clearAll() {}
     }
 

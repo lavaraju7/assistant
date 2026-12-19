@@ -35,7 +35,12 @@ data class Skill(
     val sessionCount: Int = 0,
     val spread: Double = 0.0, // standard deviation of scores across observations
     val trend: SkillTrend = SkillTrend.INSUFFICIENT_DATA,
-    val lastAssessedAt: Long = 0L
+    val lastAssessedAt: Long = 0L,
+    /**
+     * The user dismissed this skill from "what the app has noticed" (PLAN.md U5c). It is still
+     * measured and shown on Progress, but it no longer steers recommendations, the plan or the prompts.
+     */
+    val isDismissed: Boolean = false
 )
 
 /**

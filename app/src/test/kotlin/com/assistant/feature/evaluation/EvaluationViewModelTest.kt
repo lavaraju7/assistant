@@ -625,6 +625,8 @@ class EvaluationViewModelTest {
         override suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality) {
             lastFeedback = Pair(assessmentId, quality)
         }
+        override suspend fun dismissSkill(skillId: String, nowMs: Long) = Unit
+        override suspend fun restoreSkill(skillId: String) = Unit
         override suspend fun clearAll() {}
     }
 

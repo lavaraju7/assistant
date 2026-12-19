@@ -287,7 +287,7 @@ object LearningEngine {
             it.status == MemoryItemStatus.CONFIRMED && !containsForbiddenPsychologicalTerms(it.content)
         }
         val establishedSkills = skills.filter {
-            !it.isProvisional && it.level != null && !containsForbiddenPsychologicalTerms(it.name)
+            !it.isDismissed && !it.isProvisional && it.level != null && !containsForbiddenPsychologicalTerms(it.name)
         }
 
         if (confirmedItems.isEmpty() && establishedSkills.isEmpty()) {

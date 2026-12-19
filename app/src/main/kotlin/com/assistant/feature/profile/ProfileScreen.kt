@@ -60,6 +60,7 @@ import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus
 import com.assistant.domain.learning.MemoryItemType
 import com.assistant.domain.learning.Skill
+import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.learning.SkillTrend
 import com.assistant.ui.components.readableContentWidth
 
@@ -70,6 +71,8 @@ fun ProfileScreen(
     onNavigateBack: () -> Unit,
     onUpdateGoals: (String) -> Unit,
     onUpdateItemStatus: (String, MemoryItemStatus) -> Unit,
+    onDismissSkill: (String) -> Unit = {},
+    onRestoreSkill: (String) -> Unit = {},
     onAddMemoryItem: (MemoryItemType, String) -> Unit,
     onEditMemoryItem: (String, String) -> Unit,
     onDeleteMemoryItem: (String) -> Unit,
@@ -246,8 +249,20 @@ fun ProfileScreen(
                     }
                 }
             } else {
+                item {
+                    Text(
+                        text = stringResource(R.string.profile_noticed_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 items(uiState.skills, key = { it.id }) { skill ->
-                    SkillCard(skill = skill)
+                    SkillCard(
+                        skill = skill,
+                        evidence = uiState.evidenceBySkill[skill.id].orEmpty(),
+                        onDismiss = { onDismissSkill(skill.id) },
+                        onRestore = { onRestoreSkill(skill.id) }
+                    )
                 }
             }
 
@@ -412,7 +427,12 @@ private fun GoalsCard(
 }
 
 @Composable
-private fun SkillCard(skill: Skill) {
+private fun SkillCard(
+    skill: Skill,
+    evidence: List<SkillObservation>,
+    onDismiss: () -> Unit,
+    onRestore: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -478,6 +498,39 @@ private fun SkillCard(skill: Skill) {
                         SkillTrend.STABLE -> StatusChip(text = stringResource(R.string.profile_stable), color = MaterialTheme.colorScheme.surfaceVariant)
                         SkillTrend.INSUFFICIENT_DATA -> {}
                     }
+                }
+            }
+
+            if (evidence.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.profile_noticed_evidence),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                evidence.forEach { observation ->
+                    Text(
+                        text = stringResource(R.string.profile_noticed_quote, observation.evidence),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(
+                        if (skill.isDismissed) R.string.profile_noticed_dismissed else R.string.profile_noticed_opinion
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = if (skill.isDismissed) onRestore else onDismiss) {
+                    Text(stringResource(if (skill.isDismissed) R.string.profile_noticed_restore else R.string.profile_noticed_dismiss))
                 }
             }
         }

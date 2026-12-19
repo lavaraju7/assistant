@@ -24,6 +24,7 @@ import com.assistant.data.db.dao.UserProfileDao
 import com.assistant.data.db.entity.AssessmentEntity
 import com.assistant.data.db.entity.ChunkEntity
 import com.assistant.data.db.entity.ChunkFtsEntity
+import com.assistant.data.db.entity.DismissedSkillEntity
 import com.assistant.data.db.entity.DocumentEntity
 import com.assistant.data.db.entity.ExerciseAttemptEntity
 import com.assistant.data.db.entity.InstalledModelEntity
@@ -63,7 +64,8 @@ import com.assistant.data.db.entity.UserProfileEntity
         ReviewCardEntity::class,
         ExerciseAttemptEntity::class,
         LearningTrackPreferenceEntity::class,
-        StoryEntity::class
+        StoryEntity::class,
+        DismissedSkillEntity::class
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
@@ -91,7 +93,7 @@ abstract class AppDatabase : RoomDatabase() {
         const val DATABASE_NAME = "assistant.db"
 
         /** The one place the schema version lives; exports record it too (F23). */
-        const val SCHEMA_VERSION = 8
+        const val SCHEMA_VERSION = 9
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -386,6 +388,19 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_story_updated_at` ON `story` (`updated_at`)")
                 db.execSQL("ALTER TABLE `exercise_attempt` ADD COLUMN `story_id` TEXT")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_exercise_attempt_story_id` ON `exercise_attempt` (`story_id`)")
+            }
+        }
+
+        /** U5c: skills the user dismissed from "what the app has noticed" (decision 114). */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `dismissed_skill` (
+                        `skill_id` TEXT NOT NULL,
+                        `dismissed_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`skill_id`)
+                    )
+                """.trimIndent())
             }
         }
     }

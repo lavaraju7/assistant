@@ -68,7 +68,8 @@ class ProfileViewModelTest {
         }
         override suspend fun recordObservations(observations: List<SkillObservation>) {}
         override suspend fun getObservationsForSkill(skillId: String): List<SkillObservation> = emptyList()
-        override suspend fun getAllObservations(): List<SkillObservation> = emptyList()
+        var observations: List<SkillObservation> = emptyList()
+        override suspend fun getAllObservations(): List<SkillObservation> = observations
 
         override fun getMemoryItemsFlow(): Flow<List<MemoryItem>> = memoryItemsState.asStateFlow()
         override suspend fun getConfirmedMemoryItems(): List<MemoryItem> =
@@ -109,6 +110,8 @@ class ProfileViewModelTest {
 
         override suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality) {}
 
+        override suspend fun dismissSkill(skillId: String, nowMs: Long) { skillsState.value = skillsState.value.map { if (it.id == skillId) it.copy(isDismissed = true) else it } }
+        override suspend fun restoreSkill(skillId: String) { skillsState.value = skillsState.value.map { if (it.id == skillId) it.copy(isDismissed = false) else it } }
         override suspend fun clearAll() {
             skillsState.value = emptyList()
             memoryItemsState.value = emptyList()
@@ -130,6 +133,28 @@ class ProfileViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun aSkillCanBeDismissedAndBroughtBackAndItsEvidenceIsShown() = runTest(testDispatcher) {
+        val skill = Skill("clarity", SkillCategory.COMMUNICATION, "Clarity", level = 3.0, isProvisional = false, observationCount = 4, sessionCount = 2)
+        learningRepository.skillsState.value = listOf(skill)
+        learningRepository.observations = (1..5).map {
+            SkillObservation("o$it", "clarity", "s1", 3.0, timestamp = it.toLong(), evidence = if (it == 2) "" else "quote $it")
+        }
+        viewModel = ProfileViewModel(userProfileRepository, learningRepository)
+        advanceUntilIdle()
+
+        assertEquals(listOf("quote 5", "quote 4", "quote 3"), viewModel.uiState.value.evidenceBySkill.getValue("clarity").map { it.evidence })
+        assertFalse(viewModel.uiState.value.skills.single().isDismissed)
+
+        viewModel.dismissSkill("clarity")
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.skills.single().isDismissed)
+
+        viewModel.restoreSkill("clarity")
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.skills.single().isDismissed)
     }
 
     @Test

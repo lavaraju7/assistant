@@ -502,7 +502,14 @@
     <!-- Screen text moved out of code (PRAGMA_FINDINGS G1) -->
     <string name="profile_profile_learning_memory">Profile &amp; Learning Memory</string>
     <string name="profile_wipe_memory">Wipe Memory</string>
-    <string name="profile_tracked_skills">Tracked Skills (%1$s)</string>
+    <string name="profile_tracked_skills">What the app has noticed (%1$s)</string>
+    <string name="profile_noticed_intro">These ratings are an AI\'s opinion of your answers, shown with the words behind them. Dismiss one you disagree with: it stops shaping your recommendations and plan, and your measured results stay on Progress. You can bring it back.</string>
+    <string name="profile_noticed_evidence">From your answers</string>
+    <string name="profile_noticed_quote">“%1$s”</string>
+    <string name="profile_noticed_opinion">AI rating, built over several answers</string>
+    <string name="profile_noticed_dismissed">Dismissed: no longer shapes your plan</string>
+    <string name="profile_noticed_dismiss">Dismiss</string>
+    <string name="profile_noticed_restore">Bring back</string>
     <string name="profile_no_skills_evaluated_yet_complete">No skills evaluated yet. Complete speaking practice to establish skill levels.</string>
     <string name="profile_personal_memory">Personal Memory (%1$s)</string>
     <string name="profile_add_memory">Add Memory</string>

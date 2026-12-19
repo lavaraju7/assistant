@@ -17,6 +17,10 @@ interface LearningRepository {
     suspend fun getObservationsForSkill(skillId: String): List<SkillObservation>
     suspend fun getAllObservations(): List<SkillObservation>
 
+    /** Stops [skillId] steering recommendations and the plan; its measurements stay. Reversible with [restoreSkill]. */
+    suspend fun dismissSkill(skillId: String, nowMs: Long)
+    suspend fun restoreSkill(skillId: String)
+
     // --- Personal Memory Items & Evidence ---
     fun getMemoryItemsFlow(): Flow<List<MemoryItem>>
     suspend fun getConfirmedMemoryItems(): List<MemoryItem>

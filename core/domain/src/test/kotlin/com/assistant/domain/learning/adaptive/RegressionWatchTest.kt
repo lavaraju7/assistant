@@ -66,4 +66,10 @@ class RegressionWatchTest {
         val short = listOf(2.0, 2.0, 2.0, 2.0, 9.0, 9.0, 9.0).map { report(it) }
         assertTrue(RegressionWatch.find(emptyList(), emptyList(), short).measured.isEmpty())
     }
+
+    @Test
+    fun aDismissedSkillIsNotASlip() {
+        val dismissed = skill(SkillTrend.REGRESSING).copy(isDismissed = true)
+        assertTrue(RegressionWatch.find(listOf(dismissed), observations, emptyList()).isEmpty)
+    }
 }

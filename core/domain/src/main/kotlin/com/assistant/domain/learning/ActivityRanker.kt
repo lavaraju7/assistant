@@ -192,12 +192,14 @@ object ActivityRanker {
 
     private fun score(activity: PracticeActivity, input: RankingInput, history: PracticeHistory): ActivityRecommendation {
         val pref = input.preferences.forArea(activity.area)
-        val skillsById = input.skills.associateBy { it.id }
+        // A dismissed skill steers nothing: no weakness, slip or due-review reason (PLAN.md U5c).
+        val dismissed = input.skills.filter { it.isDismissed }.map { it.id }.toSet()
+        val skillsById = input.skills.filterNot { it.isDismissed }.associateBy { it.id }
         val contributions = mutableListOf<Contribution>()
 
         // Due review cards for a skill this activity trains.
         input.reviewCards
-            .filter { it.nextReviewDue <= input.nowMs && it.skillId in activity.targetSkills }
+            .filter { it.nextReviewDue <= input.nowMs && it.skillId in activity.targetSkills && it.skillId !in dismissed }
             .maxByOrNull { input.nowMs - it.nextReviewDue }
             ?.let { card ->
                 val daysOverdue = ((input.nowMs - card.nextReviewDue) / ReviewCard.DAY_MS).toInt()

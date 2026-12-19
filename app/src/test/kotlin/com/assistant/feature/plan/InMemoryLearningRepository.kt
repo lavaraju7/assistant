@@ -36,5 +36,7 @@ class InMemoryLearningRepository(private val skills: List<Skill> = emptyList()) 
     override suspend fun recordExerciseAttempt(attempt: ExerciseAttempt) { attempts.value = attempts.value + attempt }
     override suspend fun getExerciseAttempts() = attempts.value
     override suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality) {}
+    override suspend fun dismissSkill(skillId: String, nowMs: Long) = Unit
+    override suspend fun restoreSkill(skillId: String) = Unit
     override suspend fun clearAll() {}
 }

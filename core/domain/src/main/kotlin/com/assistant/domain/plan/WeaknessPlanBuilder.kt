@@ -54,7 +54,8 @@ object WeaknessPlanBuilder {
                 }
             }
         }
-        val ai = report.aiJudged.map { weakness ->
+        val dismissed = evidence.skills.filter { it.isDismissed }.map { it.id }.toSet()
+        val ai = report.aiJudged.filter { it.dimensionKey !in dismissed }.map { weakness ->
             aiItem(weakness.dimensionKey, weakness.meanBand, evidence, report.completedAt)
         }
 

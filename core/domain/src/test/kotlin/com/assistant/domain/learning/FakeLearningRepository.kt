@@ -41,5 +41,7 @@ class FakeLearningRepository : LearningRepository {
     override suspend fun recordExerciseAttempt(attempt: ExerciseAttempt) = Unit
     override suspend fun getExerciseAttempts(): List<ExerciseAttempt> = emptyList()
     override suspend fun updateAssessmentFeedback(assessmentId: String, quality: EvidenceQuality) = Unit
+    override suspend fun dismissSkill(skillId: String, nowMs: Long) { skills.value = skills.value.mapValues { (id, s) -> if (id == skillId) s.copy(isDismissed = true) else s } }
+    override suspend fun restoreSkill(skillId: String) { skills.value = skills.value.mapValues { (id, s) -> if (id == skillId) s.copy(isDismissed = false) else s } }
     override suspend fun clearAll() = Unit
 }

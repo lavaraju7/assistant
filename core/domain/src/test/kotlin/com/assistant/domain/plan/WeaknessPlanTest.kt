@@ -205,4 +205,16 @@ class WeaknessPlanTest {
         assertEquals(setOf("grammar"), focus.last().targetSkills)
         assertEquals(listOf(true, false), focus.map { it.measured })
     }
+
+    @Test
+    fun aDismissedSkillLeavesThePlanAndTheNextOneMovesUp() {
+        val report = baseline(listOf(fillerWeakness()), listOf(aiWeakness("grammar"), aiWeakness("vocabulary")))
+        assertEquals(listOf("fillers", "ai:grammar", "ai:vocabulary"), build(report, evidence())!!.open.map { it.key })
+
+        val dismissed = Skill("grammar", SkillCategory.COMMUNICATION, "Grammar", level = 2.0, isProvisional = false,
+            observationCount = 5, sessionCount = 3, isDismissed = true)
+        val plan = build(report, evidence(skills = listOf(dismissed)))!!
+        assertEquals(listOf("fillers", "ai:vocabulary"), plan.open.map { it.key })
+        assertEquals(0, plan.waiting)
+    }
 }

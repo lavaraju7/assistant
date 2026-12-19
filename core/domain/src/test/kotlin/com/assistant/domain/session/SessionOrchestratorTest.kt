@@ -511,6 +511,8 @@ class SessionOrchestratorTest {
             override suspend fun recordExerciseAttempt(attempt: com.assistant.domain.learning.ExerciseAttempt) {}
             override suspend fun getExerciseAttempts() = emptyList<com.assistant.domain.learning.ExerciseAttempt>()
             override suspend fun updateAssessmentFeedback(assessmentId: String, quality: com.assistant.domain.learning.EvidenceQuality) {}
+            override suspend fun dismissSkill(skillId: String, nowMs: Long) {}
+            override suspend fun restoreSkill(skillId: String) {}
             override suspend fun clearAll() {}
         }
 
@@ -557,6 +559,8 @@ class SessionOrchestratorTest {
             override suspend fun recordExerciseAttempt(attempt: com.assistant.domain.learning.ExerciseAttempt) {}
             override suspend fun getExerciseAttempts() = emptyList<com.assistant.domain.learning.ExerciseAttempt>()
             override suspend fun updateAssessmentFeedback(assessmentId: String, quality: com.assistant.domain.learning.EvidenceQuality) {}
+            override suspend fun dismissSkill(skillId: String, nowMs: Long) {}
+            override suspend fun restoreSkill(skillId: String) {}
             override suspend fun clearAll() {}
         }
 

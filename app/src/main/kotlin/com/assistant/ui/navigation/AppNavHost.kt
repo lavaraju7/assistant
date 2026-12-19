@@ -451,6 +451,8 @@ fun AppNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onUpdateGoals = viewModel::updateGoals,
                 onUpdateItemStatus = viewModel::updateItemStatus,
+                onDismissSkill = viewModel::dismissSkill,
+                onRestoreSkill = viewModel::restoreSkill,
                 onAddMemoryItem = viewModel::addMemoryItem,
                 onEditMemoryItem = viewModel::editMemoryItem,
                 onDeleteMemoryItem = viewModel::deleteMemoryItem,

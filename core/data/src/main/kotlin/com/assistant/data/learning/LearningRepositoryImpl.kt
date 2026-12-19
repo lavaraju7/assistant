@@ -5,6 +5,7 @@ import com.assistant.data.db.dao.ExerciseAttemptDao
 import com.assistant.data.db.dao.MemoryDao
 import com.assistant.data.db.dao.ReviewCardDao
 import com.assistant.data.db.dao.SkillDao
+import com.assistant.data.db.entity.DismissedSkillEntity
 import com.assistant.data.db.entity.ExerciseAttemptEntity
 import com.assistant.data.db.entity.MemoryEvidenceEntity
 import com.assistant.data.db.entity.MemoryItemEntity
@@ -24,6 +25,7 @@ import com.assistant.domain.learning.SkillCategory
 import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.learning.SkillTrend
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -44,19 +46,28 @@ class LearningRepositoryImpl @Inject constructor(
     // --- Skills & Observations ---
 
     override fun getSkillsFlow(): Flow<List<Skill>> {
-        return skillDao.getSkillsFlow().map { entities ->
-            entities.map { it.toDomain() }
+        return combine(skillDao.getSkillsFlow(), skillDao.getDismissedSkillIdsFlow()) { entities, dismissed ->
+            val dismissedIds = dismissed.toSet()
+            entities.map { it.toDomain(isDismissed = it.id in dismissedIds) }
         }.flowOn(ioDispatcher)
     }
 
     override fun getSkill(id: String): Flow<Skill?> {
-        return skillDao.getSkillFlow(id).map { entity ->
-            entity?.toDomain()
+        return combine(skillDao.getSkillFlow(id), skillDao.getDismissedSkillIdsFlow()) { entity, dismissed ->
+            entity?.toDomain(isDismissed = id in dismissed)
         }.flowOn(ioDispatcher)
     }
 
     override suspend fun saveSkill(skill: Skill) = withContext(ioDispatcher) {
         skillDao.upsertSkill(skill.toEntity())
+    }
+
+    override suspend fun dismissSkill(skillId: String, nowMs: Long) = withContext(ioDispatcher) {
+        skillDao.dismiss(DismissedSkillEntity(skillId, nowMs))
+    }
+
+    override suspend fun restoreSkill(skillId: String) = withContext(ioDispatcher) {
+        skillDao.restore(skillId)
     }
 
     override suspend fun recordObservations(observations: List<SkillObservation>) = withContext(ioDispatcher) {
@@ -151,6 +162,7 @@ class LearningRepositoryImpl @Inject constructor(
     override suspend fun clearAll() = withContext(ioDispatcher) {
         skillDao.clearAllSkills()
         skillDao.clearAllObservations()
+        skillDao.clearAllDismissed()
         memoryDao.clearAllMemoryItems()
         memoryDao.clearAllEvidence()
         reviewCardDao.clearAllReviewCards()
@@ -159,7 +171,7 @@ class LearningRepositoryImpl @Inject constructor(
 
     // --- Mappers ---
 
-    private fun SkillEntity.toDomain(): Skill {
+    private fun SkillEntity.toDomain(isDismissed: Boolean = false): Skill {
         return Skill(
             id = id,
             category = runCatching { SkillCategory.valueOf(category) }.getOrDefault(SkillCategory.COMMUNICATION),
@@ -170,7 +182,8 @@ class LearningRepositoryImpl @Inject constructor(
             sessionCount = sessionCount,
             spread = spread,
             trend = runCatching { SkillTrend.valueOf(trend) }.getOrDefault(SkillTrend.INSUFFICIENT_DATA),
-            lastAssessedAt = lastAssessedAt
+            lastAssessedAt = lastAssessedAt,
+            isDismissed = isDismissed
         )
     }
 

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
+import com.assistant.data.db.entity.DismissedSkillEntity
 import com.assistant.data.db.entity.SkillEntity
 import com.assistant.data.db.entity.SkillObservationEntity
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,18 @@ interface SkillDao {
 
     @Query("SELECT o.* FROM skill_observation o JOIN skill s ON s.id = o.skill_id WHERE s.category IN ('COMMUNICATION', 'SPEECH') ORDER BY o.timestamp ASC")
     suspend fun getAllObservations(): List<SkillObservationEntity>
+
+    @Query("SELECT skill_id FROM dismissed_skill")
+    fun getDismissedSkillIdsFlow(): Flow<List<String>>
+
+    @Upsert
+    suspend fun dismiss(row: DismissedSkillEntity)
+
+    @Query("DELETE FROM dismissed_skill WHERE skill_id = :skillId")
+    suspend fun restore(skillId: String)
+
+    @Query("DELETE FROM dismissed_skill")
+    suspend fun clearAllDismissed()
 
     @Query("DELETE FROM skill WHERE id = :id")
     suspend fun deleteSkill(id: String)

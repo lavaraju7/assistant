@@ -49,6 +49,7 @@ History is archived, not deleted: the Phase 1 task log in [docs/archive/PROGRESS
 | U4d navigation and layout: the side rail is chosen by window width (600 dp and up) instead of height under 480 dp, so tablets get it too; every plain `navigate` now opens a screen once (`launchSingleTop`), so a double tap no longer stacks a duplicate | 2026-12-19 | `NavigationLayoutTest` (5); lint. Pending device verification: portrait and landscape on phone and tablet, large font, double tap, Back from nested screens |
 | U5a settings by intent: Learning (priorities link, live coach, filler words), My profile (name, goals, profile and memory, progress), Models and storage, Privacy (what stays on the device, recording retention, export, delete all) and Advanced (AI writing settings, collapsed, kept as soon as changed); the chat context setting now says it applies to Chat only and that feedback always uses its own larger window, which settles 4096 against 8192 | 2026-12-19 | `SettingsViewModelTest` (+1); lint; androidTest compiles. Pending device verification: every setting reachable in two taps |
 | U5b appearance: theme system, light or dark, stored in the profile preferences (`ThemeChoice`) and applied by `MainActivity` through `ThemeViewModel`; chosen under Settings, Appearance and kept at once | 2026-12-19 | `ProfilePreferencesTest` (+2), `SettingsViewModelTest` (+1); lint. Pending device verification: switching theme, largest font |
+| U5c what the app has noticed: Profile lists each skill as an AI rating with up to three of the user's own quoted answers behind it; Dismiss stops it steering (ranker, weak spots, slips, due reviews, the plan's AI items, the coaching prompt) while its measurements stay on Progress; Bring back undoes it. New table `dismissed_skill`, schema 9, migration 8 to 9, exported schema, decision 114 | 2026-12-19 | `ActivityRankerTest` (+3), `ContextWeaknessesTest`, `RegressionWatchTest`, `WeaknessPlanTest` (+1 each), `ProfileViewModelTest` (+1); androidTest `AppDatabaseTest` migration 8 to 9 and dismissal persistence compile but have not been run on a device (pending device verification), as do dismissing then seeing Home change |
 
 P2.6 (knowledge intelligence) and P2.7 were withdrawn on 2026-12-08; only the retrieval fixes and the metadata and quality work of its Tasks 2 and 3 stayed (schema 7).
 
@@ -164,5 +165,5 @@ Output: `app/build/outputs/apk/release/app-release.apk` (about 80 MB). Installs 
 
 ## Next step
 
-1. U5c, what the app has noticed (PLAN.md step 22): schema 9 with a migration.
+1. U5d, storage and retention text (PLAN.md step 23).
 2. **When models can be installed on the tablet:** U0 part 2, the flows that need models and a voice, plus the pending list above.

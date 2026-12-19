@@ -685,6 +685,61 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun testMigration8To9KeepsSkillsAndAddsDismissedSkills() {
+        val testDbName = "test_migration_8_9.db"
+        context.deleteDatabase(testDbName)
+
+        val dbV8 = migrationHelper.createDatabase(testDbName, 8)
+        dbV8.execSQL("INSERT INTO skill (id, category, name, level, is_provisional, observation_count, session_count, spread, trend, last_assessed_at) VALUES ('clarity', 'COMMUNICATION', 'Clarity', 3.0, 0, 5, 3, 0.4, 'STABLE', 1000)")
+        dbV8.close()
+
+        val dbV9 = migrationHelper.runMigrationsAndValidate(testDbName, 9, true, AppDatabase.MIGRATION_8_9)
+        dbV9.query("SELECT name, level FROM skill WHERE id = 'clarity'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Clarity", c.getString(0))
+            assertEquals(3.0, c.getDouble(1), 1e-9)
+        }
+        dbV9.query("SELECT COUNT(*) FROM dismissed_skill").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        dbV9.execSQL("INSERT INTO dismissed_skill (skill_id, dismissed_at) VALUES ('clarity', 2000)")
+        dbV9.query("SELECT dismissed_at FROM dismissed_skill WHERE skill_id = 'clarity'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(2000L, c.getLong(0))
+        }
+        dbV9.close()
+        context.deleteDatabase(testDbName)
+    }
+
+    @Test
+    fun testADismissedSkillStaysDismissedWhenTheSkillIsRewrittenAndClearsWithEverythingElse() = runBlocking {
+        val repo = com.assistant.data.learning.LearningRepositoryImpl(
+            database.skillDao(), database.memoryDao(), database.reviewCardDao(), database.exerciseAttemptDao(),
+            AppDispatchers.platform()
+        )
+        val skill = com.assistant.domain.learning.Skill(
+            "clarity", com.assistant.domain.learning.SkillCategory.COMMUNICATION, "Clarity",
+            level = 3.0, isProvisional = false, observationCount = 5, sessionCount = 3
+        )
+        repo.saveSkill(skill)
+        repo.dismissSkill("clarity", 5_000L)
+        repo.saveSkill(skill.copy(level = 2.5))
+
+        val dismissed = repo.getSkillsFlow().first().single()
+        assertTrue(dismissed.isDismissed)
+        assertEquals(2.5, dismissed.level!!, 1e-9)
+
+        repo.restoreSkill("clarity")
+        assertFalse(repo.getSkillsFlow().first().single().isDismissed)
+
+        repo.dismissSkill("clarity", 6_000L)
+        repo.clearAll()
+        repo.saveSkill(skill)
+        assertFalse(repo.getSkillsFlow().first().single().isDismissed)
+    }
+
+    @Test
     fun testDeletingAStoryKeepsItsTellingsAsOrdinaryAttempts() = runBlocking {
         val now = 1_000L
         database.storyDao().upsertStory(
