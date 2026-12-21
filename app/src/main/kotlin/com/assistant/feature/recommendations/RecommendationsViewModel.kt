@@ -22,6 +22,7 @@ import com.assistant.domain.learning.adaptive.ContextWeaknesses
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.model.isSatisfiedBy
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.session.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,8 +54,13 @@ data class RecommendationsUiState(
     val allRows: List<DrillRow> = emptyList(),
     /** The time the statuses were worked out at. */
     val nowMs: Long = 0L,
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    /** Whether each kind of model is installed; the list shows one status chip when either is missing. True until known, so it does not flash. */
+    val hasChatModel: Boolean = true,
+    val hasSpeechModel: Boolean = true
 ) {
+    val modelsMissing: Boolean get() = !hasChatModel || !hasSpeechModel
+
     /** The rows the filters leave, in the same order. */
     val rows: List<DrillRow>
         get() = allRows.filter {
@@ -84,6 +90,16 @@ class RecommendationsViewModel @Inject constructor(
     val uiState: StateFlow<RecommendationsUiState> = _uiState.asStateFlow()
 
     init {
+        modelRepository?.let { models ->
+            viewModelScope.launch {
+                models.getInstalledModels().collect { installedModels ->
+                    val installed = installedModels.filter { it.status == ModelStatus.INSTALLED }.map { it.role }.toSet()
+                    _uiState.update {
+                        it.copy(hasChatModel = ModelRole.CHAT.isSatisfiedBy(installed), hasSpeechModel = ModelRole.ASR.isSatisfiedBy(installed))
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             DrillRows.observe(learningRepository, sessionRepository, modelRepository, learningPreferencesRepository) { clock() }
                 .collect { list ->

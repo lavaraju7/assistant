@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -26,6 +25,7 @@ import com.assistant.domain.plan.WeaknessItem
 import com.assistant.domain.plan.WeaknessPlan
 import java.text.DateFormat
 import java.util.Date
+import com.assistant.ui.components.VOutlinedButton
 
 /**
  * Time choices for today (P3.4, WP5): 10, 20 or 30 minutes, or the usual budget. Held in the
@@ -187,7 +187,7 @@ fun NoBaselineCard(onOpenBaseline: () -> Unit) {
     FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.wp_no_baseline), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onOpenBaseline) { Text(stringResource(R.string.wp_start_baseline)) }
+            VOutlinedButton(onClick = onOpenBaseline) { Text(stringResource(R.string.wp_start_baseline)) }
         }
     }
 }

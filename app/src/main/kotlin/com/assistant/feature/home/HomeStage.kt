@@ -8,6 +8,7 @@ import com.assistant.domain.plan.WeaknessItem
 import com.assistant.domain.plan.WeaknessPlan
 import com.assistant.domain.practice.PracticeActivity
 import com.assistant.ui.components.Change
+import com.assistant.ui.components.PracticeKind
 
 /** Home's three states (DESIGN-SPEC.md 6.1), plus loading. */
 enum class HomeStage {
@@ -49,6 +50,13 @@ object HomeStages {
 
     /** At most this many cards under "Upcoming practice". */
     const val MAX_UPCOMING = 3
+
+    /**
+     * The tag on an "Upcoming practice" card. Until the first baseline is done nothing is ranked
+     * for the person (DESIGN-SPEC.md 6.1), so every card is optional then rather than recommended.
+     */
+    fun kindOf(stage: HomeStage, reason: RecommendationReason?): PracticeKind =
+        if (stage == HomeStage.BASELINE) PracticeKind.Optional else PracticeKind.of(null, reason)
 
     fun of(state: HomeUiState): HomeStage = when {
         state.isLoading -> HomeStage.LOADING

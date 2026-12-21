@@ -59,4 +59,12 @@ class KnowledgeLibraryUiStateTest {
         assertFalse(state.showFolders)
         assertEquals(listOf("3"), state.visibleDocuments.map { it.id })
     }
+
+    @Test
+    fun firstUseOnlyWhenLoadedWithNoDocumentsAndNoSearch() {
+        assertFalse("not before the stored documents are read", KnowledgeLibraryUiState().showFirstUse)
+        assertTrue(KnowledgeLibraryUiState(isLoaded = true).showFirstUse)
+        assertFalse(KnowledgeLibraryUiState(isLoaded = true, documents = docs).showFirstUse)
+        assertFalse("a search with no hits is not first use", KnowledgeLibraryUiState(isLoaded = true, searchQuery = "x").showFirstUse)
+    }
 }

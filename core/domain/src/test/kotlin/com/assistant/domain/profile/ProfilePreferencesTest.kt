@@ -50,8 +50,9 @@ class ProfilePreferencesTest {
 
     @Test
     fun theThemeFollowsTheSystemUntilChosenAndKeepsOtherPreferences() {
-        assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("{}"))
-        assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("not json"))
+        assertEquals(ThemeChoice.DEFAULT, ProfilePreferences.themeChoice("{}"))
+        assertEquals(ThemeChoice.LIGHT, ThemeChoice.DEFAULT) // the approved design is the light theme
+        assertEquals(ThemeChoice.DEFAULT, ProfilePreferences.themeChoice("not json"))
         val json = ProfilePreferences.withThemeChoice(ProfilePreferences.withRecordingConsent("{}", true), ThemeChoice.DARK)
         assertEquals(ThemeChoice.DARK, ProfilePreferences.themeChoice(json))
         assertEquals(true, ProfilePreferences.hasRecordingConsent(json))
@@ -60,7 +61,7 @@ class ProfilePreferencesTest {
 
     @Test
     fun anUnknownThemeNameReadsAsTheSystem() {
-        assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("{\"theme\":\"SEPIA\"}"))
+        assertEquals(ThemeChoice.DEFAULT, ProfilePreferences.themeChoice("{\"theme\":\"SEPIA\"}"))
     }
 
     @Test

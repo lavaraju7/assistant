@@ -52,6 +52,8 @@ fun ExerciseCard(
     onStart: () -> Unit,
     onSetUp: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False in a long list that already shows one model status chip: a card then only says what it needs. */
+    showSetUpAction: Boolean = true,
     extra: @Composable () -> Unit = {}
 ) {
     VCard(modifier = modifier.fillMaxWidth().testTag(EXERCISE_CARD_TAG), compact = true) {
@@ -83,7 +85,7 @@ fun ExerciseCard(
         if (missingRoles.isEmpty()) {
             SecondaryButton(text = stringResource(R.string.drills_start_minutes, minutes), onClick = onStart, icon = Icons.Outlined.PlayArrow)
         } else {
-            MissingModelLine(missingRoles, onSetUp)
+            MissingModelLine(missingRoles, onSetUp, showSetUpAction = showSetUpAction)
         }
     }
 }
@@ -93,7 +95,7 @@ const val EXERCISE_CARD_TAG = "exercise_card"
 
 /** Says which model an exercise needs, with a link to set it up (DESIGN-SPEC.md 6.2). */
 @Composable
-fun MissingModelLine(missingRoles: Set<ModelRole>, onSetUp: () -> Unit, modifier: Modifier = Modifier) {
+fun MissingModelLine(missingRoles: Set<ModelRole>, onSetUp: () -> Unit, modifier: Modifier = Modifier, showSetUpAction: Boolean = true) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             missingModelText(missingRoles),
@@ -101,8 +103,10 @@ fun MissingModelLine(missingRoles: Set<ModelRole>, onSetUp: () -> Unit, modifier
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = onSetUp, modifier = Modifier.heightIn(min = VaagmiTokens.MinTouchTarget)) {
-            Text(stringResource(R.string.ds_models_set_up), style = MaterialTheme.typography.labelLarge)
+        if (showSetUpAction) {
+            TextButton(onClick = onSetUp, modifier = Modifier.heightIn(min = VaagmiTokens.MinTouchTarget)) {
+                Text(stringResource(R.string.ds_models_set_up), style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

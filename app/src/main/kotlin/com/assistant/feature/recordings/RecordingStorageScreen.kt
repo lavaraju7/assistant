@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -63,6 +61,8 @@ import com.assistant.domain.speech.PlaybackStatus
 import com.assistant.domain.speech.RecordingItem
 import java.util.Locale
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 @Composable
 fun RecordingStorageScreen(
@@ -139,7 +139,7 @@ fun RecordingStorageContent(
                     uiState.retention?.let { RetentionNotes(it) }
                     if (uiState.recordings.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
+                        VOutlinedButton(
                             onClick = { showDeleteAllDialog = true },
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
@@ -217,7 +217,7 @@ fun RecordingStorageContent(
                 title = { Text(stringResource(R.string.recordings_delete_all_dialog_title)) },
                 text = { Text(stringResource(R.string.recordings_delete_all_dialog_desc)) },
                 confirmButton = {
-                    Button(
+                    VButton(
                         onClick = {
                             showDeleteAllDialog = false
                             onDeleteAllRecordings()
@@ -242,7 +242,7 @@ fun RecordingStorageContent(
                 title = { Text(stringResource(R.string.recordings_delete_single_dialog_title)) },
                 text = { Text(stringResource(R.string.recordings_delete_single_dialog_desc)) },
                 confirmButton = {
-                    Button(
+                    VButton(
                         onClick = {
                             val target = recordingToDelete
                             recordingToDelete = null

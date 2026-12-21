@@ -3,6 +3,10 @@ package com.assistant.feature.practicehub
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
+import com.assistant.domain.learning.ActivityRecommendation
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.practice.PracticeActivity
 import com.assistant.feature.home.reasonText
@@ -52,6 +57,8 @@ import com.assistant.ui.components.KindTag
 import com.assistant.ui.components.MissingModelLine
 import com.assistant.ui.components.ModelState
 import com.assistant.ui.components.ModelStatusChip
+import com.assistant.ui.components.PracticeKind
+import com.assistant.ui.components.missingModelText
 import com.assistant.ui.components.QuietButton
 import com.assistant.ui.components.SectionHeader
 import com.assistant.ui.components.VCard
@@ -156,14 +163,14 @@ fun PracticeHubContent(
                     modifier = m
                 )
             }
+            // The mode that can start comes first; one that needs a model follows, muted.
+            val modes = listOf(speechOk to speaking, chatOk to chat).sortedBy { !it.first }.map { it.second }
             if (expanded) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space4)) {
-                    speaking(Modifier.weight(1f).fillMaxHeight())
-                    chat(Modifier.weight(1f).fillMaxHeight())
+                    modes.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
                 }
             } else {
-                speaking(Modifier.fillMaxWidth())
-                chat(Modifier.fillMaxWidth())
+                modes.forEach { it(Modifier.fillMaxWidth()) }
             }
 
             PersonalisedPanel(
@@ -209,73 +216,93 @@ private fun PersonalisedPanel(
         verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)
     ) {
         SectionHeader(stringResource(R.string.hub_group_personalised), trailing = stringResource(R.string.hub_personalised_note))
-        val drills: @Composable (Modifier) -> Unit = { m -> DrillsCard(state, onOpenDrills, onStartActivity, onOpenModels, m) }
+        // Drills first, as one short row of cards with the way to the whole list beside its title.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.hub_drills_title), style = MaterialTheme.typography.titleSmall)
+                if (state.drillCount > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.hub_drills_count, state.drillCount, state.drillCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            QuietButton(stringResource(R.string.hub_drills_see_all), onOpenDrills)
+        }
+        if (state.drills.isNotEmpty()) {
+            if (expanded) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
+                    state.drills.forEach { row ->
+                        DrillCard(row, { onStartActivity(row.recommendation.activity) }, onOpenModels, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            } else {
+                state.drills.forEach { row ->
+                    DrillCard(row, { onStartActivity(row.recommendation.activity) }, onOpenModels, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        // The other two ways to learn from your own speech, side by side at the same weight.
         val baseline: @Composable (Modifier) -> Unit = { m ->
             LinkCard(stringResource(R.string.resource_baseline), stringResource(R.string.resource_baseline_desc), Icons.Outlined.Flag, onOpenBaseline, m)
         }
         val stories: @Composable (Modifier) -> Unit = { m ->
             LinkCard(stringResource(R.string.resource_stories), stringResource(R.string.resource_stories_desc), Icons.Outlined.AutoStories, onOpenStories, m)
         }
-        if (expanded) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
-                drills(Modifier.weight(1.4f))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
-                    baseline(Modifier.fillMaxWidth())
-                    stories(Modifier.fillMaxWidth())
+        // The lens row only when the user's first language has a profile (P3.3, CC8).
+        val links = buildList<@Composable (Modifier) -> Unit> {
+            add(baseline)
+            add(stories)
+            state.lensLanguage?.let { language ->
+                add { m ->
+                    LinkCard(stringResource(R.string.resource_lens, language), stringResource(R.string.resource_lens_desc), Icons.Outlined.Translate, onOpenLens, m)
                 }
             }
+        }
+        if (expanded) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
+                links.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+            }
         } else {
-            drills(Modifier.fillMaxWidth())
-            baseline(Modifier.fillMaxWidth())
-            stories(Modifier.fillMaxWidth())
-        }
-        // Only when the user's first language has a profile (P3.3, CC8).
-        state.lensLanguage?.let { language ->
-            LinkCard(
-                stringResource(R.string.resource_lens, language),
-                stringResource(R.string.resource_lens_desc),
-                Icons.Outlined.Translate,
-                onOpenLens,
-                Modifier.fillMaxWidth()
-            )
+            links.forEach { it(Modifier.fillMaxWidth()) }
         }
     }
 }
 
-/** The first drills, each with one tag, its reason and its length; "See all" opens the full list. */
+/**
+ * One drill: its tag, title, the reason it is offered and its length. A recommended drill has a coral
+ * rule on its left edge and a revision-due one a teal rule; an optional one has none, so the kinds
+ * differ by more than the tag's colour. A drill that needs a model says so in one short line and
+ * opens setup when tapped, instead of repeating a button on every card.
+ */
 @Composable
-private fun DrillsCard(
-    state: PracticeHubUiState,
-    onOpenDrills: () -> Unit,
-    onStartActivity: (PracticeActivity) -> Unit,
-    onOpenModels: () -> Unit,
-    modifier: Modifier
-) {
-    VCard(modifier = modifier, compact = true) {
-        Text(stringResource(R.string.hub_drills_title), style = MaterialTheme.typography.titleMedium)
-        if (state.drillCount > 0) {
-            Text(
-                pluralStringResource(R.plurals.hub_drills_count, state.drillCount, state.drillCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        state.drills.forEach { row -> DrillLine(row, onStart = { onStartActivity(row.recommendation.activity) }, onSetUp = onOpenModels) }
-        QuietButton(stringResource(R.string.hub_drills_see_all), onOpenDrills)
-    }
-}
-
-@Composable
-private fun DrillLine(row: DrillRow, onStart: () -> Unit, onSetUp: () -> Unit) {
+private fun DrillCard(row: DrillRow, onStart: () -> Unit, onSetUp: () -> Unit, modifier: Modifier) {
     val rec = row.recommendation
-    Column(
-        Modifier
-            .fillMaxWidth()
+    val rule = when (row.kind) {
+        PracticeKind.Recommended, PracticeKind.Baseline -> MaterialTheme.colorScheme.primary
+        is PracticeKind.RevisionDue -> MaterialTheme.colorScheme.secondary
+        PracticeKind.Optional -> null
+    }
+    VCard(
+        modifier = modifier
             .testTag(EXERCISE_CARD_TAG)
-            .clickable(enabled = row.canStart, role = Role.Button, onClick = onStart)
-            .padding(vertical = VaagmiTokens.Space2),
-        verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space1)
+            .clickable(role = Role.Button, onClick = if (row.canStart) onStart else onSetUp),
+        compact = true
     ) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            if (rule != null) {
+                Box(Modifier.width(2.dp).fillMaxHeight().background(rule))
+                Spacer(Modifier.width(VaagmiTokens.Space3))
+            }
+            DrillBody(row, rec)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.DrillBody(row: DrillRow, rec: ActivityRecommendation) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space1)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             KindTag(row.kind, Modifier.weight(1f, fill = false))
             Text(
@@ -290,10 +317,16 @@ private fun DrillLine(row: DrillRow, onStart: () -> Unit, onSetUp: () -> Unit) {
             reasonText(rec.reason),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
-        if (!row.canStart) MissingModelLine(row.missingRoles, onSetUp)
+        if (!row.canStart) {
+            Text(
+                stringResource(R.string.hub_drill_needs_setup, missingModelText(row.missingRoles)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 
@@ -314,7 +347,7 @@ private fun ModeCard(
             .testTag(MODE_CARD_TAG)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     ) {
-        CardHeading(icon, title, showArrow = enabled)
+        CardHeading(icon, title, showArrow = enabled, muted = !enabled)
         Text(
             description,
             style = MaterialTheme.typography.bodyMedium,
@@ -341,10 +374,20 @@ private fun LinkCard(title: String, description: String, icon: ImageVector, onCl
 }
 
 @Composable
-private fun ColumnScope.CardHeading(icon: ImageVector, title: String, showArrow: Boolean) {
+private fun ColumnScope.CardHeading(icon: ImageVector, title: String, showArrow: Boolean, muted: Boolean = false) {
     Row(Modifier.fillMaxWidth().heightIn(min = VaagmiTokens.IconNav), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(VaagmiTokens.IconNav))
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = VaagmiTokens.Space3))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(VaagmiTokens.IconNav)
+        )
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).padding(start = VaagmiTokens.Space3)
+        )
         if (showArrow) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

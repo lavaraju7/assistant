@@ -68,14 +68,23 @@ class PracticeHubViewModel @Inject constructor(
             hasSpeechModel = ModelRole.ASR.isSatisfiedBy(installed),
             isLoading = false,
             lensLanguage = communication.knownNativeLanguage?.name?.takeIf { communication.lensAvailable },
-            drills = drillList.rows.take(MAX_DRILLS),
+            drills = HubDrills.pick(drillList.rows),
             drillCount = drillList.rows.size,
             nowMs = drillList.nowMs
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeHubUiState())
 
-    private companion object {
-        /** The tab shows a few; "See all" opens the full list. */
-        const val MAX_DRILLS = 4
-    }
+}
+
+/** Which drills the Practice tab shows (DESIGN-SPEC.md 6.2). */
+object HubDrills {
+    /** The tab shows a few; "See all drills" opens the full list. */
+    const val MAX = 3
+
+    /**
+     * The first [MAX] drills that can be started, in the list's own order, then, only if there are
+     * not enough of those, ones that need a model. Offering three things a person cannot start would
+     * make the tab look broken.
+     */
+    fun pick(rows: List<DrillRow>): List<DrillRow> = rows.sortedBy { !it.canStart }.take(MAX)
 }

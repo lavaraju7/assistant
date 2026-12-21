@@ -64,7 +64,7 @@ All tokens live in `ui/theme`. Screens read them only through `MaterialTheme` an
 - **Errors** keep the existing `StatusPalette.bad`, always beside an icon and words.
 - **Teal is used for:** measured values, target bands, progress bars, and "ready" status dots. A teal number is a measurement.
 - **Text on a soft tint** uses the matching "on soft" colour, never the full coral or teal. Coral on coral soft is 4.51:1 and teal on teal soft is 4.57:1. Both pass, but too narrowly to survive a small change.
-- **Dark theme.** The mockups show light only. The dark values above are new and keep the same roles. Dark mockups are a section 9 item, and the existing theme choice (`ThemeChoice`) stays.
+- **Light is the default; dark is a choice.** The approved mockups are light, so `ThemeChoice.DEFAULT` is `LIGHT` (decision 127) and a person who has not chosen gets the warm light theme even on a device set to dark. Settings, Appearance offers Light, Dark and Same as device. The dark values above are new and keep the same roles; dark mockups are a section 9 item. The status and navigation bar icons follow the app's theme, not the device's.
 
 ### 2.2 Contrast (verified)
 
@@ -213,6 +213,7 @@ Each component sits in `ui/components`, takes plain UI models, and has no busine
 | `EvidenceLabel` | `EvidenceLabel(kind: Evidence, detail: String?)` | `Measured(confidence)`, `AiOpinion`, `NotEnough(reason)` | Measured: teal-soft pill, "From the audio · high confidence". AiOpinion: coral 1 dp outline pill, "On this device · can be wrong". NotEnough: neutral pill with its reason. Every number on screen sits under one of these (hard rule 5). |
 | `MetricRow` | `MetricRow(name, value, target: ClosedRange?, previous: Value?, change: Change?, onExplain?)` | in target, outside target, no target, unavailable | Name and value on one line. Target band in teal soft with a teal marker. `ChangeIndicator` beside the value. Unavailable shows the reason instead of a value. |
 | `ChangeIndicator` | `ChangeIndicator(change: Change)` | `Better(delta)`, `Worse(delta)`, `Same`, `NotComparable(reason)` | An arrow icon plus words ("down 21 from last time · better"), never colour alone. "Better" is decided by the domain against the user's target, not by sign; for pace, lower is better only above the target. NotComparable says why, for example "different room noise" or "under 20 s of speech". |
+| `VButton`, `VOutlinedButton` | `VButton(onClick, modifier, enabled, shape, colors) { … }` | filled, outlined | The one definition of button radius (12 dp), minimum height (48 dp) and colours. `PrimaryButton` and `SecondaryButton` are built on them. A screen uses these for dialog actions or a destructive button; it never calls Material's `Button` (guarded by `DesignSystemGuardTest`, decision 136) |
 | `KindTag` | `KindTag(kind: PracticeKind)` | `Recommended`, `RevisionDue(days)`, `Optional`, `Baseline` | An overline tag on exercise cards. Recommended and Baseline in coral, Revision due in teal-dark text on teal soft, Optional in Stone. Sourced from `ActivityStatus.DUE_FOR_REVISION`, `RecommendationReason` and the plan. |
 | `ModelStatusChip` | `ModelStatusChip(speech: Ready/Missing, ai: Ready/Missing/Loading, onSetUp)` | all ready, AI missing, speech missing | One compact pill in the header: dots plus at most six words and a "Set up" link. Expands to a sheet on tap. |
 | `TaskSteps` | `TaskSteps(steps: List<Step>, current: Int)` | done, current, to do | Segmented 6 dp bars with labels. Done in teal, current in coral, to do in neutral. Reads as "Task 3 of 5, Tell a story". |
@@ -245,7 +246,7 @@ Each component sits in `ui/components`, takes plain UI models, and has no busine
 | Recording | The exercise's focus, in one line under the prompt |
 | Feedback | Measured result against the target, change from the last attempt, the one takeaway, and "Practise again" or "Next: …" |
 | Progress | The biggest current improvement area first, then trends, then how scoring works |
-| Plan | The weekly objective, its exercises, and the four-week measure (U6e) |
+| Plan | The weekly objective, its exercises, and the four-week measure (U6e). The screen opens with the weekly objective (open weaknesses and targets from the baseline) and a "How your plan has changed" summary. Each day shows its completion (today: practised of planned; later days: planned). Each exercise has a kind tag and a "Why:" line. Practice sits under "Regular practice"; baseline tasks are not in the plan (decision 134) |
 
 **Acceptance:** from any finished recording, the user can see in two taps or fewer which weakness it served and what the app suggests next.
 
@@ -283,7 +284,9 @@ Each screen lists its states, its expanded (tablet) and compact (phone) layout, 
   - Visually quieter than the main card: plain card, no tint, `sectionTitle` heading, at most four rows.
   - Before the baseline: "Unlocks after the baseline" with the four areas.
   - After: one measured row and one AI row, each with its label.
-- Below both columns: "Upcoming practice", at most three cards with `KindTag`.
+- Below both columns: "Upcoming practice", at most three cards with `KindTag`. Before the first baseline is done nothing is ranked, so the heading reads "Optional before your baseline" and every card is tagged OPTIONAL (`HomeStages.kindOf`).
+- Then a "Personalised learning" group holding the repeat-baseline link when due and the story bank, so the story bank is not a loose row at the foot of the page.
+- Before the baseline the learning progress panel is about the baseline itself: tasks recorded, a bar, minutes left, and what finishing it unlocks. The starting-point card shows "0 of 5 · about 15 minutes left" as a title-sized line.
 
 **Compact layout**
 - The header greeting is `displayCompact`; the chip drops to its dots plus "Set up" and opens the sheet.
@@ -310,7 +313,9 @@ Each screen lists its states, its expanded (tablet) and compact (phone) layout, 
 - The drills list sorts recommended items first, then revision due, then optional. This is the same order `ActivityRanker` already produces.
 - A card with an unavailable model shows why ("Needs the AI model") and a "Set up" link instead of starting and failing.
 
-**Expanded layout:** two cards across for Start practising, three across for Personalised learning on a tinted panel, and one full-width row for history.
+**Expanded layout:** two cards across for Start practising (the mode that can start first), then Personalised learning on a tinted panel: three drill cards in one row with "See all drills" beside their title, then Baseline, Story Bank and the lens as equal cards in one row; one full-width row for history.
+
+**Drills (decision 129):** at most three, ones that can start first. A recommended drill has a coral rule on its left edge, a revision-due one a teal rule, an optional one none, and each shows its reason. A mode or drill that needs a model is muted and says so in one short line; the header chip is the one persistent model status.
 
 **Compact layout:** one column. The Personalised learning panel becomes a list. Tags stay visible, and the descriptions are clamped to two lines.
 
@@ -381,7 +386,11 @@ Paused and stopped never look alike. Paused keeps the waveform and offers Resume
 ### 6.5 Progress (current: `feature/progress`)
 
 **States**
-- **Empty**, before the baseline: what you will see, how the starting point works, one action ("Continue your starting point" or "Start").
+- **Empty**, before the baseline (decision 130): a way in, not a blank page. In order:
+  1. The starting-point card (the same one Home shows): "0 of 5 · about 15 minutes left", the five task steps and the one primary action, "Start task 1" or "Record task n".
+  2. "Four areas of communication": a card for each area with its one-line description, four across on a wide screen, two across on a tablet in portrait, one on a phone.
+  3. "How improvement is calculated": the baseline is the reference and later recordings are compared with it, pace and filler words are measured against the person's own target band, one answer never changes a rating, and measured versus AI opinion.
+  Once anything is recorded the dashboard below takes over.
 - **With data.**
 
 **Hierarchy with data** (refined from the mockup; the two insight cards no longer sit side by side above the chart):
@@ -409,9 +418,9 @@ These need mockups, phone and tablet, before they are built (section 9). Their c
 | **Story bank and a story** | `feature/story` | A list of stories with the last practised date and the latest measured pace. Story detail: notes, takes, "Tell it again". The creation sheet has a title and notes, with dictation allowed. | Creating a story needs only a title. Dictation in notes never touches an ongoing recording (decision 120). |
 | **AI conversation** | `feature/conversation` | Situation header, chat turns, voice or keyboard, per-message "Rate this" (AI opinion label), end-of-chat summary | Works without the AI model only to say it needs the model, with "Set up". Model replies render as Markdown (existing `ChatMarkdown`). |
 | **Session history** | `feature/history`, `recordings`, `replay` | List by date with exercise, length and measured pace. Filters: all, practice, conversation, baseline. A row opens Feedback. | Empty state explains what will be listed. Deleting asks first and says the audio is removed from the device. |
-| **Learn: library and document** | `feature/knowledge`, `packs` | Library list with import (existing file picker); document detail with sections and "Practise with this"; coaching packs | Imported text is shown as content, never as instructions (hard rule 8). First-use empty state with an import action and the built-in pack. |
-| **Profile and learning memory** | `feature/profile`, `communication_profile`, `lens`, `learning_priorities` | Three separate parts: **A** what you told us (editable), **B** what was measured (read-only, labelled), **C** what the app has learned (each item removable). The lens findings use the four-part card (decision 118). | Nothing about psychology or personality (hard rule 7). Each learned item can be deleted, and is gone at once. |
-| **Settings and model management** | `feature/settings`, `modelmanager`, `setup` | Groups: Practice (speaking targets, decision 119; live coach; focus-mode default), Models (download, delete, size, status), Privacy and data (export, delete all), Appearance (theme), About (licences, versions). Model download says it is the one network use and only on tap (hard rule 1). | No model name is hard-coded in UI text; names come from the catalog (hard rule 10). |
+| **Learn: library and document** | `feature/knowledge`, `packs` | Library list with import (existing file picker); document detail with sections and "Practise with this"; coaching packs | Imported text is shown as content, never as instructions (hard rule 8). First-use empty state (decision 131): no folder list and no search box until a document exists; instead what importing does with one primary Import button, a "Private by design" panel (processed and kept on the device, nothing uploaded, the only download is a model the person starts, delete removes the passages), and the built-in packs read from the catalog. With documents, a one-line privacy note stays above the folders. |
+| **Profile and learning memory** | `feature/profile`, `communication_profile`, `lens`, `learning_priorities` | Three separate parts: **A** what you told us (editable), **B** what was measured (read-only, labelled), **C** what the app has learned (each item removable). Each noticed skill shows its evidence (how many reviewed answers scored below 3 of 5, across how many sessions), a confidence of Low, Moderate or High that is the app's own measure, and a suggested practice from the catalogue when a weak answer or a regressing trend calls for one (decision 133). The lens findings use the four-part card (decision 118). | Nothing about psychology or personality (hard rule 7). Each learned item can be deleted, and is gone at once. |
+| **Settings and model management** | `feature/settings`, `modelmanager`, `setup` | Groups, each with a rule and a one-line description (decision 132): Practice (focus mode first, then live coach), Speaking preferences (speaking targets, decision 119; filler lexicon with an explanation of when context-dependent words count), My profile, Models and storage (download, delete, size, status, recordings, packs, AI writing settings), Privacy and data (export), Appearance (theme), About (licences, versions), and Delete your data last. Restoring filler defaults, restoring starting targets and deleting all data each ask first. Model download says it is the one network use and only on tap (hard rule 1). | No model name is hard-coded in UI text; names come from the catalog (hard rule 10). |
 | **Onboarding and setup** | `feature/onboarding`, `setup` | Welcome, goal, what stays on the device, model choices with sizes, start | Usable with no network; skipping downloads leads to Home state A with the setup chip. |
 
 ---

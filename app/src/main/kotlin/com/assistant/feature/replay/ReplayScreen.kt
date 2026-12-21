@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +78,7 @@ fun ReplayScreen(viewModel: ReplayViewModel, onNavigateBack: () -> Unit) {
         ScreenTopBar(title = stringResource(R.string.replay_title), onBack = onNavigateBack)
         val timeline = state.timeline
         when {
-            state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            state.isLoading -> com.assistant.ui.components.LoadingState()
             timeline == null -> Notice(stringResource(R.string.replay_not_found), Modifier.padding(16.dp))
             else -> ReplayContent(state, timeline, viewModel::togglePlay, viewModel::seekTo)
         }

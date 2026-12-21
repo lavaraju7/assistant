@@ -5,6 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,11 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -91,6 +93,23 @@ fun ExpandableSection(
 }
 
 /**
+ * What every screen shows while it loads its data: a spinner and a word, so it is never a blank
+ * page and a screen reader says what is happening. Fills the space it is given.
+ */
+@Composable
+fun LoadingState(modifier: Modifier = Modifier, label: String = stringResource(R.string.loading_generic)) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(12.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
  * Something failed (UX redesign 3.5): what happened, what is kept, and one way forward. Never
  * shows partial output as if it had worked. [detail] is for the plain reason, [kept] for what the
  * user has not lost.
@@ -121,7 +140,7 @@ fun ErrorPanel(
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             if (kept != null) Text(kept, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             if (actionLabel != null && onAction != null) {
-                Button(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(actionLabel) }
+                VButton(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(actionLabel) }
             }
         }
     }
@@ -159,7 +178,7 @@ fun EmptyStatePanel(
             }
         }
         if (actionLabel != null && onAction != null) {
-            OutlinedButton(onClick = onAction) { Text(actionLabel) }
+            VOutlinedButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }

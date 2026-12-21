@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -48,9 +47,7 @@ fun StoryBankScreen(
         topBar = { ScreenTopBar(title = stringResource(R.string.story_bank_title), onBack = onNavigateBack) }
     ) { innerPadding ->
         if (state.isLoading) {
-            Column(Modifier.fillMaxSize().padding(innerPadding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                CircularProgressIndicator()
-            }
+            com.assistant.ui.components.LoadingState(Modifier.padding(innerPadding))
             return@Scaffold
         }
         LazyColumn(

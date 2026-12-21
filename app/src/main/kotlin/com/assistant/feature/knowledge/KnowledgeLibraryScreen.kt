@@ -1,7 +1,6 @@
 package com.assistant.feature.knowledge
 
 import com.assistant.ui.components.FlatCard
-import com.assistant.ui.components.EmptyStatePanel
 import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -68,6 +66,7 @@ import com.assistant.domain.knowledge.DocumentStatus
 import com.assistant.domain.knowledge.KnowledgeDocument
 import kotlinx.coroutines.launch
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
 
 private fun queryFileName(context: Context, uri: Uri): String {
     var name = "document"
@@ -171,36 +170,32 @@ fun KnowledgeLibraryScreen(
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding).readableContentWidth().padding(16.dp)) {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = viewModel::updateSearchQuery,
-                label = { Text(stringResource(R.string.library_search_by_title_or_category)) },
-                trailingIcon = {
-                    DictationMic("library_search", uiState.searchQuery, viewModel::updateSearchQuery, fit = DictationFit.LINE)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            // With nothing imported there is nothing to search, so the first-use screen has no search box.
+            if (!uiState.showFirstUse) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::updateSearchQuery,
+                    label = { Text(stringResource(R.string.library_search_by_title_or_category)) },
+                    trailingIcon = {
+                        DictationMic("library_search", uiState.searchQuery, viewModel::updateSearchQuery, fit = DictationFit.LINE)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             // Folders (M11 Task 9, SPEC.md S6): the existing categories, with counts. Search covers everything.
             androidx.activity.compose.BackHandler(enabled = uiState.openedFolder != null && uiState.searchQuery.isBlank()) {
                 viewModel.closeFolder()
             }
-            if (uiState.showFolders) {
+            if (uiState.showFirstUse) {
+                LibraryFirstUse(
+                    onImport = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onOpenPacks = onOpenPacks
+                )
+            } else if (uiState.showFolders && uiState.isLoaded) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (uiState.documents.isEmpty()) {
-                        item {
-                            EmptyStatePanel(
-                                title = stringResource(R.string.library_empty_title),
-                                body = stringResource(R.string.library_empty_body),
-                                actionLabel = stringResource(R.string.library_import_2),
-                                onAction = { filePickerLauncher.launch(arrayOf("*/*")) }
-                            )
-                            TextButton(onClick = onOpenPacks, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.library_see_packs))
-                            }
-                        }
-                    }
+                    item { PrivacyLine() }
                     items(uiState.folders, key = { it.category }) { folder ->
                         FolderRow(folder = folder, onOpen = { viewModel.openFolder(folder.category) })
                     }
@@ -359,7 +354,7 @@ private fun CategoryPickerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(selected) }) { Text(stringResource(R.string.library_import_2)) }
+            VButton(onClick = { onConfirm(selected) }) { Text(stringResource(R.string.library_import_2)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }

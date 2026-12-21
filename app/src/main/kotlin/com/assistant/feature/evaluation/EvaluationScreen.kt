@@ -56,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -84,6 +83,7 @@ import com.assistant.domain.learning.EvidenceQuality
 import com.assistant.ui.components.ExpandableSection
 import com.assistant.ui.components.readableContentWidth
 import com.assistant.ui.titleRes
+import com.assistant.ui.components.VButton
 
 @Composable
 fun EvaluationScreen(
@@ -371,7 +371,7 @@ private fun EvaluationErrorCard(
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
 
-            Button(
+            VButton(
                 onClick = onRetry,
                 modifier = Modifier.align(Alignment.End)
             ) {
@@ -641,7 +641,7 @@ private fun EmptyEvaluationCard(
                 )
             }
 
-            Button(
+            VButton(
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth()
             ) {

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -39,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -63,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import com.assistant.domain.evaluation.CoachingPack
 import kotlinx.coroutines.launch
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -312,18 +312,18 @@ private fun PackGroupCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (!packGroup.isActive) {
-                    Button(onClick = { onActivate(packGroup.id, pack.version) }) {
+                    VButton(onClick = { onActivate(packGroup.id, pack.version) }) {
                         Text(stringResource(R.string.packs_btn_activate))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 }
 
-                OutlinedButton(onClick = { onShowDetails(pack) }) {
+                VOutlinedButton(onClick = { onShowDetails(pack) }) {
                     Text(stringResource(R.string.packs_btn_details))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
 
-                OutlinedButton(onClick = { onShowVersions(packGroup) }) {
+                VOutlinedButton(onClick = { onShowVersions(packGroup) }) {
                     Text(stringResource(R.string.packs_btn_versions))
                 }
 
@@ -540,7 +540,7 @@ private fun VersionHistoryDialog(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (!isActive) {
-                                        Button(
+                                        VButton(
                                             onClick = { onActivate(packGroup.id, packVer.version) },
                                             modifier = Modifier.padding(end = 4.dp)
                                         ) {

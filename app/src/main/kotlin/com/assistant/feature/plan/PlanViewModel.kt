@@ -16,6 +16,7 @@ import com.assistant.domain.learning.adaptive.LearningPlan
 import com.assistant.domain.learning.adaptive.LearningPlanner
 import com.assistant.domain.learning.adaptive.PlannedItem
 import com.assistant.domain.plan.LoadWeaknessPlanUseCase
+import com.assistant.domain.plan.PlanSummary
 import com.assistant.domain.plan.SinceLastPractice
 import com.assistant.domain.plan.WeaknessPlan
 import kotlinx.coroutines.CancellationException
@@ -47,7 +48,9 @@ data class PlanUiState(
     /** Minutes chosen for today, or null for the usual budget. Held here only, never saved (WP5). */
     val todayMinutes: Int? = null,
     /** Reviews that are due but not planned for today (PLAN.md U6d). */
-    val reviewsWaiting: Int = 0
+    val reviewsWaiting: Int = 0,
+    /** Counts for the top of the screen: objectives met, open and waiting, and what moved; null without a baseline. */
+    val summary: PlanSummary? = null
 ) {
     companion object {
         /** The "time today" choices; the usual budget is the fourth. */
@@ -151,19 +154,21 @@ class PlanViewModel @Inject constructor(
                 // the plan is exactly the one it always was.
                 val ranked = input.copy(planFocus = weakness?.focus().orEmpty())
                 val builtPlan = LearningPlanner.plan(ranked, zone, todayMinutes = minutes)
+                val sinceCard = if (weakness != null && state.lastPracticeAt != null) {
+                    SinceLastPractice(state.lastPracticeAt, state.changes, LearningPlanner.skippedYesterday(ranked, zone))
+                } else {
+                    null
+                }
                 PlanUiState(
                     plan = RecommendationChoices.applyToPlan(builtPlan, choices, clock(), zone),
                     dailyMinutes = LearningPlanner.dailyBudget(preferences),
                     isLoading = false,
                     weaknessPlan = weakness,
                     reviewDue = weakness?.reviewDue(clock()) == true,
-                    since = if (weakness != null && state.lastPracticeAt != null) {
-                        SinceLastPractice(state.lastPracticeAt, state.changes, LearningPlanner.skippedYesterday(ranked, zone))
-                    } else {
-                        null
-                    },
+                    since = sinceCard,
                     todayMinutes = minutes,
-                    reviewsWaiting = builtPlan.reviewsWaiting
+                    reviewsWaiting = builtPlan.reviewsWaiting,
+                    summary = weakness?.let { PlanSummary.of(it, sinceCard) }
                 )
             }.collect { _uiState.value = it }
         }

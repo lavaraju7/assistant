@@ -17,7 +17,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ThemeViewModel @Inject constructor(profiles: UserProfileRepository) : ViewModel() {
     val choice: StateFlow<ThemeChoice> = profiles.getProfileFlow()
-        .map { profile -> profile?.let { ProfilePreferences.themeChoice(it.preferencesJson) } ?: ThemeChoice.SYSTEM }
+        .map { profile -> profile?.let { ProfilePreferences.themeChoice(it.preferencesJson) } ?: ThemeChoice.DEFAULT }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeChoice.SYSTEM)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeChoice.DEFAULT)
 }

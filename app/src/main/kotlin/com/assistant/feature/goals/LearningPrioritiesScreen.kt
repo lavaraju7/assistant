@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.assistant.R
 import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
 
 /** Learning priorities, opened from Profile (M10 Task 8). Closes itself once saved. */
 @Composable
@@ -61,7 +61,7 @@ fun LearningPrioritiesScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(16.dp))
-            Button(
+            VButton(
                 onClick = viewModel::save,
                 enabled = !uiState.isLoading && !uiState.isSaving && uiState.preferences.isValid,
                 modifier = Modifier.fillMaxWidth()

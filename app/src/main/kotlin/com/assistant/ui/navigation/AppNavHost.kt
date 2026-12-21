@@ -501,7 +501,8 @@ fun AppNavHost(
                 onClearErrorMessage = viewModel::clearErrorMessage,
                 onOpenLearningPriorities = { navController.open(Destinations.LEARNING_PRIORITIES) },
                 onOpenCommunicationProfile = { navController.open(Destinations.COMMUNICATION_PROFILE) },
-                onOpenLens = { navController.open(Destinations.LENS) }
+                onOpenLens = { navController.open(Destinations.LENS) },
+                onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) }
             )
         }
 

@@ -183,7 +183,7 @@ class DeviceM3ConversationTest {
         val assistantTurn = storedTurns[1]
         assertEquals(TurnRole.ASSISTANT, assistantTurn.role)
         assertEquals("Model knowledge", assistantTurn.sourceLabel)
-        assertEquals(generatedText, assistantTurn.text)
+        assertEquals(generatedText.trim(), assistantTurn.text)
 
         // Verify debug prompt viewer captured exact assembled prompt
         val debugPrompt = orchestrator.lastAssembledDebugPrompt

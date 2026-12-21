@@ -36,7 +36,7 @@ data class SettingsUiState(
     val audioRetentionPolicy: AudioRetentionPolicy = AudioRetentionPolicy.KEEP_FOREVER,
     val liveCoachLevel: LiveCoachLevel = LiveCoachLevel.GENTLE,
     val liveCoachVibration: Boolean = false,
-    val themeChoice: ThemeChoice = ThemeChoice.SYSTEM,
+    val themeChoice: ThemeChoice = ThemeChoice.DEFAULT,
     /** Recording's focus mode, also switchable on the recording screen (DESIGN-SPEC.md 6.3). */
     val focusMode: Boolean = false,
     /** The user's pace and filler targets (decision 119). */

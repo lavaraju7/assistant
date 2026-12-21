@@ -190,7 +190,7 @@ private fun HomeHeader(state: HomeUiState, expanded: Boolean, actions: HomeActio
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 greetingText(state.greeting, state.userName),
-                style = if (expanded) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                style = if (expanded) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             if (expanded) {

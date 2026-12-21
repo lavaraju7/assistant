@@ -56,7 +56,6 @@ import com.assistant.ui.components.EXERCISE_CARD_TAG
 import com.assistant.ui.components.ExpandableSection
 import com.assistant.ui.components.KindTag
 import com.assistant.ui.components.Overline
-import com.assistant.ui.components.PracticeKind
 import com.assistant.ui.components.PrimaryButton
 import com.assistant.ui.components.QuietButton
 import com.assistant.ui.components.SecondaryButton
@@ -86,11 +85,16 @@ fun BaselineMainCard(baseline: BaselineProgress, onOpen: () -> Unit) {
             style = MaterialTheme.typography.headlineSmall
         )
         Text(
-            if (baseline.isInProgress) stringResource(R.string.home_baseline_progress, baseline.doneCount, total, baseline.minutesLeft)
-            else stringResource(R.string.home_baseline_start_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            stringResource(R.string.home_baseline_progress, baseline.doneCount, total, baseline.minutesLeft),
+            style = MaterialTheme.typography.titleMedium
         )
+        if (!baseline.isInProgress) {
+            Text(
+                stringResource(R.string.home_baseline_start_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         val next = baseline.nextTask?.id
         TaskSteps(
             BaselineTasks.ALL.map { task ->
@@ -344,6 +348,33 @@ fun LearningProgressSection(state: HomeUiState, onOpenProgress: () -> Unit) {
     }
 }
 
+/**
+ * Before the first baseline there is nothing to show about change, so this panel shows the baseline
+ * itself: how many tasks are recorded, how long is left, and what finishing it unlocks.
+ */
+@Composable
+private fun BeforeBaselineProgress(baseline: BaselineProgress) {
+    val total = BaselineTasks.ALL.size
+    Text(stringResource(R.string.home_progress_baseline_count, baseline.doneCount, total), style = MaterialTheme.typography.titleSmall)
+    LinearProgressIndicator(
+        progress = { baseline.doneCount.toFloat() / total },
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondary,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    )
+    Text(
+        stringResource(R.string.home_progress_baseline_left, baseline.minutesLeft),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Text(stringResource(R.string.home_progress_unlocks), style = MaterialTheme.typography.bodyMedium)
+    Text(
+        FocusArea.entries.map { stringResource(it.titleRes) }.joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
 private fun progressItems(state: HomeUiState): List<WeaknessItem> = state.weaknessPlan?.all.orEmpty().take(MAX_PROGRESS_ROWS)
 
 private const val MAX_PROGRESS_ROWS = 4
@@ -351,12 +382,7 @@ private const val MAX_PROGRESS_ROWS = 4
 @Composable
 private fun LearningProgressRows(state: HomeUiState, onOpenProgress: () -> Unit) {
     if (!state.baseline.hasCompletedRound) {
-        Text(stringResource(R.string.home_unlocks_after_baseline), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            FocusArea.entries.map { stringResource(it.titleRes) }.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        BeforeBaselineProgress(state.baseline)
         return
     }
     val items = progressItems(state)
@@ -400,16 +426,19 @@ fun UpcomingSection(state: HomeUiState, expanded: Boolean, actions: HomeActions)
     if (upcoming.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionHeader(stringResource(R.string.home_upcoming), Modifier.weight(1f))
+            SectionHeader(
+                stringResource(if (state.stage == HomeStage.BASELINE) R.string.home_upcoming_optional else R.string.home_upcoming),
+                Modifier.weight(1f)
+            )
             QuietButton(stringResource(R.string.home_see_week), actions.onOpenPlan)
         }
         if (expanded) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
-                upcoming.forEach { UpcomingCard(it, actions, Modifier.weight(1f).fillMaxHeight()) }
+                upcoming.forEach { UpcomingCard(it, state.stage, actions, Modifier.weight(1f).fillMaxHeight()) }
             }
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
-                items(upcoming, key = { it.item.activity.id }) { UpcomingCard(it, actions, Modifier.width(280.dp)) }
+                items(upcoming, key = { it.item.activity.id }) { UpcomingCard(it, state.stage, actions, Modifier.width(280.dp)) }
             }
         }
         if (state.reviewsWaiting > 0) {
@@ -423,11 +452,11 @@ fun UpcomingSection(state: HomeUiState, expanded: Boolean, actions: HomeActions)
 }
 
 @Composable
-private fun UpcomingCard(upcoming: UpcomingItem, actions: HomeActions, modifier: Modifier) {
+private fun UpcomingCard(upcoming: UpcomingItem, stage: HomeStage, actions: HomeActions, modifier: Modifier) {
     val activity = upcoming.item.activity
     VCard(modifier.testTag(EXERCISE_CARD_TAG).clickable(role = Role.Button) { actions.onStartActivity(activity) }, compact = true) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space2)) {
-            KindTag(PracticeKind.of(null, upcoming.item.reason))
+            KindTag(HomeStages.kindOf(stage, upcoming.item.reason))
             if (upcoming.tomorrow) {
                 Text(stringResource(R.string.home_upcoming_tomorrow), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -441,18 +470,13 @@ private fun UpcomingCard(upcoming: UpcomingItem, actions: HomeActions, modifier:
     }
 }
 
-/** The repeat baseline when due, a chat to continue, and the story bank: quiet links, no buttons. */
+/**
+ * A chat to continue, then a "Personalised learning" group with the repeat baseline when due and the
+ * story bank: quiet links, no buttons.
+ */
 @Composable
 fun SecondaryLinks(state: HomeUiState, actions: HomeActions) {
     val baseline = state.baseline
-    if (baseline.hasCompletedRound && (baseline.isInProgress || state.baselineRepeatDue)) {
-        LinkRow(
-            title = stringResource(if (baseline.isInProgress) R.string.home_baseline_continue else R.string.home_baseline_repeat),
-            body = if (baseline.isInProgress) stringResource(R.string.home_baseline_continue_desc, baseline.doneCount, BaselineTasks.ALL.size, baseline.minutesLeft)
-            else stringResource(R.string.home_baseline_repeat_desc),
-            onClick = actions.onOpenBaseline
-        )
-    }
     state.continueSession?.let { session ->
         LinkRow(
             title = stringResource(R.string.home_continue_chat),
@@ -462,6 +486,15 @@ fun SecondaryLinks(state: HomeUiState, actions: HomeActions) {
                     .format(java.util.Date(session.endedAt ?: session.startedAt))
             ),
             onClick = { actions.onContinueSession(session) }
+        )
+    }
+    SectionHeader(stringResource(R.string.home_personalised_learning), Modifier.padding(top = VaagmiTokens.Space3))
+    if (baseline.hasCompletedRound && (baseline.isInProgress || state.baselineRepeatDue)) {
+        LinkRow(
+            title = stringResource(if (baseline.isInProgress) R.string.home_baseline_continue else R.string.home_baseline_repeat),
+            body = if (baseline.isInProgress) stringResource(R.string.home_baseline_continue_desc, baseline.doneCount, BaselineTasks.ALL.size, baseline.minutesLeft)
+            else stringResource(R.string.home_baseline_repeat_desc),
+            onClick = actions.onOpenBaseline
         )
     }
     LinkRow(stringResource(R.string.home_stories_title), stringResource(R.string.resource_stories_desc), actions.onOpenStories)

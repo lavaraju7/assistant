@@ -17,7 +17,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -72,7 +71,7 @@ fun ProcessingStagesCard(
                 )
             }
             if (onCancel != null && progress.current != null) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
+                VOutlinedButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
                     Text(stringResource(R.string.btn_cancel))
                 }
             }

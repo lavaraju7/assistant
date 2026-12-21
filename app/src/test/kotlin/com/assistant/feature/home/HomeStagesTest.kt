@@ -14,6 +14,7 @@ import com.assistant.domain.plan.TargetRange
 import com.assistant.domain.plan.WeaknessItem
 import com.assistant.domain.plan.WeaknessPlan
 import com.assistant.domain.practice.PracticeActivityCatalog
+import com.assistant.ui.components.PracticeKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -73,6 +74,15 @@ class HomeStagesTest {
         assertEquals(NextSuggestion.Tomorrow(c), HomeStages.suggestionOf(plain, tomorrow))
         assertEquals(NextSuggestion.Optional(b), HomeStages.suggestionOf(plain, null))
         assertNull(HomeStages.suggestionOf(null, null))
+    }
+
+    @Test
+    fun beforeTheBaselineEveryUpcomingCardIsOptionalAfterwardsTheReasonDecides() {
+        val weak = RecommendationReason.WeakSkill("pace", "Pace", 0.4, 3)
+        assertEquals(PracticeKind.Optional, HomeStages.kindOf(HomeStage.BASELINE, weak))
+        assertEquals(PracticeKind.Optional, HomeStages.kindOf(HomeStage.BASELINE, null))
+        assertEquals(PracticeKind.Recommended, HomeStages.kindOf(HomeStage.PLAN, weak))
+        assertEquals(PracticeKind.Optional, HomeStages.kindOf(HomeStage.PLAN, null))
     }
 
     @Test

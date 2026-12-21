@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +40,7 @@ import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.assistant.ui.components.VOutlinedButton
 
 /**
  * "Your English and <language>" (PLAN.md P3.3, NL5; SPEC.md CC8–CC9). Each tendency shows what
@@ -64,9 +63,7 @@ fun LensScreen(
         }
     ) { innerPadding ->
         if (state.isLoading) {
-            Column(Modifier.fillMaxSize().padding(innerPadding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                CircularProgressIndicator()
-            }
+            com.assistant.ui.components.LoadingState(Modifier.padding(innerPadding))
             return@Scaffold
         }
         Column(
@@ -123,7 +120,7 @@ private fun TendencyCard(finding: LensFinding, onPractise: (String) -> Unit) {
             Part(R.string.lens_part_confidence, confidenceText(finding))
             Part(R.string.lens_part_exercise, finding.suggestedExercise)
             finding.readAloudId?.let { id ->
-                OutlinedButton(onClick = { onPractise(id) }) { Text(stringResource(R.string.lens_read_aloud)) }
+                VOutlinedButton(onClick = { onPractise(id) }) { Text(stringResource(R.string.lens_read_aloud)) }
             }
             TextButton(onClick = { showSources = !showSources }) {
                 Text(stringResource(if (showSources) R.string.lens_sources_hide else R.string.lens_sources_show))

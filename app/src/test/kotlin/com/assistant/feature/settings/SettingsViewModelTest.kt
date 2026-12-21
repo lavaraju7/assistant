@@ -120,7 +120,7 @@ class SettingsViewModelTest {
     fun theThemeChoiceIsLoadedAndKeptAtOnce() = runTest(dispatcher) {
         val profiles = FakeProfileRepository(savedProfile())
         val vm = viewModel(profiles).also { advanceUntilIdle() }
-        assertEquals(com.assistant.domain.profile.ThemeChoice.SYSTEM, vm.uiState.value.themeChoice)
+        assertEquals(com.assistant.domain.profile.ThemeChoice.DEFAULT, vm.uiState.value.themeChoice)
 
         vm.onThemeChosen(com.assistant.domain.profile.ThemeChoice.DARK)
         advanceUntilIdle()

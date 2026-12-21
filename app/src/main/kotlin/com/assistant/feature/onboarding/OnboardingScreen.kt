@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -43,6 +42,7 @@ import com.assistant.R
 import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.IconBadge
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,7 +120,7 @@ fun OnboardingScreen(
                         .padding(horizontal = 24.dp)
                         .padding(top = 8.dp, bottom = 24.dp)
                 ) {
-                    Button(
+                    VButton(
                         onClick = { viewModel.nextStep() },
                         enabled = when (uiState.step) {
                             2 -> uiState.canProceed
@@ -140,7 +140,7 @@ fun OnboardingScreen(
 @Composable
 private fun FinishButtons(onBaseline: () -> Unit, onFirstExercise: () -> Unit, onHome: () -> Unit) {
     Column(modifier = Modifier.padding(top = 16.dp, bottom = 24.dp)) {
-        Button(onClick = onBaseline, modifier = Modifier.fillMaxWidth()) {
+        VButton(onClick = onBaseline, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.onboarding_take_starting_check))
         }
         androidx.compose.material3.OutlinedButton(

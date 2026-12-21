@@ -46,8 +46,13 @@ data class KnowledgeLibraryUiState(
     val openedDocumentChunks: List<DocumentChunk> = emptyList(),
     /** Ready documents embedded with another embedding model; retrieval skips them (KI4). */
     val reindexNeededIds: Set<String> = emptySet(),
-    val userMessage: UiText? = null
+    val userMessage: UiText? = null,
+    /** True once the stored documents have been read, so an empty list is not mistaken for "none yet". */
+    val isLoaded: Boolean = false
 ) {
+    /** The first-use screen: nothing imported yet and no search under way (DESIGN-SPEC.md 6.6). */
+    val showFirstUse: Boolean get() = isLoaded && documents.isEmpty() && searchQuery.isBlank()
+
     /** Search always covers every document; otherwise the opened folder's documents, or none (folders shown). */
     val visibleDocuments: List<KnowledgeDocument>
         get() = when {
@@ -89,7 +94,7 @@ class KnowledgeLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             combine(knowledgeRepository.observeDocuments(), modelRepository.getInstalledModels()) { docs, _ -> docs }
                 .collectLatest { docs ->
-                    _uiState.update { it.copy(documents = docs.sortedByDescending { d -> d.createdAtMs }) }
+                    _uiState.update { it.copy(documents = docs.sortedByDescending { d -> d.createdAtMs }, isLoaded = true) }
                     val reindexNeeded = reindexNeededIds(docs)
                     _uiState.update { it.copy(reindexNeededIds = reindexNeeded) }
                 }

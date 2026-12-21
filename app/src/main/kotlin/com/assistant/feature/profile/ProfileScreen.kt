@@ -34,15 +34,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import com.assistant.ui.components.DictationMic
 import androidx.compose.material3.Scaffold
@@ -65,10 +62,15 @@ import androidx.compose.ui.unit.sp
 import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus
 import com.assistant.domain.learning.MemoryItemType
+import com.assistant.domain.learning.Confidence
 import com.assistant.domain.learning.Skill
+import com.assistant.domain.learning.SkillInsight
+import com.assistant.domain.practice.PracticeActivity
 import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.learning.SkillTrend
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +93,8 @@ fun ProfileScreen(
     onClearErrorMessage: () -> Unit,
     onOpenLearningPriorities: () -> Unit = {},
     onOpenCommunicationProfile: () -> Unit = {},
-    onOpenLens: () -> Unit = {}
+    onOpenLens: () -> Unit = {},
+    onStartActivity: (PracticeActivity) -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -107,15 +110,7 @@ fun ProfileScreen(
         }
     ) { padding ->
         if (uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .readableContentWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
+            com.assistant.ui.components.LoadingState(Modifier.padding(padding).readableContentWidth())
             return@Scaffold
         }
 
@@ -274,6 +269,8 @@ fun ProfileScreen(
                     SkillCard(
                         skill = skill,
                         evidence = uiState.evidenceBySkill[skill.id].orEmpty(),
+                        insight = uiState.insightBySkill[skill.id],
+                        onStartActivity = onStartActivity,
                         onDismiss = { onDismissSkill(skill.id) },
                         onRestore = { onRestoreSkill(skill.id) },
                         onDelete = { onDeleteSkill(skill.id) }
@@ -293,7 +290,7 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    OutlinedButton(onClick = { onSetShowAddDialog(true) }) {
+                    VOutlinedButton(onClick = { onSetShowAddDialog(true) }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.profile_add_memory))
@@ -367,7 +364,7 @@ fun ProfileScreen(
                 Text(stringResource(R.string.profile_this_will_permanently_delete_all))
             },
             confirmButton = {
-                Button(
+                VButton(
                     onClick = onClearAllMemory,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
@@ -417,7 +414,7 @@ private fun GoalsCard(
                     }) {
                         Text(stringResource(R.string.btn_cancel))
                     }
-                    Button(onClick = {
+                    VButton(onClick = {
                         onSaveGoals(currentGoals)
                         isEditing = false
                     }) {
@@ -431,7 +428,7 @@ private fun GoalsCard(
                     color = if (userGoals.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(onClick = { isEditing = true }) {
+                VOutlinedButton(onClick = { isEditing = true }) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.profile_edit_goals))
@@ -445,6 +442,8 @@ private fun GoalsCard(
 private fun SkillCard(
     skill: Skill,
     evidence: List<SkillObservation>,
+    insight: SkillInsight?,
+    onStartActivity: (PracticeActivity) -> Unit,
     onDismiss: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit = {}
@@ -517,6 +516,12 @@ private fun SkillCard(
                 }
             }
 
+            // What stands behind the rating, how far to trust it, and what to practise (decision 133).
+            if (insight != null && insight.evidence.confidence != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                InsightBlock(insight, onStartActivity)
+            }
+
             if (evidence.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -565,6 +570,49 @@ private fun SkillCard(
                 }
             }
         }
+    }
+}
+
+/** Evidence, confidence and a suggested practice for one noticed skill: all counted from stored answers. */
+@Composable
+private fun InsightBlock(insight: SkillInsight, onStartActivity: (PracticeActivity) -> Unit) {
+    val evidence = insight.evidence
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        InsightRow(
+            stringResource(R.string.profile_insight_evidence_label),
+            stringResource(R.string.profile_insight_evidence, evidence.weakCount, evidence.observationCount, evidence.sessionCount)
+        )
+        InsightRow(
+            stringResource(R.string.profile_insight_confidence_label),
+            stringResource(
+                when (evidence.confidence) {
+                    Confidence.HIGH -> R.string.profile_confidence_high
+                    Confidence.MODERATE -> R.string.profile_confidence_moderate
+                    else -> R.string.profile_confidence_low
+                }
+            )
+        )
+        Text(
+            text = stringResource(R.string.profile_insight_confidence_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        insight.suggestedActivity?.let { activity ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    InsightRow(stringResource(R.string.profile_insight_action_label), activity.title)
+                }
+                TextButton(onClick = { onStartActivity(activity) }) { Text(stringResource(R.string.profile_insight_start)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightRow(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -705,7 +753,7 @@ private fun AddMemoryItemDialog(
                 Text(stringResource(R.string.profile_select_type), style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(MemoryItemType.GOAL, MemoryItemType.PREFERENCE, MemoryItemType.STRENGTH).forEach { type ->
-                        OutlinedButton(
+                        VOutlinedButton(
                             onClick = { selectedType = type },
                             colors = if (selectedType == type) ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.outlinedButtonColors()
                         ) {
@@ -723,7 +771,7 @@ private fun AddMemoryItemDialog(
             }
         },
         confirmButton = {
-            Button(
+            VButton(
                 onClick = { onConfirm(selectedType, content) },
                 enabled = content.isNotBlank()
             ) {
@@ -759,7 +807,7 @@ private fun EditMemoryItemDialog(
             )
         },
         confirmButton = {
-            Button(
+            VButton(
                 onClick = { onConfirm(content) },
                 enabled = content.isNotBlank()
             ) {

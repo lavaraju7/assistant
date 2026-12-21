@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +31,8 @@ import com.assistant.domain.setup.SetupIssue
 import com.assistant.ui.components.ErrorPanel
 import com.assistant.ui.components.ProcessingStagesCard
 import com.assistant.ui.components.formatBytes
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 /**
  * Installs the recommended models in one go (PLAN.md U1c): the set and its total size, one Install,
@@ -88,11 +88,11 @@ fun SetupPanel(
             val installText = stringResource(R.string.setup_install, formatBytes(check?.downloadBytes ?: 0L))
             val installEnabled = space == null && state.startable.isNotEmpty() && !state.isBusy
             if (installIsPrimary) {
-                Button(onClick = viewModel::install, enabled = installEnabled, modifier = Modifier.fillMaxWidth()) {
+                VButton(onClick = viewModel::install, enabled = installEnabled, modifier = Modifier.fillMaxWidth()) {
                     Text(installText)
                 }
             } else {
-                OutlinedButton(onClick = viewModel::install, enabled = installEnabled, modifier = Modifier.fillMaxWidth()) {
+                VOutlinedButton(onClick = viewModel::install, enabled = installEnabled, modifier = Modifier.fillMaxWidth()) {
                     Text(installText)
                 }
             }
@@ -127,7 +127,7 @@ private fun SetupRowCard(row: SetupRow, onRetry: () -> Unit, onCancel: () -> Uni
             }
             if (row.status == SetupRowStatus.FAILED) {
                 Text(row.failure.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.setup_retry)) }
+                VOutlinedButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.setup_retry)) }
             }
         }
         return

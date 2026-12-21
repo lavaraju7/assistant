@@ -11,6 +11,9 @@ import com.assistant.domain.learning.MemoryItem
 import com.assistant.domain.learning.MemoryItemStatus
 import com.assistant.domain.learning.MemoryItemType
 import com.assistant.domain.learning.Skill
+import com.assistant.domain.learning.SkillInsight
+import com.assistant.domain.learning.SkillInsights
+import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.profile.UserProfileRepository
@@ -40,6 +43,8 @@ data class ProfileUiState(
     val skills: List<Skill> = emptyList(),
     /** The latest quoted evidence behind each skill, newest first (PLAN.md U5c). */
     val evidenceBySkill: Map<String, List<SkillObservation>> = emptyMap(),
+    /** How many answers and sessions stand behind each skill, how confident that is, and what to practise. */
+    val insightBySkill: Map<String, SkillInsight> = emptyMap(),
     val memoryItems: List<MemoryItemWithEvidence> = emptyList(),
     val isLoading: Boolean = false,
     val selectedItemForEvidence: MemoryItemWithEvidence? = null,
@@ -94,7 +99,12 @@ class ProfileViewModel @Inject constructor(
                     MemoryItemWithEvidence(item, evidence)
                 }
 
-                val evidenceBySkill = learningRepository.getAllObservations()
+                val allObservations = learningRepository.getAllObservations()
+                val observationsBySkill = allObservations.groupBy { it.skillId }
+                val insightBySkill = skills.associate { skill ->
+                    skill.id to SkillInsights.of(skill, observationsBySkill[skill.id].orEmpty(), PracticeActivityCatalog.ALL)
+                }
+                val evidenceBySkill = allObservations
                     .filter { it.evidence.isNotBlank() }
                     .groupBy { it.skillId }
                     .mapValues { (_, observations) -> observations.sortedByDescending { it.timestamp }.take(MAX_EVIDENCE_PER_SKILL) }
@@ -105,6 +115,7 @@ class ProfileViewModel @Inject constructor(
                         userGoals = profile?.goals.orEmpty(),
                         skills = skills.sortedWith(compareBy({ it.isDismissed }, { it.name })),
                         evidenceBySkill = evidenceBySkill,
+                        insightBySkill = insightBySkill,
                         memoryItems = itemsWithEvidence,
                         lensLanguage = ProfilePreferences.communicationProfile(profile?.preferencesJson ?: "{}")
                             .let { c -> c.knownNativeLanguage?.name?.takeIf { c.lensAvailable } },

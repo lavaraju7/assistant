@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,8 +42,8 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -48,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import com.assistant.domain.speech.DictationFit
 import com.assistant.ui.components.DictationMic
@@ -74,6 +76,8 @@ import com.assistant.R
 import com.assistant.domain.profile.ThemeChoice
 import com.assistant.domain.speech.AudioRetentionPolicy
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 @Composable
 fun SettingsScreen(
@@ -166,6 +170,8 @@ fun SettingsContent(
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
     var showAddFillerDialog by remember { mutableStateOf(false) }
+    var showResetFillersDialog by remember { mutableStateOf(false) }
+    var showResetTargetsDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -185,14 +191,42 @@ fun SettingsContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            SettingsGroupTitle(stringResource(R.string.settings_group_learning))
-            OutlinedButton(
+            SettingsGroupTitle(stringResource(R.string.settings_group_learning), stringResource(R.string.settings_group_learning_desc))
+            VOutlinedButton(
                 onClick = onNavigateToPriorities,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.settings_btn_priorities))
+            }
+            // Focus mode leads the Practice section: it changes what recording looks like, so it is shown
+            // first, larger, and says whether it is on (DESIGN-SPEC.md 6.6, Settings).
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.CenterFocusStrong,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.settings_focus_label), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                stringResource(if (uiState.focusMode) R.string.settings_focus_on else R.string.settings_focus_off),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (uiState.focusMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.settings_focus_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = uiState.focusMode, onCheckedChange = onFocusModeChosen)
+                }
             }
             FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -241,8 +275,18 @@ fun SettingsContent(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                }
+            }
+            SettingsGroupTitle(stringResource(R.string.settings_group_speaking), stringResource(R.string.settings_group_speaking_desc))
+            SpeakingTargetsCard(
+                targets = uiState.speakingTargets,
+                usual = uiState.usualSpeaking,
+                onChange = onSpeakingTargetsChanged,
+                onChangeFinished = onSaveSpeakingTargets,
+                onReset = { showResetTargetsDialog = true }
+            )
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     // Filler Lexicon
                     Text(
                         text = stringResource(R.string.settings_fillers_label),
@@ -262,6 +306,11 @@ fun SettingsContent(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_fillers_unambiguous_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
@@ -293,6 +342,11 @@ fun SettingsContent(
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold
                     )
+                    Text(
+                        text = stringResource(R.string.settings_fillers_context_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -321,7 +375,7 @@ fun SettingsContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        VOutlinedButton(
                             onClick = { showAddFillerDialog = true },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -329,8 +383,8 @@ fun SettingsContent(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.settings_add_filler))
                         }
-                        OutlinedButton(
-                            onClick = onResetFillerLexicon,
+                        VOutlinedButton(
+                            onClick = { showResetFillersDialog = true },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -340,28 +394,8 @@ fun SettingsContent(
                     }
                 }
             }
-            FlatCard(modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(stringResource(R.string.settings_focus_label), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            stringResource(R.string.settings_focus_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = uiState.focusMode, onCheckedChange = onFocusModeChosen)
-                }
-            }
-            SpeakingTargetsCard(
-                targets = uiState.speakingTargets,
-                usual = uiState.usualSpeaking,
-                onChange = onSpeakingTargetsChanged,
-                onChangeFinished = onSaveSpeakingTargets,
-                onReset = onResetSpeakingTargets
-            )
 
-            SettingsGroupTitle(stringResource(R.string.settings_group_profile))
+            SettingsGroupTitle(stringResource(R.string.settings_group_profile), stringResource(R.string.settings_group_profile_desc))
             FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     OutlinedTextField(
@@ -396,7 +430,7 @@ fun SettingsContent(
                         } else {
                             Spacer(modifier = Modifier.width(1.dp))
                         }
-                        Button(onClick = onSaveProfile) {
+                        VButton(onClick = onSaveProfile) {
                             Text(stringResource(R.string.settings_save_changes))
                         }
                     }
@@ -404,7 +438,7 @@ fun SettingsContent(
             }
 
             // Quick link to profile and memory (M8 Task 4)
-            OutlinedButton(
+            VOutlinedButton(
                 onClick = onNavigateToProfile,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -415,9 +449,9 @@ fun SettingsContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            SettingsGroupTitle(stringResource(R.string.settings_group_models))
+            SettingsGroupTitle(stringResource(R.string.settings_group_models), stringResource(R.string.settings_group_models_desc))
             // Quick link to models
-            OutlinedButton(
+            VOutlinedButton(
                 onClick = onNavigateToModels,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -427,7 +461,7 @@ fun SettingsContent(
             }
 
             // Quick link to recording storage (M4 Task 8)
-            OutlinedButton(
+            VOutlinedButton(
                 onClick = onNavigateToRecordings,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -437,7 +471,7 @@ fun SettingsContent(
             }
 
             // Quick link to coaching packs (M7 Task 8)
-            OutlinedButton(
+            VOutlinedButton(
                 onClick = onNavigateToPacks,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -446,7 +480,58 @@ fun SettingsContent(
                 Text(stringResource(R.string.settings_btn_manage_packs))
             }
 
-            SettingsGroupTitle(stringResource(R.string.settings_group_privacy))
+            com.assistant.ui.components.ExpandableSection(title = stringResource(R.string.settings_generation_section)) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_temperature_label, uiState.temperature),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_controls_randomness_lower_is_more),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = uiState.temperature,
+                        onValueChange = { onTemperatureChanged(Math.round(it * 100f) / 100f) },
+                        valueRange = 0.1f..1.5f,
+                        steps = 13,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.settings_context_label, uiState.contextLength),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_maximum_prompt_context_memory_allocated),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(2048, 4096, 8192).forEach { ctx ->
+                            FilterChip(
+                                selected = uiState.contextLength == ctx,
+                                onClick = { onContextLengthChanged(ctx) },
+                                label = { Text("$ctx") }
+                            )
+                        }
+                    }
+                }
+            }
+            }
+
+
+            SettingsGroupTitle(stringResource(R.string.settings_group_privacy), stringResource(R.string.settings_group_privacy_desc))
             FlatCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -532,7 +617,7 @@ fun SettingsContent(
             }
 
             // Export personal data to ZIP (D19, M9 Task 1)
-            OutlinedButton(
+            VOutlinedButton(
                 onClick = onExportAllData,
                 enabled = !uiState.isExporting,
                 modifier = Modifier.fillMaxWidth()
@@ -550,16 +635,7 @@ fun SettingsContent(
                 )
             }
 
-            // Danger zone: Reset Data
-            Button(
-                onClick = { showResetDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.btn_clear_data))
-            }
-
-            SettingsGroupTitle(stringResource(R.string.settings_group_appearance))
+            SettingsGroupTitle(stringResource(R.string.settings_group_appearance), stringResource(R.string.settings_group_appearance_desc))
             FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -574,9 +650,9 @@ fun SettingsContent(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            ThemeChoice.SYSTEM to R.string.settings_theme_system,
                             ThemeChoice.LIGHT to R.string.settings_theme_light,
-                            ThemeChoice.DARK to R.string.settings_theme_dark
+                            ThemeChoice.DARK to R.string.settings_theme_dark,
+                            ThemeChoice.SYSTEM to R.string.settings_theme_system
                         ).forEach { (choice, label) ->
                             FilterChip(
                                 selected = uiState.themeChoice == choice,
@@ -591,55 +667,15 @@ fun SettingsContent(
             SettingsGroupTitle(stringResource(R.string.settings_group_about))
             AboutCard()
 
-            SettingsGroupTitle(stringResource(R.string.settings_group_advanced))
-            com.assistant.ui.components.ExpandableSection(title = stringResource(R.string.settings_generation_section)) {
-            FlatCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_temperature_label, uiState.temperature),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_controls_randomness_lower_is_more),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = uiState.temperature,
-                        onValueChange = { onTemperatureChanged(Math.round(it * 100f) / 100f) },
-                        valueRange = 0.1f..1.5f,
-                        steps = 13,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.settings_context_label, uiState.contextLength),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_maximum_prompt_context_memory_allocated),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(2048, 4096, 8192).forEach { ctx ->
-                            FilterChip(
-                                selected = uiState.contextLength == ctx,
-                                onClick = { onContextLengthChanged(ctx) },
-                                label = { Text("$ctx") }
-                            )
-                        }
-                    }
-                }
-            }
+            // Deleting everything is its own section, and asks first.
+            SettingsGroupTitle(stringResource(R.string.settings_group_delete), stringResource(R.string.settings_group_delete_desc))
+            VOutlinedButton(
+                onClick = { showResetDialog = true },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.btn_clear_data))
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -659,6 +695,36 @@ fun SettingsContent(
             )
         }
 
+        if (showResetFillersDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetFillersDialog = false },
+                title = { Text(stringResource(R.string.settings_reset_fillers_title)) },
+                text = { Text(stringResource(R.string.settings_reset_fillers_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showResetFillersDialog = false
+                        onResetFillerLexicon()
+                    }) { Text(stringResource(R.string.settings_reset_fillers_confirm)) }
+                },
+                dismissButton = { TextButton(onClick = { showResetFillersDialog = false }) { Text(stringResource(R.string.btn_cancel)) } }
+            )
+        }
+
+        if (showResetTargetsDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetTargetsDialog = false },
+                title = { Text(stringResource(R.string.settings_reset_targets_title)) },
+                text = { Text(stringResource(R.string.settings_reset_targets_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showResetTargetsDialog = false
+                        onResetSpeakingTargets()
+                    }) { Text(stringResource(R.string.settings_reset_targets_confirm)) }
+                },
+                dismissButton = { TextButton(onClick = { showResetTargetsDialog = false }) { Text(stringResource(R.string.btn_cancel)) } }
+            )
+        }
+
         if (showResetDialog) {
             AlertDialog(
                 onDismissRequest = { showResetDialog = false },
@@ -666,7 +732,7 @@ fun SettingsContent(
                 title = { Text(stringResource(R.string.settings_delete_everything)) },
                 text = { Text(stringResource(R.string.settings_this_will_permanently_wipe_all)) },
                 confirmButton = {
-                    Button(
+                    VButton(
                         onClick = {
                             showResetDialog = false
                             onResetAllData()
@@ -757,7 +823,7 @@ fun AddFillerWordDialog(
             }
         },
         confirmButton = {
-            Button(
+            VButton(
                 onClick = {
                     val trimmed = text.trim()
                     if (trimmed.isNotBlank()) {
@@ -803,11 +869,18 @@ private fun AboutCard() {
     }
 }
 
+/** A section's heading: a rule above, the name, and one line saying what the section holds. */
 @Composable
-private fun SettingsGroupTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = 8.dp)
-    )
+private fun SettingsGroupTitle(text: String, description: String? = null) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(top = 12.dp).semantics { heading() }
+        )
+        if (description != null) {
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

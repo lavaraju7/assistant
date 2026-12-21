@@ -73,6 +73,7 @@ import com.assistant.ui.components.PrimaryButton
 import com.assistant.ui.components.SourceLabel
 import com.assistant.ui.components.VCard
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
 
 @Composable
 fun ConversationScreen(
@@ -255,7 +256,7 @@ fun ConversationContent(
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
-                        Button(
+                        VButton(
                             onClick = onRetry,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error

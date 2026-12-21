@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +36,10 @@ import com.assistant.domain.learning.adaptive.PlanDay
 import com.assistant.domain.learning.adaptive.PlannedItem
 import com.assistant.domain.practice.PracticeActivity
 import com.assistant.feature.home.reasonText
+import com.assistant.ui.components.KindTag
+import com.assistant.ui.components.PracticeKind
 import com.assistant.ui.components.ScreenTopBar
+import com.assistant.ui.components.SectionHeader
 import com.assistant.ui.components.readableContentWidth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -58,7 +60,7 @@ fun PlanScreen(
     Scaffold(topBar = { ScreenTopBar(title = stringResource(R.string.plan_title), onBack = onNavigateBack) }) { innerPadding ->
         val plan = state.plan
         if (state.isLoading || plan == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            com.assistant.ui.components.LoadingState(Modifier.padding(innerPadding))
             return@Scaffold
         }
         LazyColumn(
@@ -82,6 +84,9 @@ fun PlanScreen(
             if (weakness == null) {
                 item { NoBaselineCard(onOpenBaseline) }
             } else {
+                state.summary?.let { summary ->
+                    item { WeeklyObjectiveCard(weakness, summary, hasPractised = state.since != null) }
+                }
                 item { WeaknessSection(weakness) }
                 state.since?.let { since -> item { SinceLastPracticeCard(since) } }
                 if (state.reviewDue) item { WeeklyReviewCard(weakness) }
@@ -96,6 +101,17 @@ fun PlanScreen(
                 }
             }
             item { TimeTodayChips(state.todayMinutes, PlanUiState.TIME_CHOICES, viewModel::selectTodayMinutes) }
+            // Baseline tasks measure where you start and are not in the plan; everything below is practice.
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SectionHeader(stringResource(R.string.plan_regular_title))
+                    Text(
+                        stringResource(R.string.plan_regular_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             plan.days.forEachIndexed { index, day ->
                 item(key = day.date.toString()) { DayHeader(day, index) }
                 if (day.items.isEmpty()) {
@@ -129,14 +145,19 @@ private fun DayHeader(day: PlanDay, index: Int) {
         1 -> stringResource(R.string.plan_tomorrow)
         else -> day.date.format(DateTimeFormatter.ofPattern("EEEE"))
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
-        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(R.string.plan_day_meta, day.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), day.plannedMinutes),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.plan_day_meta, day.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), day.plannedMinutes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            if (index != 0) DayProgress(day, isToday = false)
+        }
+        if (index == 0) DayProgress(day, isToday = true)
     }
 }
 
@@ -145,14 +166,18 @@ private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit, onSkip: (() -> 
     FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                KindTag(PracticeKind.of(null, item.reason))
                 Text(item.activity.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
                     stringResource(R.string.drills_row_meta, stringResource(item.activity.area.titleRes), item.activity.estimatedMinutes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(reasonText(item.reason), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Why this exercise is here: the ranker's own reason, in the same words Home uses.
+                Text(
+                    stringResource(R.string.plan_why, reasonText(item.reason)),
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 if (onSkip != null && onMove != null) {
                     Row {
                         androidx.compose.material3.TextButton(onClick = onSkip) { Text(stringResource(R.string.plan_skip_today)) }

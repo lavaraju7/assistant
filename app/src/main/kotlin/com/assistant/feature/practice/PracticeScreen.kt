@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,7 +63,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -128,6 +126,8 @@ import com.assistant.ui.components.rememberAnimationsEnabled
 import com.assistant.ui.theme.MetricTextStyle
 import com.assistant.ui.theme.VaagmiTokens
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 @Composable
 fun PracticeScreen(
@@ -786,7 +786,7 @@ fun PracticeConsentDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConsent) {
+            VButton(onClick = onConsent) {
                 Text(stringResource(R.string.practice_consent_agree))
             }
         },
@@ -984,7 +984,7 @@ fun PlaybackCard(
             ) {
                 // Play / Pause button
                 val isPlaying = playbackState.status == PlaybackStatus.PLAYING
-                Button(
+                VButton(
                     onClick = {
                         if (isPlaying) onPause() else onPlay()
                     },
@@ -1007,7 +1007,7 @@ fun PlaybackCard(
                 }
 
                 // Stop button
-                OutlinedButton(
+                VOutlinedButton(
                     onClick = onStop,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.padding(horizontal = 8.dp)

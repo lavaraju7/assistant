@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -35,7 +34,6 @@ import com.assistant.domain.plan.WeaknessItem
 import com.assistant.feature.plan.planItemTitle
 import com.assistant.feature.plan.targetText
 import com.assistant.feature.plan.valueText
-import com.assistant.ui.components.EmptyStatePanel
 import com.assistant.ui.components.ExpandableSection
 import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.PeriodSelector
@@ -76,13 +74,11 @@ fun ProgressDashboardScreen(
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
         if (state.isLoading) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            com.assistant.ui.components.LoadingState(Modifier.padding(innerPadding))
             return@Scaffold
         }
         if (state.isEmpty) {
-            EmptyProgress(state, onOpenBaseline, Modifier.padding(innerPadding))
+            ProgressIntro(state, onOpenBaseline, Modifier.padding(innerPadding))
             return@Scaffold
         }
 
@@ -155,25 +151,6 @@ fun ProgressDashboardScreen(
             insightsItems(state.insights)
         }
     }
-}
-
-/** Before the first finished baseline, with nothing recorded: what will appear and the one way to start. */
-@Composable
-private fun EmptyProgress(state: ProgressUiState, onOpenBaseline: () -> Unit, modifier: Modifier = Modifier) {
-    EmptyStatePanel(
-        title = stringResource(R.string.progress_empty_title),
-        body = stringResource(R.string.progress_empty_body),
-        modifier = modifier,
-        whatYouWillSee = listOf(
-            stringResource(R.string.progress_empty_see_important),
-            stringResource(R.string.progress_empty_see_areas),
-            stringResource(R.string.progress_empty_see_trends)
-        ),
-        actionLabel = stringResource(
-            if (state.baseline.isInProgress) R.string.progress_continue_baseline else R.string.progress_start_baseline
-        ),
-        onAction = onOpenBaseline
-    )
 }
 
 /** Item 1: the first open weakness of the plan, labelled with where it comes from. */

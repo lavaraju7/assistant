@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Route
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,7 +84,7 @@ fun RecommendationsScreen(
         }
     ) { innerPadding ->
         if (state.isLoading) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            com.assistant.ui.components.LoadingState(Modifier.padding(innerPadding))
             return@Scaffold
         }
         LazyColumn(
@@ -99,6 +98,16 @@ fun RecommendationsScreen(
             item {
                 Spacer(Modifier.height(12.dp))
                 FilterSection(state = state, viewModel = viewModel)
+            }
+            // One status for the whole list; the rows below only say what they need.
+            if (state.modelsMissing) {
+                item {
+                    com.assistant.ui.components.ModelStatusChip(
+                        speech = if (state.hasSpeechModel) com.assistant.ui.components.ModelState.READY else com.assistant.ui.components.ModelState.MISSING,
+                        ai = if (state.hasChatModel) com.assistant.ui.components.ModelState.READY else com.assistant.ui.components.ModelState.MISSING,
+                        onSetUp = onOpenModels
+                    )
+                }
             }
             if (state.rows.isEmpty()) {
                 item {
@@ -136,7 +145,8 @@ private fun DrillCard(row: DrillRow, nowMs: Long, onStart: () -> Unit, onSetUp: 
         nowMs = nowMs,
         missingRoles = row.missingRoles,
         onStart = onStart,
-        onSetUp = onSetUp
+        onSetUp = onSetUp,
+        showSetUpAction = false
     ) {
         Text(reasonText(rec.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

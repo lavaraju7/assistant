@@ -30,13 +30,10 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,15 +117,10 @@ fun PrimaryButton(
     enabled: Boolean = true,
     busy: Boolean = false
 ) {
-    Button(
+    VButton(
         onClick = onClick,
         enabled = enabled && !busy,
-        modifier = modifier.heightIn(min = VaagmiTokens.ButtonHeight).testTag(PRIMARY_BUTTON_TAG),
-        shape = RoundedCornerShape(VaagmiTokens.ControlRadius),
-        colors = ButtonDefaults.buttonColors(
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            disabledContentColor = VaagmiTokens.colors.disabledText
-        )
+        modifier = modifier.testTag(PRIMARY_BUTTON_TAG)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Row(
@@ -155,18 +147,7 @@ fun SecondaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = VaagmiTokens.ButtonHeight),
-        shape = RoundedCornerShape(VaagmiTokens.ControlRadius),
-        border = BorderStroke(VaagmiTokens.BorderWidth, VaagmiTokens.colors.buttonOutline),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContentColor = VaagmiTokens.colors.disabledText
-        )
-    ) {
+    VOutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(VaagmiTokens.IconInline))
             Spacer(Modifier.width(VaagmiTokens.Space2))

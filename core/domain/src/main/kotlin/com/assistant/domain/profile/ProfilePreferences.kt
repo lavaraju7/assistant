@@ -88,10 +88,10 @@ object ProfilePreferences {
      * The onboarding step the user had reached (PLAN.md U1a), 1 when none was saved or the value is
      * not a positive number. The caller keeps it within the steps that exist.
      */
-    /** The light or dark choice (PLAN.md U5b). Missing or unknown reads as following the system. */
+    /** The light or dark choice (PLAN.md U5b). Missing or unknown reads as [ThemeChoice.DEFAULT]. */
     fun themeChoice(preferencesJson: String): ThemeChoice {
         val name = parse(preferencesJson)[THEME]?.primitiveOrNull()?.contentOrNull
-        return ThemeChoice.entries.firstOrNull { it.name == name } ?: ThemeChoice.SYSTEM
+        return ThemeChoice.entries.firstOrNull { it.name == name } ?: ThemeChoice.DEFAULT
     }
 
     fun withThemeChoice(preferencesJson: String, choice: ThemeChoice): String =

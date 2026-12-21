@@ -33,13 +33,11 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -66,6 +64,8 @@ import com.assistant.ui.components.IconBadge
 import com.assistant.ui.components.PillChip
 import com.assistant.ui.components.SecondaryButton
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.components.VButton
+import com.assistant.ui.components.VOutlinedButton
 
 fun queryFileName(context: Context, uri: Uri): String {
     var name = "model.gguf"
@@ -533,7 +533,7 @@ private fun ImportCard(importState: ImportUiState, onImport: () -> Unit) {
                 )
             }
         } else {
-            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+            VOutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.btn_import))
@@ -594,7 +594,7 @@ fun DownloadConfirmDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm) { Text(stringResource(R.string.btn_confirm_download)) }
+            VButton(onClick = onConfirm) { Text(stringResource(R.string.btn_confirm_download)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
