@@ -27,7 +27,7 @@ import java.io.FileOutputStream
 class DeviceM3VisualTest {
 
     @get:Rule
-    val composeTestRule = createAndroidComposeRule<MainActivity>()
+    val composeTestRule = createAndroidComposeRule<HiltTestActivity>()
 
     private fun saveScreenshot(name: String, rootIndex: Int = 0) {
         val roots = composeTestRule.onAllNodes(isRoot())

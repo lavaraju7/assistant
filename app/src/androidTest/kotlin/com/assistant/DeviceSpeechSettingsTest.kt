@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -32,7 +32,7 @@ import java.io.FileOutputStream
 class DeviceSpeechSettingsTest {
 
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val composeTestRule = createAndroidComposeRule<HiltTestActivity>()
 
     private lateinit var speechSettingsRepository: SpeechSettingsRepository
     private lateinit var context: Context
@@ -142,7 +142,7 @@ class DeviceSpeechSettingsTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Learning")
+        composeTestRule.onNodeWithText("Speaking preferences")
             .performScrollTo()
             .assertIsDisplayed()
 
