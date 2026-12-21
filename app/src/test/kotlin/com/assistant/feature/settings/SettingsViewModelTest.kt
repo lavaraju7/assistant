@@ -133,6 +133,21 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theFocusModeDefaultIsKeptAndKeepsOtherPreferences() = runTest(dispatcher) {
+        val profiles = FakeProfileRepository(savedProfile())
+        val vm = viewModel(profiles).also { advanceUntilIdle() }
+        assertFalse(vm.uiState.value.focusMode)
+
+        vm.onFocusModeChosen(true)
+        advanceUntilIdle()
+
+        val stored = profiles.profile.value!!
+        assertTrue(ProfilePreferences.focusMode(stored.preferencesJson))
+        assertTrue(ProfilePreferences.hasRecordingConsent(stored.preferencesJson))
+        assertTrue(viewModel(profiles).also { advanceUntilIdle() }.uiState.value.focusMode)
+    }
+
+    @Test
     fun speakingTargetsAreKeptWhenTheSliderIsLetGoAndCanBeReset() = runTest(dispatcher) {
         val profiles = FakeProfileRepository(savedProfile())
         val vm = viewModel(profiles).also { advanceUntilIdle() }

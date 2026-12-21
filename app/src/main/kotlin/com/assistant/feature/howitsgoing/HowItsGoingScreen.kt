@@ -1,5 +1,6 @@
 package com.assistant.feature.howitsgoing
 
+import com.assistant.ui.components.FlatCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -29,7 +29,7 @@ import com.assistant.domain.attempt.FourWeekResult
 import com.assistant.domain.attempt.Measure
 import com.assistant.domain.attempt.NotEnoughEvidence
 import com.assistant.domain.attempt.Verdict
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -37,7 +37,7 @@ import java.time.format.FormatStyle
 @Composable
 fun HowItsGoingScreen(viewModel: HowItsGoingViewModel, onNavigateBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    Scaffold(topBar = { GradientTopBar(title = stringResource(R.string.how_title), onBack = onNavigateBack) }) { innerPadding ->
+    Scaffold(topBar = { ScreenTopBar(title = stringResource(R.string.how_title), onBack = onNavigateBack) }) { innerPadding ->
         if (state.isLoading) {
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
@@ -63,7 +63,7 @@ fun HowItsGoingScreen(viewModel: HowItsGoingViewModel, onNavigateBack: () -> Uni
 
 @Composable
 private fun SectionCard(titleRes: Int, content: @Composable () -> Unit) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    FlatCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()
@@ -102,8 +102,13 @@ private fun SuggestionsCard(state: HowItsGoingUiState) = SectionCard(R.string.ho
 
 @Composable
 private fun DeliveryCard(state: HowItsGoingUiState) = SectionCard(R.string.how_delivery_title) {
-    when (val result = state.fourWeek) {
-        null -> Unit
+    state.fourWeek?.let { FourWeekText(it, state.measuredExerciseTitle) }
+}
+
+/** The four-week measure in words, or why there is not enough evidence yet. */
+@Composable
+internal fun FourWeekText(result: FourWeekResult, exerciseTitle: String?) {
+    when (result) {
         is FourWeekResult.Insufficient -> {
             Text(stringResource(R.string.how_delivery_not_enough), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(
@@ -119,7 +124,7 @@ private fun DeliveryCard(state: HowItsGoingUiState) = SectionCard(R.string.how_d
         }
         is FourWeekResult.Measured -> {
             Text(
-                stringResource(R.string.how_delivery_measured, state.measuredExerciseTitle ?: result.exerciseId, result.attempts, result.spanDays),
+                stringResource(R.string.how_delivery_measured, exerciseTitle ?: result.exerciseId, result.attempts, result.spanDays),
                 style = MaterialTheme.typography.bodyMedium
             )
             result.changes.forEach { ChangeLine(it) }

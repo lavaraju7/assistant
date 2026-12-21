@@ -20,6 +20,7 @@ class TopLevelTabsTest {
         assertEquals(Destinations.PRACTICE_HUB, TopLevelTabs.tabFor(Destinations.PRACTICE))
         assertEquals(Destinations.PRACTICE_HUB, TopLevelTabs.tabFor(Destinations.CHAT))
         assertEquals(Destinations.PRACTICE_HUB, TopLevelTabs.tabFor(Destinations.BASELINE))
+        assertEquals(Destinations.PRACTICE_HUB, TopLevelTabs.tabFor(Destinations.RECOMMENDATIONS))
     }
 
     @Test

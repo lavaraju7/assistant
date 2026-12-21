@@ -17,7 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 
 /** "About your English", opened from Profile (P3.1). Changes save as they are made. */
@@ -25,7 +25,7 @@ import com.assistant.ui.components.readableContentWidth
 fun CommunicationProfileScreen(viewModel: CommunicationProfileViewModel, onNavigateBack: () -> Unit) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     Scaffold(
-        topBar = { GradientTopBar(title = stringResource(R.string.about_title), onBack = onNavigateBack) }
+        topBar = { ScreenTopBar(title = stringResource(R.string.about_title), onBack = onNavigateBack) }
     ) { innerPadding ->
         Column(
             modifier = Modifier

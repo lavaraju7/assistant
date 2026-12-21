@@ -27,8 +27,15 @@ sealed interface Evidence {
  * caller against the user's target, never by the sign of the number alone.
  */
 sealed interface Change {
-    data class Better(val text: UiText) : Change
-    data class Worse(val text: UiText) : Change
+    /** Moved towards the target. [up] is the number's own direction, which the arrow shows. */
+    data class Better(val text: UiText, val up: Boolean = false) : Change
+
+    /** Moved away from the target. */
+    data class Worse(val text: UiText, val up: Boolean = true) : Change
+
+    /** Moved, with no target to say whether that is better. */
+    data class Moved(val text: UiText, val up: Boolean) : Change
+
     data class Same(val text: UiText) : Change
 
     /** The attempts are not comparable (different conditions, too little speech); says why. */

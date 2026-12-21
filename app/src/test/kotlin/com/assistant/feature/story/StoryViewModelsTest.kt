@@ -56,7 +56,7 @@ class StoryViewModelsTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun bank() = StoryBankViewModel(stories, learning).apply {
+    private fun bank() = StoryBankViewModel(stories, learning, loadTellings).apply {
         clock = { 500L }
         newId = { "new-id" }
     }
@@ -82,6 +82,18 @@ class StoryViewModelsTest {
         assertEquals(listOf("s2"), state.archived.map { it.id })
         assertEquals(2, state.tellingCounts["s1"])
         assertNull(state.tellingCounts["s2"])
+    }
+
+    @Test
+    fun theBankSaysWhenEachStoryWasLastTold() = runTest(dispatcher) {
+        stories.saveStory(launchNight)
+        learning.attempts.value = listOf(telling("a", "s1", 40), telling("b", "s1", 20))
+
+        val vm = bank()
+        advanceUntilIdle()
+
+        // No stored measurement: the date is still shown, the pace is not invented.
+        assertEquals(StoryHistory(40, null), vm.uiState.value.history["s1"])
     }
 
     @Test

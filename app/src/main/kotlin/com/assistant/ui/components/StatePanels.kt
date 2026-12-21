@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +57,7 @@ fun ExpandableSection(
     val expanded = expanded ?: ownExpanded
     val setExpanded = { open: Boolean -> ownExpanded = open; onExpandedChange?.invoke(open); Unit }
     val stateText = stringResource(if (expanded) R.string.section_expanded else R.string.section_collapsed)
-    Card(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -105,7 +104,7 @@ fun ErrorPanel(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    Card(
+    FlatCard(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
     ) {

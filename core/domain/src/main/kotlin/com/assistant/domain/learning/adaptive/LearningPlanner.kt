@@ -20,6 +20,12 @@ data class PlannedItem(val activity: PracticeActivity, val reason: Recommendatio
 
 data class PlanDay(val date: LocalDate, val items: List<PlannedItem>) {
     val plannedMinutes: Int get() = items.sumOf { it.activity.estimatedMinutes }
+
+    /** Every planned item was practised: Home's "done for today" state (DESIGN-SPEC.md 6.1, state C). An empty day is never complete. */
+    val isComplete: Boolean get() = items.isNotEmpty() && items.all { it.done }
+
+    /** The last item practised today, or null when none is done yet. */
+    val lastDone: PlannedItem? get() = items.lastOrNull { it.done }
 }
 
 /**

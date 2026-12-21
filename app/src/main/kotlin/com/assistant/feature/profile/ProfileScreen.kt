@@ -1,5 +1,10 @@
 package com.assistant.feature.profile
 
+import com.assistant.ui.components.FlatCard
+import com.assistant.ui.components.SourceLabel
+import com.assistant.domain.profile.UsualSpeaking
+import java.util.Locale
+import kotlin.math.roundToInt
 import com.assistant.ui.asString
 import com.assistant.R
 import com.assistant.ui.theme.inkOn
@@ -31,7 +36,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,6 +79,7 @@ fun ProfileScreen(
     onUpdateItemStatus: (String, MemoryItemStatus) -> Unit,
     onDismissSkill: (String) -> Unit = {},
     onRestoreSkill: (String) -> Unit = {},
+    onDeleteSkill: (String) -> Unit = {},
     onAddMemoryItem: (MemoryItemType, String) -> Unit,
     onEditMemoryItem: (String, String) -> Unit,
     onDeleteMemoryItem: (String) -> Unit,
@@ -90,12 +95,12 @@ fun ProfileScreen(
 ) {
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.profile_profile_learning_memory),
                 onBack = onNavigateBack,
                 actions = {
                     IconButton(onClick = { onSetShowClearAllDialog(true) }) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.profile_wipe_memory), tint = androidx.compose.ui.graphics.Color.White)
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.profile_wipe_memory))
                     }
                 }
             )
@@ -125,7 +130,7 @@ fun ProfileScreen(
             // Error banner if any
             if (uiState.errorMessage != null) {
                 item {
-                    Card(
+                    FlatCard(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -149,6 +154,8 @@ fun ProfileScreen(
                 }
             }
 
+            item { PartTitle(stringResource(R.string.profile_part_told)) }
+
             // User Profile Goals Card
             item {
                 GoalsCard(
@@ -160,7 +167,7 @@ fun ProfileScreen(
 
             // Learning priorities (M10 Task 8, SPEC.md H1)
             item {
-                Card(
+                FlatCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenLearningPriorities)
@@ -182,7 +189,7 @@ fun ProfileScreen(
             }
 
             item {
-                Card(
+                FlatCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenCommunicationProfile)
@@ -203,10 +210,15 @@ fun ProfileScreen(
                 }
             }
 
+            item { PartTitle(stringResource(R.string.profile_part_measured)) }
+            item { MeasuredSpeakingCard(uiState.usualSpeaking) }
+
+            item { PartTitle(stringResource(R.string.profile_part_learned)) }
+
             // Native-language lens (P3.3): only when the first language has a profile.
             uiState.lensLanguage?.let { language ->
                 item {
-                    Card(
+                    FlatCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClick = onOpenLens)
@@ -239,7 +251,7 @@ fun ProfileScreen(
 
             if (uiState.skills.isEmpty()) {
                 item {
-                    Card(
+                    FlatCard(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -263,7 +275,8 @@ fun ProfileScreen(
                         skill = skill,
                         evidence = uiState.evidenceBySkill[skill.id].orEmpty(),
                         onDismiss = { onDismissSkill(skill.id) },
-                        onRestore = { onRestoreSkill(skill.id) }
+                        onRestore = { onRestoreSkill(skill.id) },
+                        onDelete = { onDeleteSkill(skill.id) }
                     )
                 }
             }
@@ -290,7 +303,7 @@ fun ProfileScreen(
 
             if (uiState.memoryItems.isEmpty()) {
                 item {
-                    Card(
+                    FlatCard(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -379,7 +392,7 @@ private fun GoalsCard(
     var isEditing by remember { mutableStateOf(false) }
     var currentGoals by remember(userGoals) { mutableStateOf(userGoals) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = if (userName.isNotBlank()) stringResource(R.string.profile_profile, userName) else stringResource(R.string.profile_personal_goals),
@@ -433,9 +446,10 @@ private fun SkillCard(
     skill: Skill,
     evidence: List<SkillObservation>,
     onDismiss: () -> Unit,
-    onRestore: () -> Unit
+    onRestore: () -> Unit,
+    onDelete: () -> Unit = {}
 ) {
-    Card(
+    FlatCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -531,6 +545,21 @@ private fun SkillCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
+                var confirmDelete by remember { mutableStateOf(false) }
+                if (confirmDelete) {
+                    AlertDialog(
+                        onDismissRequest = { confirmDelete = false },
+                        title = { Text(stringResource(R.string.profile_delete_skill_title)) },
+                        text = { Text(stringResource(R.string.profile_delete_skill_body)) },
+                        confirmButton = {
+                            TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                                Text(stringResource(R.string.profile_delete_skill))
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.btn_cancel)) } }
+                    )
+                }
+                TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.profile_delete_skill)) }
                 TextButton(onClick = if (skill.isDismissed) onRestore else onDismiss) {
                     Text(stringResource(if (skill.isDismissed) R.string.profile_noticed_restore else R.string.profile_noticed_dismiss))
                 }
@@ -550,7 +579,7 @@ private fun MemoryItemCard(
 ) {
     val item = itemWithEvidence.item
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -630,7 +659,7 @@ private fun EvidenceDialog(
                 Spacer(modifier = Modifier.height(4.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(itemWithEvidence.evidenceList, key = { it.id }) { ev ->
-                        Card(
+                        FlatCard(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -759,5 +788,28 @@ private fun StatusChip(text: String, color: Color) {
             fontWeight = FontWeight.Medium,
             color = inkOn(color)
         )
+    }
+}
+
+@Composable
+private fun PartTitle(text: String) {
+    Text(text = text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun MeasuredSpeakingCard(usual: UsualSpeaking?) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceLabel(measured = true)
+            Text(
+                text = if (usual == null) stringResource(R.string.settings_targets_usual_none) else stringResource(
+                    R.string.settings_targets_usual,
+                    usual.medianWpm.roundToInt(),
+                    String.format(Locale.getDefault(), "%.1f", usual.medianFillersPer100Words),
+                    usual.recordings
+                ),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
     }
 }

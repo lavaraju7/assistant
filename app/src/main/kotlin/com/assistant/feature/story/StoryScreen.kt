@@ -13,16 +13,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,7 +49,11 @@ import com.assistant.domain.story.StoryTelling
 import com.assistant.domain.story.TellingChange
 import com.assistant.domain.story.TellingFacts
 import com.assistant.ui.asString
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.PrimaryButton
+import com.assistant.ui.components.ScreenTopBar
+import com.assistant.ui.components.SecondaryButton
+import com.assistant.ui.components.SourceLabel
+import com.assistant.ui.components.VCard
 import com.assistant.ui.components.formatBand
 import com.assistant.ui.components.formatClock
 import com.assistant.ui.components.formatListDateTime
@@ -84,13 +84,13 @@ fun StoryScreen(
 
     Scaffold(
         topBar = {
-            GradientTopBar(
+            ScreenTopBar(
                 title = story?.title ?: stringResource(R.string.story_title_fallback),
                 onBack = onNavigateBack,
                 actions = {
                     if (story != null) {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.story_menu), tint = Color.White)
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.story_menu))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.story_action_edit)) }, onClick = { menuOpen = false; viewModel.startEdit() })
@@ -174,8 +174,8 @@ fun StoryScreen(
 
 @Composable
 private fun NotesCard(notes: String) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.story_notes_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(notes, style = MaterialTheme.typography.bodyMedium)
             Text(
@@ -190,18 +190,14 @@ private fun NotesCard(notes: String) {
 @Composable
 private fun PractiseCard(exercises: List<PracticeExercise>, onPractise: (PracticeExercise) -> Unit) {
     val telling = exercises.firstOrNull() ?: return
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onPractise(telling) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.story_tell_it))
-            }
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(stringResource(R.string.story_tell_it), { onPractise(telling) }, Modifier.fillMaxWidth())
             Text(telling.prompt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             Text(stringResource(R.string.story_drills_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             exercises.drop(1).forEach { drill ->
-                OutlinedButton(onClick = { onPractise(drill) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(drill.title)
-                }
+                SecondaryButton(drill.title, { onPractise(drill) }, Modifier.fillMaxWidth())
             }
         }
     }
@@ -209,20 +205,12 @@ private fun PractiseCard(exercises: List<PracticeExercise>, onPractise: (Practic
 
 @Composable
 private fun ComparisonCard(comparison: StoryComparison, tellingsUntilChange: Int) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.story_compare_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                stringResource(R.string.story_compare_label_measured),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            SourceLabel(measured = true)
             FactsColumns(comparison.first.facts, comparison.latest.facts)
-            Text(
-                stringResource(R.string.story_compare_label_ai),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.tertiary
-            )
+            SourceLabel(measured = false)
             Row(Modifier.fillMaxWidth()) {
                 AiSummary(comparison.first, Modifier.weight(1f), R.string.story_compare_first)
                 AiSummary(comparison.latest, Modifier.weight(1f), R.string.story_compare_latest)
@@ -309,21 +297,21 @@ private fun ChangeLine(change: TellingChange) {
 private fun TellingCard(number: Int, telling: StoryTelling, onOpenAnalytics: () -> Unit, onOpenEvaluation: () -> Unit) {
     val exerciseTitle = (PracticeExercise.BUILT_IN_EXERCISES + com.assistant.domain.story.StoryExercises.TELLINGS)
         .firstOrNull { it.id == telling.exerciseId }?.title ?: telling.exerciseId
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 stringResource(R.string.story_telling_heading, number, exerciseTitle),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(formatListDateTime(telling.completedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.story_compare_label_measured), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            SourceLabel(measured = true)
             val facts = telling.facts
             Text(
                 if (facts == null) stringResource(R.string.story_facts_missing) else factLines(facts).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall
             )
-            Text(stringResource(R.string.story_compare_label_ai), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+            SourceLabel(measured = false)
             val ai = telling.ai
             if (ai == null) {
                 Text(stringResource(R.string.story_ai_none), style = MaterialTheme.typography.bodySmall)
@@ -337,10 +325,8 @@ private fun TellingCard(number: Int, telling: StoryTelling, onOpenAnalytics: () 
             }
             if (telling.recordingId != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenAnalytics) { Text(stringResource(R.string.story_open_analytics)) }
-                    OutlinedButton(onClick = onOpenEvaluation) {
-                        Text(stringResource(if (ai == null) R.string.story_get_ai_review else R.string.story_open_ai_review))
-                    }
+                    SecondaryButton(stringResource(R.string.story_open_analytics), onOpenAnalytics)
+                    SecondaryButton(stringResource(if (ai == null) R.string.story_get_ai_review else R.string.story_open_ai_review), onOpenEvaluation)
                 }
             }
         }

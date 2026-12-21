@@ -1,11 +1,11 @@
 package com.assistant.feature.plan
 
+import com.assistant.ui.components.FlatCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +53,7 @@ fun TimeTodayChips(selected: Int?, choices: List<Int>, onSelect: (Int?) -> Unit)
 @Composable
 fun SinceLastPracticeCard(since: SinceLastPractice) {
     val last = since.lastPracticeAt ?: return
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.wp_since_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
@@ -113,7 +113,7 @@ fun WeaknessSection(plan: WeaknessPlan) {
 
 @Composable
 private fun WeaknessCard(item: WeaknessItem) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(planItemTitle(item.key), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
@@ -157,7 +157,7 @@ private fun evidenceText(item: WeaknessItem): String = when (item.kind) {
 /** Baseline against now against target, once a week after the baseline (WP7). */
 @Composable
 fun WeeklyReviewCard(plan: WeaknessPlan) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.wp_review_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
@@ -184,7 +184,7 @@ fun WeeklyReviewCard(plan: WeaknessPlan) {
 /** Shown when there is no baseline yet: the plan then behaves as before (WP8). */
 @Composable
 fun NoBaselineCard(onOpenBaseline: () -> Unit) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.wp_no_baseline), style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = onOpenBaseline) { Text(stringResource(R.string.wp_start_baseline)) }

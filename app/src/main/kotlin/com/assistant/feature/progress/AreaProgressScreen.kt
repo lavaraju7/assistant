@@ -28,7 +28,7 @@ import com.assistant.domain.learning.AreaProgress
 import com.assistant.ui.titleRes
 import com.assistant.ui.components.BandBar
 import com.assistant.ui.components.BandRing
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.MeasuredValueRow
 import com.assistant.ui.components.SegmentedTabs
 import com.assistant.ui.components.formatBandChange
@@ -52,7 +52,7 @@ fun AreaProgressScreen(
 
     Scaffold(
         topBar = {
-            GradientTopBar(
+            ScreenTopBar(
                 title = stringResource(area.titleRes),
                 onBack = onNavigateBack
             )
@@ -107,7 +107,7 @@ fun AreaProgressScreen(
                         item {
                             SectionHeader(
                                 title = stringResource(R.string.track_measured_title),
-                                tag = "OBJECTIVE METRICS",
+                                tag = stringResource(R.string.progress_tag_measured),
                                 tagColor = MaterialTheme.colorScheme.primary,
                                 description = stringResource(R.string.track_measured_desc)
                             )
@@ -123,7 +123,7 @@ fun AreaProgressScreen(
                     item {
                         SectionHeader(
                             title = stringResource(R.string.track_ai_title),
-                            tag = "AI MODEL OPINIONS",
+                            tag = stringResource(R.string.progress_tag_ai),
                             tagColor = MaterialTheme.colorScheme.tertiary,
                             description = stringResource(R.string.track_ai_desc)
                         )

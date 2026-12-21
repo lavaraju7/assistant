@@ -1,5 +1,6 @@
 package com.assistant.feature.packs
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.asString
 import com.assistant.R
 import androidx.compose.ui.res.stringResource
@@ -31,9 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -170,7 +169,7 @@ fun CoachingPacksScreen(
 
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.packs_title),
                 onBack = onNavigateBack,
             )
@@ -236,9 +235,9 @@ private fun PackGroupCard(
     val pack = packGroup.currentPack
     val totalDimensions = pack.rubrics.sumOf { it.dimensions.size }
 
-    ElevatedCard(
+    FlatCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
+        colors = CardDefaults.cardColors(
             containerColor = if (packGroup.isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
             else MaterialTheme.colorScheme.surface
         )
@@ -368,7 +367,7 @@ private fun PackDetailsDialog(
 
                 if (pack.instructions.isNotBlank()) {
                     item {
-                        Card(
+                        FlatCard(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
@@ -383,7 +382,7 @@ private fun PackDetailsDialog(
 
                 if (pack.questionGuidance.isNotBlank()) {
                     item {
-                        Card(
+                        FlatCard(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
@@ -401,7 +400,7 @@ private fun PackDetailsDialog(
                 }
 
                 items(pack.rubrics, key = { it.id }) { rubric ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    FlatCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("${rubric.id} (v${rubric.version})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -424,7 +423,7 @@ private fun PackDetailsDialog(
                     }
 
                     items(pack.exercises, key = { it.id }) { ex ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        FlatCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -507,7 +506,7 @@ private fun VersionHistoryDialog(
                         val isOlder = packGroup.activeVersion != null &&
                                 CoachingPacksViewModel.compareSemver(packVer.version, packGroup.activeVersion) < 0
 
-                        Card(
+                        FlatCard(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)

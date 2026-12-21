@@ -63,7 +63,13 @@ enum class NotComparable {
     TOO_SHORT,
 
     /** One attempt's measures are no longer stored. */
-    NO_MEASURES
+    NO_MEASURES,
+
+    /** Either attempt's speech was recognised with low confidence, so its numbers are shaky (DESIGN-SPEC.md 6.4). */
+    LOW_CONFIDENCE,
+
+    /** The two attempts' speaking times differ by more than [AttemptComparisons.MAX_LENGTH_DIFFERENCE] (DESIGN-SPEC.md 6.4). */
+    DIFFERENT_LENGTH
 }
 
 sealed interface AttemptComparison {
@@ -72,9 +78,7 @@ sealed interface AttemptComparison {
         val current: Attempt,
         /** Measured first (pace, fillers, pauses, length), then the AI's bands. */
         val measured: List<MeasuredChange>,
-        val aiChanges: List<BandChange>,
-        /** True when either attempt's speech was recognised with low confidence: the numbers are shaky. */
-        val lowConfidence: Boolean
+        val aiChanges: List<BandChange>
     ) : AttemptComparison
 
     data class Refused(val reason: NotComparable) : AttemptComparison
@@ -90,6 +94,9 @@ object AttemptComparisons {
     /** An attempt shorter than this has too little speech for pace or fillers to be steady. */
     const val MIN_DURATION_SEC = 15.0
     const val MIN_WORDS = 20
+
+    /** Speaking times further apart than this share of the longer one are different conditions. */
+    const val MAX_LENGTH_DIFFERENCE = 0.30
 
     /** Differences smaller than these are [Direction.SAME]; shared with the story comparison. */
     fun sameWithin(measure: Measure): Double = when (measure) {
@@ -118,6 +125,12 @@ object AttemptComparisons {
         ) {
             return AttemptComparison.Refused(NotComparable.TOO_SHORT)
         }
+        if (a.confidence == MetricConfidence.LOW || b.confidence == MetricConfidence.LOW) {
+            return AttemptComparison.Refused(NotComparable.LOW_CONFIDENCE)
+        }
+        if (abs(a.durationSec - b.durationSec) > MAX_LENGTH_DIFFERENCE * maxOf(a.durationSec, b.durationSec)) {
+            return AttemptComparison.Refused(NotComparable.DIFFERENT_LENGTH)
+        }
         val measured = listOf(
             change(Measure.PACE, a.wordsPerMinute, b.wordsPerMinute),
             change(Measure.FILLERS, a.fillersPer100Words, b.fillersPer100Words),
@@ -130,8 +143,7 @@ object AttemptComparisons {
             previous = previous,
             current = current,
             measured = measured,
-            aiChanges = ai,
-            lowConfidence = a.confidence == MetricConfidence.LOW || b.confidence == MetricConfidence.LOW
+            aiChanges = ai
         )
     }
 

@@ -70,6 +70,12 @@ class LearningRepositoryImpl @Inject constructor(
         skillDao.restore(skillId)
     }
 
+    override suspend fun deleteSkill(skillId: String) = withContext(ioDispatcher) {
+        // Observations and review cards go with the row (foreign keys cascade); the dismissal has none.
+        skillDao.deleteSkill(skillId)
+        skillDao.restore(skillId)
+    }
+
     override suspend fun recordObservations(observations: List<SkillObservation>) = withContext(ioDispatcher) {
         skillDao.insertObservations(observations.map { it.toEntity() })
     }

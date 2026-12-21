@@ -85,9 +85,18 @@ class AttemptComparisonTest {
     }
 
     @Test
-    fun lowConfidenceSpeechIsFlagged() {
-        assertTrue(comparable(attempt("a", facts = facts(confidence = MetricConfidence.LOW)), attempt("b")).lowConfidence)
-        assertTrue(!comparable(attempt("a"), attempt("b")).lowConfidence)
+    fun lowConfidenceOnEitherAttemptIsNotCompared() {
+        assertEquals(NotComparable.LOW_CONFIDENCE, refusal(attempt("a", facts = facts(confidence = MetricConfidence.LOW)), attempt("b")))
+        assertEquals(NotComparable.LOW_CONFIDENCE, refusal(attempt("a"), attempt("b", facts = facts(confidence = MetricConfidence.LOW))))
+        comparable(attempt("a", facts = facts(confidence = MetricConfidence.MEDIUM)), attempt("b"))
+    }
+
+    @Test
+    fun speakingTimesMoreThanThirtyPercentApartAreNotCompared() {
+        assertEquals(NotComparable.DIFFERENT_LENGTH, refusal(attempt("a", facts = facts(duration = 60.0)), attempt("b", facts = facts(duration = 40.0))))
+        assertEquals(NotComparable.DIFFERENT_LENGTH, refusal(attempt("a", facts = facts(duration = 40.0)), attempt("b", facts = facts(duration = 60.0))))
+        // 30% of the longer one exactly is still alike.
+        comparable(attempt("a", facts = facts(duration = 60.0)), attempt("b", facts = facts(duration = 42.0)))
     }
 
     @Test

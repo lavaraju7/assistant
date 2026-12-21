@@ -9,7 +9,11 @@ import com.assistant.domain.llm.Sampling
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.session.ChatStreamEvent
+import com.assistant.domain.session.ChatSummaries
+import com.assistant.domain.session.ChatSummary
+import com.assistant.domain.session.TurnRole
 import com.assistant.domain.session.Session
 import com.assistant.domain.session.SessionType
 import com.assistant.domain.session.SessionOrchestrator
@@ -35,7 +39,9 @@ data class ConversationUiState(
     val isDebugPromptVisible: Boolean = false,
     val debugPrompt: String? = null,
     val isStopped: Boolean = false,
-    val citedChunksByTurnId: Map<String, Map<Int, com.assistant.domain.knowledge.DocumentChunk>> = emptyMap()
+    val citedChunksByTurnId: Map<String, Map<Int, com.assistant.domain.knowledge.DocumentChunk>> = emptyMap(),
+    /** The end-of-chat summary while it is open. */
+    val summary: ChatSummary? = null
 ) {
     /** An old interview session (SPEC.md CC3): its transcript is shown, nothing can be added. */
     val isReadOnly: Boolean get() = session?.type == SessionType.INTERVIEW
@@ -47,7 +53,8 @@ class ConversationViewModel @Inject constructor(
     private val sessionOrchestrator: SessionOrchestrator,
     private val sessionRepository: SessionRepository,
     private val modelRepository: ModelRepository,
-    private val profileRepository: UserProfileRepository
+    private val profileRepository: UserProfileRepository,
+    private val evaluationRepository: EvaluationRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConversationUiState())
@@ -227,6 +234,19 @@ class ConversationViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun showSummary() {
+        val turns = _uiState.value.turns
+        viewModelScope.launch {
+            val ratings = turns.filter { it.role == TurnRole.USER }
+                .flatMap { evaluationRepository?.getAssessmentsForTurn(it.id).orEmpty() }
+            _uiState.update { it.copy(summary = ChatSummaries.of(turns, ratings)) }
+        }
+    }
+
+    fun hideSummary() {
+        _uiState.update { it.copy(summary = null) }
     }
 
     fun showDebugPrompt() {

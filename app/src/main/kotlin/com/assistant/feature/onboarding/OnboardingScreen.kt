@@ -1,5 +1,6 @@
 package com.assistant.feature.onboarding
 
+import com.assistant.ui.components.FlatCard
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,7 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.IconBadge
 import com.assistant.ui.components.readableContentWidth
 
@@ -55,9 +55,11 @@ fun OnboardingScreen(
 
     Scaffold(
         topBar = {
-            GradientTopBar(
+            ScreenTopBar(
                 title = stringResource(R.string.app_name),
                 onBack = if (uiState.step > 1) ({ viewModel.previousStep() }) else null,
+                // Nothing to open yet: the profile is made in this flow.
+                showProfile = false,
             )
         },
         modifier = modifier.fillMaxSize()
@@ -99,15 +101,25 @@ fun OnboardingScreen(
                         else -> ModelGuideStep()
                     }
                 }
+                if (uiState.step == LAST_STEP) {
+                    // Setup ends by choosing a first step (PLAN.md U1e); models can still be installed later.
+                    // These sit in the scrolling content, so the model list and its Install button are not
+                    // squeezed into what is left above three pinned buttons (found on the tablet, 2026-12-21).
+                    FinishButtons(
+                        onBaseline = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.BASELINE) } },
+                        onFirstExercise = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.FIRST_EXERCISE) } },
+                        onHome = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.HOME) } }
+                    )
+                }
             }
 
-            Column(
-                modifier = Modifier
-                    .readableContentWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 8.dp, bottom = 24.dp)
-            ) {
-                if (uiState.step < LAST_STEP) {
+            if (uiState.step < LAST_STEP) {
+                Column(
+                    modifier = Modifier
+                        .readableContentWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 8.dp, bottom = 24.dp)
+                ) {
                     Button(
                         onClick = { viewModel.nextStep() },
                         enabled = when (uiState.step) {
@@ -119,28 +131,26 @@ fun OnboardingScreen(
                     ) {
                         Text(stringResource(R.string.onboarding_continue))
                     }
-                } else {
-                    // Setup ends by choosing a first step (PLAN.md U1e); models can still be installed later.
-                    Button(
-                        onClick = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.BASELINE) } },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.onboarding_take_starting_check))
-                    }
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.FIRST_EXERCISE) } },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    ) {
-                        Text(stringResource(R.string.onboarding_first_exercise))
-                    }
-                    androidx.compose.material3.TextButton(
-                        onClick = { viewModel.completeOnboarding { onFinished(com.assistant.domain.setup.AfterSetup.HOME) } },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.onboarding_get_started))
-                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FinishButtons(onBaseline: () -> Unit, onFirstExercise: () -> Unit, onHome: () -> Unit) {
+    Column(modifier = Modifier.padding(top = 16.dp, bottom = 24.dp)) {
+        Button(onClick = onBaseline, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.onboarding_take_starting_check))
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onFirstExercise,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) {
+            Text(stringResource(R.string.onboarding_first_exercise))
+        }
+        androidx.compose.material3.TextButton(onClick = onHome, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.onboarding_get_started))
         }
     }
 }
@@ -205,7 +215,7 @@ private fun WelcomeStep() {
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Card(
+        FlatCard(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),
@@ -283,6 +293,6 @@ private fun ModelGuideStep() {
             text = stringResource(R.string.onboarding_to_preserve_your_complete_privacy),
             style = MaterialTheme.typography.bodyMedium
         )
-        com.assistant.feature.setup.SetupPanel()
+        com.assistant.feature.setup.SetupPanel(installIsPrimary = false)
     }
 }

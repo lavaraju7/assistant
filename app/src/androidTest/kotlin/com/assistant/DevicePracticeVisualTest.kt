@@ -9,6 +9,9 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -125,9 +128,10 @@ class DevicePracticeVisualTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("READY TO RECORD").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Record").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Explain a concept in 60 seconds").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Ready").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Start recording").assertIsDisplayed()
+        // The exercise title is an overline, written in capitals.
+        composeTestRule.onNodeWithText("EXPLAIN A CONCEPT IN 60 SECONDS").assertIsDisplayed()
 
         saveScreenshot("m4_practice_idle_screen")
     }
@@ -170,11 +174,10 @@ class DevicePracticeVisualTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("RECORDING").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Recording").assertIsDisplayed()
         composeTestRule.onNodeWithText("00:25 / 01:00").assertIsDisplayed()
-        composeTestRule.onNodeWithText("-18.5 dBFS").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Pause").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Done").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Stop and save").assertIsDisplayed()
 
         saveScreenshot("m4_practice_recording_screen")
     }
@@ -211,9 +214,9 @@ class DevicePracticeVisualTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("PAUSED").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Resume").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Done").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Paused, not recording").onFirst().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Resume recording").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Stop and save").assertIsDisplayed()
 
         saveScreenshot("m4_practice_paused_screen")
     }
@@ -255,9 +258,8 @@ class DevicePracticeVisualTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("RECORDING COMPLETE").assertIsDisplayed()
         composeTestRule.onNodeWithText("45 seconds recorded • Encrypted at rest").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Record Again").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Record Again").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Recording Playback").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Play").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Stop").performScrollTo().assertIsDisplayed()

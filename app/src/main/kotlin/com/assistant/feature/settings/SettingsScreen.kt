@@ -1,5 +1,6 @@
 package com.assistant.feature.settings
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Switch
@@ -40,9 +41,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -106,6 +105,7 @@ fun SettingsScreen(
         onTemperatureChanged = viewModel::onTemperatureChanged,
         onContextLengthChanged = viewModel::onContextLengthChanged,
         onThemeChosen = viewModel::onThemeChosen,
+        onFocusModeChosen = viewModel::onFocusModeChosen,
         onSetAudioRetentionPolicy = viewModel::setAudioRetentionPolicy,
         onSetLiveCoachLevel = viewModel::setLiveCoachLevel,
         onSetLiveCoachVibration = viewModel::setLiveCoachVibration,
@@ -141,6 +141,7 @@ fun SettingsContent(
     onTemperatureChanged: (Float) -> Unit,
     onContextLengthChanged: (Int) -> Unit,
     onThemeChosen: (ThemeChoice) -> Unit = {},
+    onFocusModeChosen: (Boolean) -> Unit = {},
     onSetAudioRetentionPolicy: (AudioRetentionPolicy) -> Unit = {},
     onSetLiveCoachLevel: (LiveCoachLevel) -> Unit = {},
     onSetLiveCoachVibration: (Boolean) -> Unit = {},
@@ -168,7 +169,7 @@ fun SettingsContent(
 
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.settings_title),
                 onBack = onNavigateBack,
             )
@@ -193,7 +194,7 @@ fun SettingsContent(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.settings_btn_priorities))
             }
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // Live coach (P2.3, LC5)
                     Text(
@@ -339,6 +340,19 @@ fun SettingsContent(
                     }
                 }
             }
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(stringResource(R.string.settings_focus_label), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(R.string.settings_focus_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = uiState.focusMode, onCheckedChange = onFocusModeChosen)
+                }
+            }
             SpeakingTargetsCard(
                 targets = uiState.speakingTargets,
                 usual = uiState.usualSpeaking,
@@ -348,7 +362,7 @@ fun SettingsContent(
             )
 
             SettingsGroupTitle(stringResource(R.string.settings_group_profile))
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     OutlinedTextField(
                         value = uiState.name,
@@ -399,16 +413,6 @@ fun SettingsContent(
                 Text(stringResource(R.string.settings_profile_coaching_memory))
             }
 
-            // Quick link to progress dashboard (M8 Task 6)
-            OutlinedButton(
-                onClick = onNavigateToProgress,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.progress_title))
-            }
-
             Spacer(modifier = Modifier.height(8.dp))
 
             SettingsGroupTitle(stringResource(R.string.settings_group_models))
@@ -443,7 +447,7 @@ fun SettingsContent(
             }
 
             SettingsGroupTitle(stringResource(R.string.settings_group_privacy))
-            Card(
+            FlatCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -482,7 +486,7 @@ fun SettingsContent(
                 }
             }
 
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // Retention
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -556,7 +560,7 @@ fun SettingsContent(
             }
 
             SettingsGroupTitle(stringResource(R.string.settings_group_appearance))
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.settings_theme_label),
@@ -584,9 +588,12 @@ fun SettingsContent(
                 }
             }
 
+            SettingsGroupTitle(stringResource(R.string.settings_group_about))
+            AboutCard()
+
             SettingsGroupTitle(stringResource(R.string.settings_group_advanced))
             com.assistant.ui.components.ExpandableSection(title = stringResource(R.string.settings_generation_section)) {
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = stringResource(R.string.settings_temperature_label, uiState.temperature),
@@ -774,13 +781,33 @@ fun AddFillerWordDialog(
     )
 }
 
+/** The version and the licences of what ships inside the app (DESIGN-SPEC.md 2.3, 6.6). */
+@Composable
+private fun AboutCard() {
+    val context = LocalContext.current
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.settings_about_version, com.assistant.BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.settings_about_model_licences),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    com.assistant.ui.components.ExpandableSection(title = stringResource(R.string.settings_about_font)) {
+        val licence = remember {
+            context.resources.openRawResource(R.raw.plus_jakarta_sans_ofl).bufferedReader().use { it.readText() }
+        }
+        Text(licence, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 @Composable
 private fun SettingsGroupTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 8.dp)
     )
 }

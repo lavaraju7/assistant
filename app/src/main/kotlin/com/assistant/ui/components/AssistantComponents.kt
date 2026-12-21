@@ -4,6 +4,10 @@ import com.assistant.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,9 +30,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -99,78 +103,63 @@ fun Modifier.readableContentWidth(): Modifier = this
 @Composable
 fun isCompactHeight(): Boolean = LocalConfiguration.current.screenHeightDp < 480
 
-/**
- * The header gradient fixed behind the status bar, for screens whose header scrolls away (Home).
- * Without it, light content slides under the white status-bar icons in light theme.
- */
-@Composable
-fun StatusBarScrim(modifier: Modifier = Modifier, brush: Brush = com.assistant.ui.theme.AssistantGradients.brand) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsTopHeight(WindowInsets.statusBars)
-            .background(brush)
-    )
-}
+/** Set where there is no rail with a profile control, so tab roots offer it in their header. */
+val LocalOpenProfile = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** A gradient-filled hero surface for the top of a screen, replacing a plain TopAppBar. */
 @Composable
-fun GradientHeroHeader(
-    modifier: Modifier = Modifier,
-    brush: Brush,
-    shape: Shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
-    content: @Composable () -> Unit,
-) {
-    // The app draws edge to edge (targetSdk 35), so the gradient runs behind the status bar
-    // while the header's content starts below it.
-    Box(
-        modifier = modifier
-            .background(brush, shape)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 20.dp, vertical = if (isCompactHeight()) 4.dp else 16.dp),
-    ) {
-        content()
+fun ProfileButton() {
+    val open = LocalOpenProfile.current ?: return
+    IconButton(onClick = open) {
+        Icon(Icons.Outlined.Person, contentDescription = stringResource(R.string.profile_open))
     }
 }
 
 /**
- * The standard gradient header for a sub-screen with a back button: title, optional subtitle,
- * and trailing actions. Replaces a plain [androidx.compose.material3.TopAppBar] so every screen
- * shares the same hero-header language as Home, instead of each screen inventing its own chrome.
+ * The header of a screen that is not a top-level tab's own greeting (DESIGN-SPEC.md 2.4): flat, on
+ * the Paper background, with a title, an optional quiet subtitle, a back arrow and trailing actions.
+ * The app draws edge to edge, so it keeps its content below the status bar.
  */
 @Composable
-fun GradientTopBar(
+fun ScreenTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    brush: Brush = com.assistant.ui.theme.AssistantGradients.brand,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    showProfile: Boolean = onBack == null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    GradientHeroHeader(brush = brush, modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            onBack?.let {
-                IconButton(onClick = it) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.components_back), tint = Color.White)
-                }
-                Spacer(modifier = Modifier.width(4.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 16.dp, vertical = if (isCompactHeight()) 0.dp else 4.dp)
+            .heightIn(min = 56.dp),
+    ) {
+        onBack?.let {
+            IconButton(onClick = it) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.components_back))
             }
-            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-                subtitle?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.8f),
-                    )
-                }
-            }
-            actions()
+            Spacer(modifier = Modifier.width(4.dp))
         }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() },
+            )
+            subtitle?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        actions()
+        // A screen without a back arrow is a tab root, unless it says otherwise (onboarding).
+        if (showProfile) ProfileButton()
     }
 }

@@ -146,6 +146,8 @@ class FakeRecordingRepository : RecordingRepository {
     data class Saved(val recording: RecordingItem, val words: List<AsrWord>, val report: SpeechReport, val asrModelId: String, val sessionId: String?)
     val saved = mutableListOf<Saved>()
     var previousReports: List<SpeechReport> = emptyList()
+    /** Every id asked to be deleted, whether or not it was saved here. */
+    val deletedIds = mutableListOf<String>()
 
     override suspend fun saveRecording(
         recording: RecordingItem, words: List<AsrWord>, report: SpeechReport, asrModelId: String, sessionId: String?
@@ -161,7 +163,10 @@ class FakeRecordingRepository : RecordingRepository {
     override suspend fun getAllSpeechReports() = previousReports + saved.map { it.report }
     override fun observeSpeechReport(recordingId: String): Flow<SpeechReport?> =
         MutableStateFlow(saved.firstOrNull { it.recording.id == recordingId }?.report)
-    override suspend fun deleteRecording(id: String) { saved.removeIf { it.recording.id == id } }
+    override suspend fun deleteRecording(id: String) {
+        deletedIds += id
+        saved.removeIf { it.recording.id == id }
+    }
     override suspend fun deleteAllRecordings() { saved.clear() }
     override suspend fun enforceRetentionPolicy(currentTimeMs: Long) = 0
 }

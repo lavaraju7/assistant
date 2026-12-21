@@ -133,6 +133,17 @@ class RecordingRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getDatedSpeechReports(): List<com.assistant.domain.speech.DatedSpeechReport> =
+        speechReportDao.getAllReports().asReversed().mapNotNull { entity ->
+            try {
+                com.assistant.domain.speech.DatedSpeechReport(entity.createdAt, json.decodeFromString<SpeechReport>(entity.metricsJson))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+
     override suspend fun getAllSpeechReports(): List<SpeechReport> {
         val entities = speechReportDao.getAllReports()
         return entities.mapNotNull { entity ->

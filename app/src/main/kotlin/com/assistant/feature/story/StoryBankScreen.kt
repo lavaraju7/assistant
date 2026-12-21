@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -25,12 +23,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.assistant.R
 import com.assistant.domain.story.Story
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.PrimaryButton
+import com.assistant.ui.components.ScreenTopBar
+import com.assistant.ui.components.SourceLabel
+import com.assistant.ui.components.VCard
+import com.assistant.ui.components.formatListDateTime
+import kotlin.math.roundToInt
 import com.assistant.ui.components.readableContentWidth
 
 /** The story bank (P3.2, SPEC.md CC6): the user's own stories, to tell again and again. */
@@ -43,14 +45,7 @@ fun StoryBankScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
-        topBar = { GradientTopBar(title = stringResource(R.string.story_bank_title), onBack = onNavigateBack) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = viewModel::startNewStory,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.story_bank_add)) }
-            )
-        }
+        topBar = { ScreenTopBar(title = stringResource(R.string.story_bank_title), onBack = onNavigateBack) }
     ) { innerPadding ->
         if (state.isLoading) {
             Column(Modifier.fillMaxSize().padding(innerPadding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -60,23 +55,24 @@ fun StoryBankScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding).readableContentWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(stringResource(R.string.story_bank_intro), style = MaterialTheme.typography.bodyMedium)
-            }
-            if (state.stories.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.story_bank_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.story_bank_intro), style = MaterialTheme.typography.bodyMedium)
+                    if (state.stories.isEmpty()) {
+                        Text(
+                            stringResource(R.string.story_bank_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PrimaryButton(stringResource(R.string.story_bank_add), viewModel::startNewStory, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
                 }
             }
             items(state.stories, key = { it.id }) { story ->
-                StoryRow(story, state.tellingCounts[story.id] ?: 0) { onOpenStory(story.id) }
+                StoryRow(story, state.tellingCounts[story.id] ?: 0, state.history[story.id]) { onOpenStory(story.id) }
             }
             if (state.archived.isNotEmpty()) {
                 item {
@@ -91,7 +87,7 @@ fun StoryBankScreen(
                 }
                 if (state.showArchived) {
                     items(state.archived, key = { it.id }) { story ->
-                        StoryRow(story, state.tellingCounts[story.id] ?: 0) { onOpenStory(story.id) }
+                        StoryRow(story, state.tellingCounts[story.id] ?: 0, state.history[story.id]) { onOpenStory(story.id) }
                     }
                 }
             }
@@ -109,13 +105,10 @@ fun StoryBankScreen(
 }
 
 @Composable
-private fun StoryRow(story: Story, tellings: Int, onClick: () -> Unit) {
-    ElevatedCard(
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(story.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+private fun StoryRow(story: Story, tellings: Int, history: StoryHistory?, onClick: () -> Unit) {
+    VCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(story.title, style = MaterialTheme.typography.titleSmall)
             Text(
                 stringResource(
                     R.string.story_row_meta,
@@ -125,6 +118,17 @@ private fun StoryRow(story: Story, tellings: Int, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (history != null) {
+                Text(
+                    stringResource(R.string.story_row_last, formatListDateTime(history.lastPractisedAt)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                history.latestWpm?.let {
+                    SourceLabel(measured = true)
+                    Text(stringResource(R.string.wp_value_pace, it.roundToInt()), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     }
 }

@@ -64,14 +64,10 @@ data class AiSkillHistory(
     val points: List<MetricPoint>
 )
 
-/** Dashboard tabs (SPEC.md S1). */
-enum class ProgressTab { OVERVIEW, SPEECH, SKILLS }
-
 /** Per-area screen tabs (SPEC.md S2). */
 enum class AreaTab { OVERVIEW, SKILLS, TRENDS }
 
 data class ProgressUiState(
-    val selectedTab: ProgressTab = ProgressTab.OVERVIEW,
     val selectedAreaTab: AreaTab = AreaTab.OVERVIEW,
     /** Area and combined 1–5 levels (decision 23). Null until loaded. */
     val overview: ProgressOverview? = null,
@@ -97,8 +93,59 @@ data class ProgressUiState(
     val weaknessPlan: com.assistant.domain.plan.WeaknessPlan? = null,
     /** AI-judged skills the user's language profile relates to; null when the lens is off. */
     val nativeLanguageHint: com.assistant.feature.baseline.NativeLanguageHint? = null,
+    /** Where the starting point stands (P3.1); Progress is empty until a round is finished and nothing is recorded. */
+    val baseline: com.assistant.domain.baseline.BaselineProgress = com.assistant.domain.baseline.BaselineProgress.from(emptyList()),
+    /** The period the trends and counts cover (DESIGN-SPEC.md 6.5). */
+    val period: com.assistant.ui.components.Period = com.assistant.ui.components.Period.MONTH,
+    /** Pace (words a minute) of each recording in [period], oldest first. Measured only. */
+    val periodPace: List<Double> = emptyList(),
+    /** Fillers per 100 words of each recording in [period], oldest first. Measured only. */
+    val periodFillers: List<Double> = emptyList(),
+    /** Sessions with an AI review, per area, in [period]. */
+    val reviewedSessionsInPeriod: Map<FocusArea, Int> = emptyMap(),
+    /** The user's pace range and filler limit, drawn as the target band on the trend charts. */
+    val targets: com.assistant.domain.profile.SpeakingTargets = com.assistant.domain.profile.SpeakingTargets.DEFAULT,
+    /** Anything recorded or reviewed at all: with nothing and no finished baseline, Progress shows its empty state. */
+    val hasAnyData: Boolean = false,
     val isLoading: Boolean = true
-)
+) {
+    /** Empty state (spec 6.5): before the first finished baseline, with nothing recorded or reviewed. */
+    val isEmpty: Boolean get() = !baseline.hasCompletedRound && !hasAnyData
+}
+
+/** The measured series and counts for one period; recomputed when the period changes. */
+internal data class PeriodView(
+    val pace: List<Double>,
+    val fillers: List<Double>,
+    val reviewedSessions: Map<FocusArea, Int>
+) {
+    companion object {
+        /** [reports] are oldest first; an undated report (createdAt null) counts only for all time. */
+        fun of(
+            period: com.assistant.ui.components.Period,
+            reports: List<Pair<Long?, SpeechReport>>,
+            skills: List<Skill>,
+            observations: List<SkillObservation>,
+            nowMs: Long
+        ): PeriodView {
+            val since = com.assistant.domain.learning.TrendWindow.since(nowMs, period.days)
+            val inPeriod = if (since == null) reports.map { it.second } else reports.filter { (at, _) -> at != null && at >= since }.map { it.second }
+            return PeriodView(
+                pace = inPeriod.mapNotNull { MeasuredMetric.PACE.valueOf(it) },
+                fillers = inPeriod.mapNotNull { MeasuredMetric.FILLERS.valueOf(it) },
+                reviewedSessions = com.assistant.domain.learning.TrendWindow.reviewedSessionsByArea(skills, observations, since)
+            )
+        }
+    }
+}
+
+/** The days a period covers; null is all time. */
+internal val com.assistant.ui.components.Period.days: Int?
+    get() = when (this) {
+        com.assistant.ui.components.Period.WEEK -> 7
+        com.assistant.ui.components.Period.MONTH -> 30
+        com.assistant.ui.components.Period.ALL -> null
+    }
 
 private data class ProgressInputs(
     val skills: List<Skill>,
@@ -126,16 +173,24 @@ class ProgressViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ProgressUiState())
     val uiState: StateFlow<ProgressUiState> = _uiState.asStateFlow()
 
+    /** Inputs of the last load, kept so a period change recomputes without reading storage again. */
+    private var lastReports: List<Pair<Long?, SpeechReport>> = emptyList()
+    private var lastSkills: List<Skill> = emptyList()
+    private var lastObservations: List<SkillObservation> = emptyList()
+
     init {
         loadProgress()
     }
 
-    fun selectTab(tab: ProgressTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
-    }
-
     fun selectAreaTab(tab: AreaTab) {
         _uiState.update { it.copy(selectedAreaTab = tab) }
+    }
+
+    fun selectPeriod(period: com.assistant.ui.components.Period) {
+        val view = PeriodView.of(period, lastReports, lastSkills, lastObservations, clock())
+        _uiState.update {
+            it.copy(period = period, periodPace = view.pace, periodFillers = view.fillers, reviewedSessionsInPeriod = view.reviewedSessions)
+        }
     }
 
     fun refresh() {
@@ -154,7 +209,15 @@ class ProgressViewModel @Inject constructor(
                 .conflate()
                 .map { (skills, memoryItems, attempts, sessions) ->
                 val allObservations = learningRepository.getAllObservations()
-                val speechReports = recordingRepository.getAllSpeechReports()
+                // Dated reports are oldest first; a repository without dates gives its plain list as is.
+                val dated = recordingRepository.getDatedSpeechReports()
+                val timedReports: List<Pair<Long?, SpeechReport>> =
+                    if (dated.isNotEmpty()) dated.map { it.createdAt to it.report }
+                    else recordingRepository.getAllSpeechReports().map { null to it }
+                val speechReports = timedReports.map { it.second }
+                lastReports = timedReports
+                lastSkills = skills
+                lastObservations = allObservations
 
                 buildProgressState(
                     skills = skills,
@@ -174,13 +237,23 @@ class ProgressViewModel @Inject constructor(
                         recentImprovements = ProgressChange.recentImprovements(skills),
                         insights = insightsUseCase?.load(PracticeActivityCatalog.ALL),
                         weaknessPlan = weaknessPlanOrNull(attempts, skills),
-                        nativeLanguageHint = nativeLanguageHintOrNull()
+                        nativeLanguageHint = nativeLanguageHintOrNull(),
+                        baseline = com.assistant.domain.baseline.BaselineProgress.from(attempts),
+                        targets = speakingTargets(),
+                        hasAnyData = speechReports.isNotEmpty() || allObservations.isNotEmpty()
                     )
                 }
             }.collect { state ->
-                // Keep the tab choices made while this state was computed (F20).
+                // Keep the tab and period choices made while this state was computed (F20).
                 _uiState.update { current ->
-                    state.copy(selectedTab = current.selectedTab, selectedAreaTab = current.selectedAreaTab)
+                    val view = PeriodView.of(current.period, lastReports, lastSkills, lastObservations, clock())
+                    state.copy(
+                        selectedAreaTab = current.selectedAreaTab,
+                        period = current.period,
+                        periodPace = view.pace,
+                        periodFillers = view.fillers,
+                        reviewedSessionsInPeriod = view.reviewedSessions
+                    )
                 }
             }
         }
@@ -192,6 +265,14 @@ class ProgressViewModel @Inject constructor(
         throw e
     } catch (e: Exception) {
         null
+    }
+
+    private suspend fun speakingTargets(): com.assistant.domain.profile.SpeakingTargets = try {
+        com.assistant.domain.profile.ProfilePreferences.speakingTargets(profileRepository?.getProfile()?.preferencesJson ?: "{}")
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        com.assistant.domain.profile.SpeakingTargets.DEFAULT
     }
 
     /** Same rule as the Baseline screen: on only when the user's own answer names a language with a profile. */

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,14 +48,22 @@ import com.assistant.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.assistant.domain.speech.DeliveryTimeline
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
+import com.assistant.ui.components.VCard
+import com.assistant.ui.theme.statusColors
 import com.assistant.ui.components.readableContentWidth
 import java.util.Locale
 
-private val PauseBand = Color(0xFF7E57C2)
-private val FillerMark = Color(0xFFF08A6B)
-private val SoundFillerMark = Color(0xFF26A69A)
-private val LiveNudgeMark = Color(0xFF7E57C2)
+/** The marks on the waveform and transcript. All of them are measured, so none uses the AI's coral. */
+private data class ReplayMarks(val pause: Color, val filler: Color, val soundFiller: Color, val liveNudge: Color)
+
+@Composable
+private fun replayMarks() = ReplayMarks(
+    pause = MaterialTheme.colorScheme.secondary,
+    filler = statusColors().caution,
+    soundFiller = statusColors().good,
+    liveNudge = MaterialTheme.colorScheme.onSurfaceVariant
+)
 
 /**
  * Delivery replay (P2.1, SPEC section 11): waveform with pause bands and filler marks, a playhead,
@@ -69,7 +76,7 @@ fun ReplayScreen(viewModel: ReplayViewModel, onNavigateBack: () -> Unit) {
     DisposableEffect(Unit) { onDispose { viewModel.stopPlayback() } }
 
     Column(Modifier.fillMaxSize()) {
-        GradientTopBar(title = stringResource(R.string.replay_title), onBack = onNavigateBack)
+        ScreenTopBar(title = stringResource(R.string.replay_title), onBack = onNavigateBack)
         val timeline = state.timeline
         when {
             state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -88,6 +95,7 @@ private fun ReplayContent(
     onSeek: (Long) -> Unit
 ) {
     val activeWord = timeline.activeWordIndex(state.positionMs)
+    val marks = replayMarks()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -109,8 +117,8 @@ private fun ReplayContent(
             else -> {}
         }
 
-        ElevatedCard(shape = MaterialTheme.shapes.large) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        VCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Waveform(
                     envelope = state.envelope,
                     timeline = timeline,
@@ -133,14 +141,14 @@ private fun ReplayContent(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    LegendItem(PauseBand.copy(alpha = 0.35f), stringResource(R.string.replay_legend_pause))
-                    LegendItem(FillerMark, stringResource(R.string.replay_legend_filler))
+                    LegendItem(marks.pause.copy(alpha = 0.35f), stringResource(R.string.replay_legend_pause))
+                    LegendItem(marks.filler, stringResource(R.string.replay_legend_filler))
                 }
                 if (timeline.soundFillers.isNotEmpty()) {
-                    LegendItem(SoundFillerMark.copy(alpha = 0.5f), stringResource(R.string.replay_legend_sound_filler))
+                    LegendItem(marks.soundFiller.copy(alpha = 0.5f), stringResource(R.string.replay_legend_sound_filler))
                 }
                 if (timeline.liveNudgeTimes.isNotEmpty()) {
-                    LegendItem(LiveNudgeMark, stringResource(R.string.replay_legend_live_nudge))
+                    LegendItem(marks.liveNudge, stringResource(R.string.replay_legend_live_nudge))
                 }
             }
         }
@@ -178,7 +186,8 @@ private fun Waveform(
     onSeekFraction: (Float) -> Unit,
     enabled: Boolean
 ) {
-    val barColor = MaterialTheme.colorScheme.primary
+    val marks = replayMarks()
+    val barColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val playhead = MaterialTheme.colorScheme.onSurface
     val waveformDescription = stringResource(R.string.replay_waveform_description)
@@ -198,7 +207,7 @@ private fun Waveform(
         timeline.pauses.forEach { p ->
             val x0 = timeline.fraction(p.startMs) * w
             val x1 = timeline.fraction(p.endMs) * w
-            drawRect(PauseBand.copy(alpha = 0.25f), topLeft = Offset(x0, 0f), size = Size(maxOf(x1 - x0, 2f), h))
+            drawRect(marks.pause.copy(alpha = 0.25f), topLeft = Offset(x0, 0f), size = Size(maxOf(x1 - x0, 2f), h))
         }
         envelope?.let { env ->
             val step = w / env.size
@@ -215,11 +224,11 @@ private fun Waveform(
         timeline.soundFillers.forEach { r ->
             val x0 = timeline.fraction(r.first) * w
             val x1 = timeline.fraction(r.last) * w
-            drawRect(SoundFillerMark.copy(alpha = 0.5f), topLeft = Offset(x0, h * 0.82f), size = Size(maxOf(x1 - x0, 3f), h * 0.18f))
+            drawRect(marks.soundFiller.copy(alpha = 0.5f), topLeft = Offset(x0, h * 0.82f), size = Size(maxOf(x1 - x0, 3f), h * 0.18f))
         }
         timeline.words.filter { it.isFiller }.forEach { f ->
             val x = timeline.fraction(f.startMs) * w
-            drawRect(FillerMark, topLeft = Offset(x - 2f, 0f), size = Size(4f, h * 0.18f))
+            drawRect(marks.filler, topLeft = Offset(x - 2f, 0f), size = Size(4f, h * 0.18f))
         }
         // Where a live coach hint was shown while recording (P2.3, LC7): a small triangle on top.
         timeline.liveNudgeTimes.forEach { t ->
@@ -227,7 +236,7 @@ private fun Waveform(
             val tri = androidx.compose.ui.graphics.Path().apply {
                 moveTo(x - 7f, 0f); lineTo(x + 7f, 0f); lineTo(x, 12f); close()
             }
-            drawPath(tri, LiveNudgeMark)
+            drawPath(tri, marks.liveNudge)
         }
         val px = timeline.fraction(positionMs) * w
         drawRect(playhead, topLeft = Offset(px - 1.5f, 0f), size = Size(3f, h))
@@ -241,7 +250,7 @@ private fun WordChip(text: String, active: Boolean, filler: Boolean, onClick: ()
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
         color = when {
-            filler -> FillerMark
+            filler -> statusColors().caution
             active -> MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurface
         },
@@ -259,10 +268,10 @@ private fun PauseChip(durationMs: Long, onClick: () -> Unit) {
     Text(
         text = stringResource(R.string.replay_pause_marker, String.format(Locale.getDefault(), "%.1f", durationMs / 1000.0)),
         style = MaterialTheme.typography.labelMedium,
-        color = PauseBand,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(PauseBand.copy(alpha = 0.15f))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     )

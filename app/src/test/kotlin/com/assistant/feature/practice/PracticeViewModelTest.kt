@@ -169,6 +169,18 @@ class PracticeViewModelTest {
     )
 
     @Test
+    fun aLibraryTopicIsShownUntilAnotherExerciseIsChosen() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.selectExerciseById("explain_60s", topic = "Caching")
+        assertEquals("Caching", viewModel.uiState.value.topic)
+
+        viewModel.selectExercise(viewModel.uiState.value.exercises.first { it.id != "explain_60s" })
+        assertEquals(null, viewModel.uiState.value.topic)
+    }
+
+    @Test
     fun aStoryTellingIsLockedToItsStoryAndItsAttemptIsLinked() = runTest(testDispatcher) {
         val stories = com.assistant.testing.InMemoryStoryRepository()
         stories.saveStory(com.assistant.domain.story.Story("s1", "Launch night", com.assistant.domain.story.StoryType.MOMENT, createdAt = 1, updatedAt = 1))
@@ -196,6 +208,43 @@ class PracticeViewModelTest {
         val attempt = learning.attempts.value.single()
         assertEquals("story_tell_moment", attempt.exerciseId)
         assertEquals("s1", attempt.storyId)
+    }
+
+    @Test
+    fun focusModeIsOffByDefaultAndIsRememberedForTheUser() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.focusMode)
+
+        viewModel.setFocusMode(true)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.focusMode)
+        assertTrue(com.assistant.domain.profile.ProfilePreferences.focusMode(fakeRepo.getProfile()!!.preferencesJson))
+
+        // A new screen reads it back.
+        val again = createViewModel()
+        advanceUntilIdle()
+        assertTrue(again.uiState.value.focusMode)
+    }
+
+    @Test
+    fun stoppingShowsAsSavingUntilTheTakeIsStored() = runTest(testDispatcher) {
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.grantConsent()
+        viewModel.updatePermissionStatus(isGranted = true)
+        advanceUntilIdle()
+        viewModel.startRecording()
+        advanceUntilIdle()
+        viewModel.pauseRecording()
+        advanceUntilIdle()
+        assertEquals(com.assistant.ui.components.RecState.PAUSED, viewModel.uiState.value.recState)
+
+        viewModel.stopRecording()
+        assertEquals(com.assistant.ui.components.RecState.STOPPING, viewModel.uiState.value.recState)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isStopping)
+        assertEquals(com.assistant.ui.components.RecState.STOPPED, viewModel.uiState.value.recState)
     }
 
     @Test

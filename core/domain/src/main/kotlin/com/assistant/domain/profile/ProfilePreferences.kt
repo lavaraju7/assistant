@@ -26,6 +26,9 @@ object ProfilePreferences {
     const val ONBOARDING_STEP = "onboardingStep"
     const val THEME = "theme"
     const val SPEAKING_TARGETS = "speakingTargets"
+    const val FOCUS_MODE = "focusMode"
+    const val SEEN_MILESTONES = "seenMilestones"
+    const val SUMMARY_WEEK = "summaryWeek"
 
     const val DEFAULT_TEMPERATURE = 0.7f
     const val DEFAULT_CONTEXT_LENGTH = 4096
@@ -119,6 +122,27 @@ object ProfilePreferences {
             ))
         )
     }
+
+    /** Recording focus mode (DESIGN-SPEC.md 6.3): hides the side panel and nudges. Off unless stored as true. */
+    fun focusMode(preferencesJson: String): Boolean =
+        parse(preferencesJson)[FOCUS_MODE]?.primitiveOrNull()?.booleanOrNull ?: false
+
+    fun withFocusMode(preferencesJson: String, on: Boolean): String =
+        write(parse(preferencesJson) + (FOCUS_MODE to JsonPrimitive(on)))
+
+    /** Names of the milestones the user has been told about; each is shown once (PLAN.md X6). */
+    fun seenMilestones(preferencesJson: String): Set<String> = JsonObject(parse(preferencesJson)).strings(SEEN_MILESTONES)
+
+    fun withSeenMilestones(preferencesJson: String, names: Set<String>): String = write(
+        parse(preferencesJson) +
+            (SEEN_MILESTONES to JsonArray((seenMilestones(preferencesJson) + names).sorted().map(::JsonPrimitive)))
+    )
+
+    /** The week whose summary the user closed, or null. */
+    fun summaryWeek(preferencesJson: String): String? = parse(preferencesJson)[SUMMARY_WEEK]?.primitiveOrNull()?.contentOrNull
+
+    fun withSummaryWeek(preferencesJson: String, week: String): String =
+        write(parse(preferencesJson) + (SUMMARY_WEEK to JsonPrimitive(week)))
 
     fun onboardingStep(preferencesJson: String): Int =
         (parse(preferencesJson)[ONBOARDING_STEP]?.primitiveOrNull()?.intOrNull ?: 1).coerceAtLeast(1)

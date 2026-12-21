@@ -41,9 +41,11 @@ import com.assistant.domain.speech.live.LiveNudge
 import com.assistant.domain.speech.live.LiveNudgeType
 
 /**
- * The live coach's nudge (P2.3, decision 51): a small chip for a few seconds, labelled as a
- * measurement. It never makes a sound, since the microphone is recording. Space is reserved
- * while recording so the controls below do not move when a nudge appears.
+ * The live coach's nudge (P2.3, decision 51): one quiet line for a few seconds, labelled as a
+ * measurement. It never makes a sound, since the microphone is recording. It has its own slot
+ * above the controls, so it never covers them, and space is reserved while recording so the
+ * controls do not move when a nudge appears. It is quieter than the controls (DESIGN-SPEC.md 6.3):
+ * neutral surface, secondary text. Focus mode leaves it out altogether.
  */
 @Composable
 fun LiveNudgeArea(
@@ -79,27 +81,27 @@ fun LiveNudgeArea(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(com.assistant.ui.theme.VaagmiTokens.ControlRadius))
                     .padding(horizontal = 14.dp, vertical = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite }
             ) {
                 Icon(
                     imageVector = type.icon(),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(type.message()),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Default.Info,
                     contentDescription = stringResource(R.string.live_coach_measured_label),
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(14.dp)
                 )
             }

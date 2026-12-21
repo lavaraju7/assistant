@@ -1,5 +1,6 @@
 package com.assistant.feature.plan
 
+import com.assistant.ui.components.FlatCard
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +37,7 @@ import com.assistant.domain.learning.adaptive.PlanDay
 import com.assistant.domain.learning.adaptive.PlannedItem
 import com.assistant.domain.practice.PracticeActivity
 import com.assistant.feature.home.reasonText
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -55,7 +55,7 @@ fun PlanScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Scaffold(topBar = { GradientTopBar(title = stringResource(R.string.plan_title), onBack = onNavigateBack) }) { innerPadding ->
+    Scaffold(topBar = { ScreenTopBar(title = stringResource(R.string.plan_title), onBack = onNavigateBack) }) { innerPadding ->
         val plan = state.plan
         if (state.isLoading || plan == null) {
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -142,7 +142,7 @@ private fun DayHeader(day: PlanDay, index: Int) {
 
 @Composable
 private fun PlanItemCard(item: PlannedItem, onStart: () -> Unit, onSkip: (() -> Unit)?, onMove: (() -> Unit)?) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.activity.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

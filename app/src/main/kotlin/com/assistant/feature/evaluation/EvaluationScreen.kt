@@ -1,5 +1,6 @@
 package com.assistant.feature.evaluation
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,7 +57,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -90,7 +89,8 @@ import com.assistant.ui.titleRes
 fun EvaluationScreen(
     viewModel: EvaluationViewModel,
     onNavigateBack: () -> Unit,
-    onPractise: (exerciseId: String) -> Unit = {}
+    onPractise: (exerciseId: String) -> Unit = {},
+    onReplay: ((recordingId: String) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -101,7 +101,8 @@ fun EvaluationScreen(
         onCancelEvaluation = { viewModel.cancelEvaluation() },
         onRetryEvaluation = { viewModel.retryEvaluation() },
         onFeedback = viewModel::submitFeedback,
-        onPractise = onPractise
+        onPractise = onPractise,
+        onReplay = onReplay
     )
 }
 
@@ -114,7 +115,8 @@ fun EvaluationContent(
     onCancelEvaluation: () -> Unit,
     onRetryEvaluation: () -> Unit,
     onFeedback: (EvidenceQuality) -> Unit = {},
-    onPractise: (exerciseId: String) -> Unit = {}
+    onPractise: (exerciseId: String) -> Unit = {},
+    onReplay: ((recordingId: String) -> Unit)? = null
 ) {
     val transcript = uiState.userAnswer
     val listState = rememberLazyListState()
@@ -150,11 +152,13 @@ fun EvaluationContent(
     }
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
-                title = stringResource(R.string.evaluation_title),
-                subtitle = uiState.activePackName.ifBlank { null },
-                brush = com.assistant.ui.theme.AssistantGradients.accent,
-                onBack = onNavigateBack,
+            TopAppBar(
+                title = { Text(stringResource(R.string.feedback_title), style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.components_back))
+                    }
+                }
             )
         }
     ) { innerPadding ->
@@ -168,7 +172,19 @@ fun EvaluationContent(
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. The AI feedback steps while they run, and which one failed afterwards (PLAN.md U2b).
+            // Header: when, how long, Replay (DESIGN-SPEC.md 6.4).
+            val recordingId = uiState.recordingId?.takeIf { it.isNotBlank() }
+            if (uiState.recordedAtMs != null || (recordingId != null && onReplay != null)) {
+                item(key = "header") {
+                    FeedbackHeader(
+                        recordedAtMs = uiState.recordedAtMs,
+                        durationMs = uiState.durationMs,
+                        onReplay = if (recordingId != null && onReplay != null) ({ onReplay(recordingId) }) else null
+                    )
+                }
+            }
+
+            // The AI feedback steps while they run, and which one failed afterwards (PLAN.md U2b).
             val stages = uiState.stages
             if (stages != null && (uiState.isLoading || stages.failedStage != null)) {
                 item {
@@ -182,7 +198,6 @@ fun EvaluationContent(
                 }
             }
 
-            // 2. Error Card
             if (uiState.errorMessage != null) {
                 item {
                     EvaluationErrorCard(
@@ -197,36 +212,40 @@ fun EvaluationContent(
                 }
             }
 
-            // 3. Evaluation Content
-            uiState.assessment?.let { assessment ->
-                val takeaway = com.assistant.domain.evaluation.Takeaways.of(assessment.report)
-                takeaway.summary?.let { summary ->
-                    item { FeedbackHeadline(summary) }
-                }
-                if (takeaway.strengths.isNotEmpty() || takeaway.priority != null ||
-                    uiState.recommendedExercise != null || uiState.practiseAgainExerciseId != null
-                ) {
-                    item {
-                        TakeawayCard(
-                            takeaway = takeaway,
-                            nextExercise = uiState.recommendedExercise,
-                            practiseAgainExerciseId = uiState.practiseAgainExerciseId,
-                            onPractise = onPractise
-                        )
-                    }
-                }
+            val assessment = uiState.assessment
+            val takeaway = assessment?.let { com.assistant.domain.evaluation.Takeaways.of(it.report) }
 
+            // The takeaway panel: one sentence and the one primary action.
+            if (assessment != null && takeaway != null) {
+                item(key = "takeaway") {
+                    TakeawayPanel(
+                        takeaway = takeaway,
+                        practiseAgainExerciseId = uiState.practiseAgainExerciseId,
+                        nextExercise = uiState.recommendedExercise,
+                        onPractise = onPractise
+                    )
+                }
                 if (assessment.answerMode == com.assistant.domain.evaluation.AnswerMode.TEXT) {
                     item { TextAnswerNote() }
                 }
+            }
 
-                uiState.comparison?.let { comparison ->
-                    if (comparison.isWorthShowing()) {
-                        item(key = "compare") { CompareSection(comparison) }
-                    }
+            // Measured | AI opinion. Measured values show as soon as they exist, before the AI review.
+            val spoken = recordingId != null && assessment?.answerMode != com.assistant.domain.evaluation.AnswerMode.TEXT
+            if (assessment != null || (spoken && uiState.speechReport != null)) {
+                item(key = "columns") {
+                    FeedbackColumns(
+                        measured = if (spoken) ({ MeasuredColumn(uiState.speechReport, uiState.comparison, uiState.targets) }) else null,
+                        ai = { AiOpinionColumn(assessment, takeaway, links, ::dimensionName) }
+                    )
                 }
+            }
 
-                // Details by area (PLAN.md U3c): folded away so the takeaway stays first.
+            // Details, folded away so the takeaway and the two columns stay first.
+            if (assessment != null) {
+                item(key = "details") {
+                    com.assistant.ui.components.SectionHeader(stringResource(R.string.feedback_details))
+                }
                 val groups = com.assistant.domain.evaluation.DimensionAreas.group(
                     assessment.report.dimensions.filter { it.key !in assessment.report.notAssessable }
                 )
@@ -251,40 +270,27 @@ fun EvaluationContent(
                 }
 
                 if (assessment.report.notAssessable.isNotEmpty()) {
-                    item {
-                        NotAssessableCard(keys = assessment.report.notAssessable)
-                    }
+                    item { NotAssessableCard(keys = assessment.report.notAssessable) }
                 }
-
                 if (assessment.report.strengths.isNotEmpty()) {
-                    item {
-                        StrengthsCard(strengths = assessment.report.strengths, links = links)
-                    }
+                    item { StrengthsCard(strengths = assessment.report.strengths, links = links) }
                 }
-
                 if (assessment.report.problems.isNotEmpty()) {
-                    item {
-                        ProblemsCard(problems = assessment.report.problems, links = links)
-                    }
+                    item { ProblemsCard(problems = assessment.report.problems, links = links) }
+                }
+                assessment.report.improvedExample?.let { improvedExample ->
+                    item { ImprovedExampleCard(example = improvedExample) }
                 }
 
-                assessment.report.improvedExample?.let { improvedExample ->
-                    item {
-                        ImprovedExampleCard(example = improvedExample)
+                uiState.comparison?.let { comparison ->
+                    if (comparison.isWorthShowing()) {
+                        item(key = "compare") { CompareSection(comparison) }
                     }
                 }
 
                 // Assessment Feedback (M8 Task 7 / F10.4)
-                item {
-                    AssessmentFeedbackCard(
-                        quality = uiState.feedbackQuality,
-                        onFeedback = onFeedback
-                    )
-                }
-
-                item {
-                    ProvenanceCard(assessment = assessment)
-                }
+                item { AssessmentFeedbackCard(quality = uiState.feedbackQuality, onFeedback = onFeedback) }
+                item { ProvenanceCard(assessment = assessment) }
 
                 // Last on purpose: a tapped quote scrolls to the end of the list (LaunchedEffect above).
                 if (transcript.isNotBlank()) {
@@ -323,7 +329,7 @@ private fun EvaluationErrorCard(
     keptNote: String,
     onRetry: () -> Unit
 ) {
-    Card(
+    FlatCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer
@@ -378,7 +384,7 @@ private fun EvaluationErrorCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProvenanceCard(assessment: AssessmentRecord) {
-    Card(
+    FlatCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -402,9 +408,9 @@ private fun ProvenanceCard(assessment: AssessmentRecord) {
                 )
 
                 val confidenceText = when (assessment.confidence) {
-                    AssessmentConfidence.LOW -> "LOW CONFIDENCE"
-                    AssessmentConfidence.MEDIUM -> "MEDIUM CONFIDENCE"
-                    AssessmentConfidence.HIGH -> "HIGH CONFIDENCE"
+                    AssessmentConfidence.LOW -> stringResource(R.string.baseline_confidence_low)
+                    AssessmentConfidence.MEDIUM -> stringResource(R.string.baseline_confidence_medium)
+                    AssessmentConfidence.HIGH -> stringResource(R.string.baseline_confidence_high)
                 }
                 SuggestionChip(
                     onClick = {},
@@ -442,7 +448,7 @@ private fun ProvenanceCard(assessment: AssessmentRecord) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NotAssessableCard(keys: List<String>) {
-    OutlinedCard(
+    FlatCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -496,15 +502,7 @@ private fun StrengthsCard(strengths: List<StrengthItem>, links: TranscriptLinks?
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(text = item.point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        if (item.evidence.isNotBlank()) {
-                            Text(
-                                text = "\"${item.evidence}\"",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontStyle = FontStyle.Italic,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            ShowInTranscript(item.evidence, links)
-                        }
+                        Quote(item.evidence, links)
                     }
                 }
             }
@@ -532,14 +530,7 @@ private fun ProblemsCard(problems: List<ProblemItem>, links: TranscriptLinks?) {
                         Text(text = prob.point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     if (prob.evidence.isNotBlank()) {
-                        Text(
-                            text = "\"${prob.evidence}\"",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = FontStyle.Italic,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(start = 28.dp)
-                        )
-                        Box(modifier = Modifier.padding(start = 20.dp)) { ShowInTranscript(prob.evidence, links) }
+                        Box(modifier = Modifier.padding(start = 28.dp)) { Quote(prob.evidence, links) }
                     }
                     Text(
                         text = stringResource(R.string.evaluation_impact_label, prob.impact),
@@ -574,7 +565,7 @@ private fun ImprovedExampleCard(example: ImprovedExample) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            OutlinedCard(
+            FlatCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.outlinedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -596,7 +587,7 @@ private fun ImprovedExampleCard(example: ImprovedExample) {
                 }
             }
 
-            Card(
+            FlatCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -622,113 +613,12 @@ private fun ImprovedExampleCard(example: ImprovedExample) {
     }
 }
 
-/**
- * The takeaway (PLAN.md U3b): up to two strengths, one priority, the next exercise and a way to
- * try the same exercise again. Picked by [com.assistant.domain.evaluation.Takeaways] from the
- * validated report, and labelled as the AI's opinion; the rest of the report follows below.
- */
-@Composable
-private fun TakeawayCard(
-    takeaway: com.assistant.domain.evaluation.Takeaway,
-    nextExercise: PackExercise?,
-    practiseAgainExerciseId: String?,
-    onPractise: (String) -> Unit
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.takeaway_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                SuggestionChip(
-                    onClick = {},
-                    label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
-                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                )
-            }
-            takeaway.strengths.forEach { item ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = stringResource(R.string.takeaway_strength),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(text = item.point, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            takeaway.priority?.let { problem ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.takeaway_priority),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(text = problem.point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = stringResource(R.string.evaluation_suggestion_label, problem.suggestion),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            nextExercise?.let { exercise ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.takeaway_next),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Text(
-                            text = exercise.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Text(
-                            text = stringResource(R.string.evaluation_exercise_duration, exercise.durationSec),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Text(
-                            text = exercise.prompt,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Button(
-                            onClick = { onPractise(exercise.id) },
-                            modifier = Modifier.align(Alignment.End)
-                        ) { Text(stringResource(R.string.takeaway_start)) }
-                    }
-                }
-            }
-            practiseAgainExerciseId?.let { id ->
-                OutlinedButton(onClick = { onPractise(id) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.takeaway_practise_again))
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun EmptyEvaluationCard(
     userAnswer: String,
     onStart: () -> Unit
 ) {
-    Card(
+    FlatCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -767,7 +657,7 @@ fun AssessmentFeedbackCard(
     onFeedback: (EvidenceQuality) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    FlatCard(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
     ) {
@@ -831,52 +721,10 @@ fun AssessmentFeedbackCard(
 
 private fun dimensionName(key: String): String = key.replace("_", " ").replaceFirstChar { it.uppercase() }
 
-/** Session feedback headline (M11 Task 7, SPEC.md S4, S9): mean AI rating ring and a fixed verdict. */
-@Composable
-private fun FeedbackHeadline(summary: com.assistant.domain.evaluation.FeedbackSummary) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            com.assistant.ui.components.BandRing(
-                label = stringResource(R.string.feedback_ai_rating),
-                level = summary.meanBand,
-                modifier = Modifier.width(170.dp),
-                size = 112.dp
-            )
-            Text(
-                text = stringResource(
-                    when (summary.verdict) {
-                        com.assistant.domain.evaluation.FeedbackVerdict.STRONG -> R.string.feedback_verdict_strong
-                        com.assistant.domain.evaluation.FeedbackVerdict.SOLID -> R.string.feedback_verdict_solid
-                        com.assistant.domain.evaluation.FeedbackVerdict.DEVELOPING -> R.string.feedback_verdict_developing
-                        com.assistant.domain.evaluation.FeedbackVerdict.EARLY -> R.string.feedback_verdict_early
-                    },
-                    dimensionName(summary.topDimensionKey)
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            Text(
-                text = stringResource(R.string.feedback_based_on, summary.scoredDimensions),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
 /** The "AI opinion" label: ratings and notes from the model are marked wherever they appear. */
 @Composable
 private fun AiOpinionBadge() {
-    SuggestionChip(
-        onClick = {},
-        label = { Text(stringResource(R.string.evaluation_ai_opinion_badge)) },
-        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-    )
+    com.assistant.ui.components.EvidenceLabel(com.assistant.ui.components.Evidence.AiOpinion())
 }
 
 /**
@@ -944,18 +792,7 @@ private fun AreaSection(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                dim.evidence.forEach { quote ->
-                                    val matched = links?.matches?.invoke(quote) == true
-                                    OutlinedCard(onClick = { if (matched) links?.show?.invoke(quote) }, enabled = matched) {
-                                        Text(
-                                            text = "\"$quote\"",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontStyle = FontStyle.Italic,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
+                                dim.evidence.forEach { quote -> Quote(quote, links) }
                             }
                         }
                     }
@@ -968,7 +805,7 @@ private fun AreaSection(
 /** A chat message is rated on its words only (PLAN.md U2a): the user is told so, not left to guess. */
 @Composable
 private fun TextAnswerNote() {
-    Card(
+    FlatCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -982,14 +819,7 @@ private fun TextAnswerNote() {
 }
 
 /** What a quoted passage can do: whether it is in the transcript, and showing it there. */
-private class TranscriptLinks(val matches: (String) -> Boolean, val show: (String) -> Unit)
-
-@Composable
-private fun ShowInTranscript(quote: String, links: TranscriptLinks?) {
-    if (links != null && quote.isNotBlank() && links.matches(quote)) {
-        TextButton(onClick = { links.show(quote) }) { Text(stringResource(R.string.transcript_show)) }
-    }
-}
+internal class TranscriptLinks(val matches: (String) -> Boolean, val show: (String) -> Unit)
 
 /** Every passage the AI quoted, from ratings, strengths and focus points. */
 private fun evidenceQuotes(report: com.assistant.domain.evaluation.EvaluationReport): List<String> =
@@ -1093,13 +923,6 @@ private fun CompareSection(comparison: com.assistant.domain.attempt.AttemptCompa
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-                if (comparison.lowConfidence) {
-                    Text(
-                        text = stringResource(R.string.compare_low_confidence),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 if (comparison.aiChanges.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -1154,4 +977,6 @@ private fun compareRefusalText(reason: com.assistant.domain.attempt.NotComparabl
     com.assistant.domain.attempt.NotComparable.NO_TRANSCRIPT -> R.string.compare_no_transcript
     com.assistant.domain.attempt.NotComparable.TOO_SHORT -> R.string.compare_too_short
     com.assistant.domain.attempt.NotComparable.NO_MEASURES -> R.string.compare_no_measures
+    com.assistant.domain.attempt.NotComparable.LOW_CONFIDENCE -> R.string.compare_low_confidence
+    com.assistant.domain.attempt.NotComparable.DIFFERENT_LENGTH -> R.string.compare_different_length
 }

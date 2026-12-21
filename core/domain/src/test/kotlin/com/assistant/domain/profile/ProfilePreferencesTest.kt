@@ -62,4 +62,27 @@ class ProfilePreferencesTest {
     fun anUnknownThemeNameReadsAsTheSystem() {
         assertEquals(ThemeChoice.SYSTEM, ProfilePreferences.themeChoice("{\"theme\":\"SEPIA\"}"))
     }
+
+    @Test
+    fun focusModeIsOffUntilTurnedOnAndKeepsOtherPreferences() {
+        assertFalse(ProfilePreferences.focusMode("{}"))
+        assertFalse(ProfilePreferences.focusMode("not json"))
+        assertFalse(ProfilePreferences.focusMode("""{"focusMode": "yes"}"""))
+        val on = ProfilePreferences.withFocusMode(ProfilePreferences.withRecordingConsent("{}", true), true)
+        assertTrue(ProfilePreferences.focusMode(on))
+        assertTrue(ProfilePreferences.hasRecordingConsent(on))
+        assertFalse(ProfilePreferences.focusMode(ProfilePreferences.withFocusMode(on, false)))
+    }
+
+    @Test
+    fun seenMilestonesAccumulateAndTheSummaryWeekIsKept() {
+        val once = ProfilePreferences.withSeenMilestones("{}", setOf("FIRST_RECORDING"))
+        val twice = ProfilePreferences.withSummaryWeek(
+            ProfilePreferences.withSeenMilestones(once, setOf("FIRST_REPEAT")), "2026-12-14"
+        )
+
+        assertEquals(setOf("FIRST_RECORDING", "FIRST_REPEAT"), ProfilePreferences.seenMilestones(twice))
+        assertEquals("2026-12-14", ProfilePreferences.summaryWeek(twice))
+        assertEquals(null, ProfilePreferences.summaryWeek("not json"))
+    }
 }

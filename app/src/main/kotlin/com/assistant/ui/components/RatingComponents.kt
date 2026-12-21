@@ -1,6 +1,10 @@
 package com.assistant.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import com.assistant.ui.theme.VaagmiTokens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -43,8 +45,6 @@ import java.util.Locale
  * never share a ring or bar with an AI rating (Hard Rule 5).
  */
 
-private val RatingAccent = Color(0xFFE0569B)
-
 /** Fraction of a ring or bar for a 1–5 band. Null (no data) draws an empty track. */
 fun bandFraction(level: Double?): Float = level?.let { ((it - 1.0) / 4.0).toFloat().coerceIn(0f, 1f) } ?: 0f
 
@@ -62,7 +62,7 @@ fun BandRing(
     size: Dp = 64.dp,
     onClick: (() -> Unit)? = null
 ) {
-    ElevatedCard(
+    FlatCard(
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.large
     ) {
@@ -71,7 +71,7 @@ fun BandRing(
                 CircularProgressIndicator(
                     progress = { bandFraction(level) },
                     modifier = Modifier.size(size),
-                    color = RatingAccent,
+                    color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
                 Text(
@@ -134,7 +134,7 @@ fun BandBar(
         LinearProgressIndicator(
             progress = { bandFraction(level) },
             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-            color = RatingAccent,
+            color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             drawStopIndicator = {}
         )
@@ -179,7 +179,7 @@ fun MeasuredValueRow(
     }
 }
 
-/** Pill-style tabs as in the mockups (Overview / Speech / Skills). */
+/** A segmented control on the neutral ground; the selected segment is a card (DESIGN-SPEC.md 2.4). */
 @Composable
 fun SegmentedTabs(
     options: List<String>,
@@ -187,23 +187,31 @@ fun SegmentedTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(VaagmiTokens.ControlRadius))
+            .background(scheme.surfaceContainer)
+            .padding(3.dp)
+            .selectableGroup()
+    ) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (selected) RatingAccent.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(role = Role.Tab) { onSelect(index) }
+                    .clip(RoundedCornerShape(VaagmiTokens.ControlRadius - 3.dp))
+                    .background(if (selected) scheme.surface else scheme.surfaceContainer)
+                    .selectable(selected = selected, role = Role.Tab) { onSelect(index) }
+                    .heightIn(min = VaagmiTokens.CompactButtonHeight)
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     option,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
@@ -211,7 +219,7 @@ fun SegmentedTabs(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF1C1020)
+@Preview(showBackground = true)
 @Composable
 private fun RatingComponentsPreview() {
     AssistantTheme {

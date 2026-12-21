@@ -1,5 +1,7 @@
 package com.assistant.feature.analytics
 
+import com.assistant.ui.components.FlatCard
+import com.assistant.ui.components.PrimaryButton
 import com.assistant.ui.asString
 import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,7 +41,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,7 +113,7 @@ fun SpeechAnalyticsContent(
 ) {
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.analytics_title),
                 onBack = onNavigateBack,
             )
@@ -242,7 +243,7 @@ fun SpeechAnalyticsContent(
                 // 6. AI Communication Evaluation Action (M5 Tasks 3 & 4)
                 val recId = uiState.recording?.id
                 if (recId != null) {
-                    Card(
+                    FlatCard(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -275,12 +276,11 @@ fun SpeechAnalyticsContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            androidx.compose.material3.Button(
+                            PrimaryButton(
+                                text = stringResource(R.string.evaluation_btn_start),
                                 onClick = { onNavigateToEvaluation(recId) },
                                 modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(stringResource(R.string.evaluation_btn_start))
-                            }
+                            )
                         }
                     }
                 }
@@ -305,7 +305,7 @@ fun PaceCard(
     modifier: Modifier = Modifier
 ) {
     val metrics = pace.value
-    ElevatedCard(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -394,7 +394,7 @@ fun PauseCard(
     modifier: Modifier = Modifier
 ) {
     val metrics = pauses.value
-    ElevatedCard(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -520,7 +520,7 @@ fun FluencyCard(
     modifier: Modifier = Modifier
 ) {
     val metrics = fluency.value
-    ElevatedCard(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -641,7 +641,7 @@ fun AcousticsCard(
     modifier: Modifier = Modifier
 ) {
     val metrics = acoustics.value
-    ElevatedCard(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -728,14 +728,12 @@ fun AcousticsCard(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.analytics_loudness_disclosure),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp)
+                    modifier = Modifier.padding(12.dp)
                 )
             }
         }
@@ -747,7 +745,7 @@ fun ObservationsCard(
     report: SpeechReport,
     modifier: Modifier = Modifier
 ) {
-    ElevatedCard(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

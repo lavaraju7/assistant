@@ -10,11 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -41,7 +40,14 @@ import com.assistant.domain.evaluation.AssessmentConfidence
 import com.assistant.domain.evaluation.BuiltInPacks
 import com.assistant.domain.speech.metrics.MetricConfidence
 import com.assistant.ui.asString
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.PrimaryButton
+import com.assistant.ui.components.SecondaryButton
+import com.assistant.ui.components.SourceLabel
+import com.assistant.ui.components.Step
+import com.assistant.ui.components.StepStatus
+import com.assistant.ui.components.TaskSteps
+import com.assistant.ui.components.VCard
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 import com.assistant.ui.titleRes
 import java.text.DateFormat
@@ -68,7 +74,7 @@ fun BaselineScreen(
     }
 
     Scaffold(
-        topBar = { GradientTopBar(title = stringResource(R.string.baseline_title), onBack = onNavigateBack) }
+        topBar = { ScreenTopBar(title = stringResource(R.string.baseline_title), onBack = onNavigateBack) }
     ) { innerPadding ->
         if (state.isLoading) {
             Column(Modifier.fillMaxSize().padding(innerPadding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -86,45 +92,49 @@ fun BaselineScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.baseline_intro), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.baseline_intro_review),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             state.errorMessage?.let { Text(it.asString(), color = MaterialTheme.colorScheme.error) }
 
-            if (state.progress.isInProgress) {
-                Text(
-                    stringResource(R.string.baseline_progress_left, state.progress.doneCount, state.tasks.size, state.progress.minutesLeft),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    stringResource(R.string.baseline_resume_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                state.early?.let { EarlyMeasuresCard(it) }
-            }
-            if (!state.progress.isInProgress && state.progress.hasCompletedRound) {
-                RepeatCard(isDue = state.isRepeatDue, onRepeat = { onStartTask(state.progress.nextTask!!.id) })
+            val progress = state.progress
+            val next = progress.nextTask
+            when {
+                progress.isInProgress -> {
+                    TaskSteps(taskSteps(state.tasks))
+                    Text(
+                        stringResource(R.string.baseline_progress_left, progress.doneCount, state.tasks.size, progress.minutesLeft),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    next?.let { task ->
+                        PrimaryButton(
+                            stringResource(R.string.baseline_record_next, BaselineTasks.ALL.indexOf(task) + 1, task.targetDurationSec),
+                            { onStartTask(task.id) },
+                            Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.baseline_resume_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    state.early?.let { EarlyMeasuresCard(it) }
+                }
+                !progress.hasCompletedRound -> IntroCard(progress.minutesLeft, onStart = next?.let { task -> { onStartTask(task.id) } })
+                else -> {
+                    state.report?.let { ReportSection(it, state.nativeLanguageHint) }
+                    RepeatCard(isDue = state.isRepeatDue, onRepeat = { next?.let { onStartTask(it.id) } })
+                }
             }
 
             state.tasks.forEach { status ->
                 TaskCard(
                     status = status,
                     // A finished round is only reviewed: redoing a task there would begin a repeat.
-                    canRecord = state.progress.isInProgress || !state.progress.hasCompletedRound,
-                    onStart = { onStartTask(status.task.id) },
+                    canRecord = progress.isInProgress,
+                    onRecord = { onStartTask(status.task.id) },
                     onOpenEvaluation = { status.recordingId?.let(onOpenEvaluation) }
                 )
             }
 
-            val report = state.report
-            if (report != null) {
-                ReportSection(report, state.nativeLanguageHint)
-            } else {
+            if (state.report == null) {
                 Text(
                     stringResource(R.string.baseline_results_wait),
                     style = MaterialTheme.typography.bodySmall,
@@ -136,12 +146,49 @@ fun BaselineScreen(
     }
 }
 
+/** The five tasks as progress bars: done, the one to record next, and the rest. */
+private fun taskSteps(tasks: List<BaselineTaskStatus>): List<Step> {
+    val nextIndex = tasks.indexOfFirst { !it.done }
+    return tasks.mapIndexed { i, status ->
+        Step(
+            status.task.title,
+            when {
+                status.done -> StepStatus.DONE
+                i == nextIndex -> StepStatus.CURRENT
+                else -> StepStatus.TO_DO
+            }
+        )
+    }
+}
+
+/** Before anything is recorded: what the tasks are, how long they take, and what comes out. */
+@Composable
+private fun IntroCard(minutes: Int, onStart: (() -> Unit)?) {
+    VCard(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.baseline_intro_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(stringResource(R.string.baseline_intro), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.baseline_intro_time, minutes), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.baseline_intro_results), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(R.string.baseline_intro_review),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (onStart != null) PrimaryButton(stringResource(R.string.baseline_start_first), onStart, Modifier.fillMaxWidth())
+    }
+}
+
 /** Provisional numbers from the tasks recorded so far: labelled as early and never ranked (Hard Rule 6). */
 @Composable
 private fun EarlyMeasuresCard(early: EarlyMeasures) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.baseline_early_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SourceLabel(measured = true)
+            Text(stringResource(R.string.baseline_early_title), style = MaterialTheme.typography.titleSmall)
             Text(
                 stringResource(R.string.baseline_early_desc, early.tasksMeasured, BaselineTasks.ALL.size),
                 style = MaterialTheme.typography.bodySmall,
@@ -158,53 +205,44 @@ private fun EarlyMeasuresCard(early: EarlyMeasures) {
 
 @Composable
 private fun RepeatCard(isDue: Boolean, onRepeat: () -> Unit) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(if (isDue) R.string.baseline_repeat_due else R.string.baseline_repeat_later),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (isDue) {
-                Button(onClick = onRepeat) { Text(stringResource(R.string.baseline_repeat_start)) }
-            } else {
-                OutlinedButton(onClick = onRepeat) { Text(stringResource(R.string.baseline_repeat_start)) }
-            }
+    VCard(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(if (isDue) R.string.baseline_repeat_due else R.string.baseline_repeat_later),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        if (isDue) {
+            PrimaryButton(stringResource(R.string.baseline_repeat_start), onRepeat)
+        } else {
+            SecondaryButton(stringResource(R.string.baseline_repeat_start), onRepeat)
         }
     }
 }
 
+/** One task. Recording the next task is the screen's primary action, so the card's own are secondary. */
 @Composable
-private fun TaskCard(status: BaselineTaskStatus, canRecord: Boolean, onStart: () -> Unit, onOpenEvaluation: () -> Unit) {
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(status.task.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(status.task.prompt, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.baseline_task_length, status.task.targetDurationSec),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                stringResource(
-                    when {
-                        status.evaluated -> R.string.baseline_status_reviewed
-                        status.done -> R.string.baseline_status_recorded
-                        else -> R.string.baseline_status_todo
-                    }
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+private fun TaskCard(status: BaselineTaskStatus, canRecord: Boolean, onRecord: () -> Unit, onOpenEvaluation: () -> Unit) {
+    VCard(Modifier.fillMaxWidth()) {
+        Text(status.task.title, style = MaterialTheme.typography.titleSmall)
+        Text(status.task.prompt, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(R.string.baseline_task_length, status.task.targetDurationSec) + " · " + stringResource(
+                when {
+                    status.evaluated -> R.string.baseline_status_reviewed
+                    status.done -> R.string.baseline_status_recorded
+                    else -> R.string.baseline_status_todo
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (status.done) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!status.done) {
-                    Button(onClick = onStart) { Text(stringResource(R.string.baseline_start)) }
-                } else {
-                    if (canRecord) OutlinedButton(onClick = onStart) { Text(stringResource(R.string.baseline_redo)) }
-                    if (status.analysed) {
-                        OutlinedButton(onClick = onOpenEvaluation) {
-                            Text(stringResource(if (status.evaluated) R.string.baseline_view_review else R.string.baseline_get_review))
-                        }
-                    }
+                if (canRecord) SecondaryButton(stringResource(R.string.baseline_redo), onRecord)
+                if (status.analysed) {
+                    SecondaryButton(
+                        stringResource(if (status.evaluated) R.string.baseline_view_review else R.string.baseline_get_review),
+                        onOpenEvaluation
+                    )
                 }
             }
         }
@@ -217,21 +255,21 @@ private fun ReportSection(report: BaselineReport.Ready, hint: NativeLanguageHint
     Text(
         stringResource(R.string.baseline_results_title, date),
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 8.dp)
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() }
     )
     if (!report.isFullyReviewed) {
         // Measured results never wait for the slow AI reviews; say plainly what is still missing.
         Text(
             stringResource(R.string.baseline_incomplete, report.tasksEvaluated, BaselineTasks.ALL.size),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.tertiary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.baseline_measured_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SourceLabel(measured = true)
+            Text(stringResource(R.string.baseline_measured_title), style = MaterialTheme.typography.titleSmall)
             Text(
                 stringResource(R.string.baseline_measured_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -245,9 +283,10 @@ private fun ReportSection(report: BaselineReport.Ready, hint: NativeLanguageHint
         }
     }
 
-    ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.baseline_ai_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    VCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SourceLabel(measured = false)
+            Text(stringResource(R.string.baseline_ai_title), style = MaterialTheme.typography.titleSmall)
             Text(
                 stringResource(R.string.baseline_ai_desc),
                 style = MaterialTheme.typography.bodySmall,

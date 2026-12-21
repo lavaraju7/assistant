@@ -1,103 +1,88 @@
 package com.assistant.feature.progress
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.assistant.R
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.assistant.ui.components.ChartSummary
-import com.assistant.ui.theme.statusColors
-import com.assistant.ui.titleRes
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.TrendingDown
-import androidx.compose.material.icons.filled.TrendingFlat
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.assistant.domain.learning.SkillTrend
-import com.assistant.domain.speech.metrics.MetricBaseline
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.assistant.R
+import com.assistant.domain.common.FocusArea
+import com.assistant.domain.learning.AreaProgress
+import com.assistant.domain.learning.CombinedProgress
+import com.assistant.domain.plan.WeaknessItem
+import com.assistant.feature.plan.planItemTitle
+import com.assistant.feature.plan.targetText
+import com.assistant.feature.plan.valueText
+import com.assistant.ui.components.EmptyStatePanel
+import com.assistant.ui.components.ExpandableSection
+import com.assistant.ui.components.ScreenTopBar
+import com.assistant.ui.components.PeriodSelector
+import com.assistant.ui.components.PracticeStatsRow
+import com.assistant.ui.components.PrimaryButton
+import com.assistant.ui.components.SecondaryButton
+import com.assistant.ui.components.SourceLabel
+import com.assistant.ui.components.TrendChart
+import com.assistant.ui.components.VCard
+import com.assistant.ui.components.formatBand
+import com.assistant.ui.components.formatBandChange
 import com.assistant.ui.components.readableContentWidth
+import com.assistant.ui.theme.VaagmiTokens
+import com.assistant.ui.titleRes
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Below this width the skill overview and the trends are stacked (DESIGN-SPEC.md 2.5, 6.5). */
+private val EXPANDED_WIDTH = 840.dp
+
+/**
+ * Progress (DESIGN-SPEC.md 6.5): the most important improvement first, then the four areas, then the
+ * measured trends, then how scoring works. The older detail sits behind expandable sections.
+ */
 @Composable
 fun ProgressDashboardScreen(
     viewModel: ProgressViewModel,
     modifier: Modifier = Modifier,
-    onOpenArea: (com.assistant.domain.common.FocusArea) -> Unit = {},
+    onOpenArea: (FocusArea) -> Unit = {},
     onOpenPlan: () -> Unit = {},
-    onOpenHowItsGoing: () -> Unit = {}
+    onOpenHowItsGoing: () -> Unit = {},
+    onOpenBaseline: () -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
-        topBar = {
-            com.assistant.ui.components.GradientTopBar(
-                // A bottom-bar tab: no back arrow (found on device, M11 Task 11).
-                title = androidx.compose.ui.res.stringResource(com.assistant.R.string.progress_title),
-            )
-        },
+        // A top-level tab: no back arrow (found on device, M11 Task 11).
+        topBar = { ScreenTopBar(title = stringResource(R.string.progress_title)) },
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .readableContentWidth(),
-                contentAlignment = Alignment.Center
-            ) {
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+            return@Scaffold
+        }
+        if (state.isEmpty) {
+            EmptyProgress(state, onOpenBaseline, Modifier.padding(innerPadding))
             return@Scaffold
         }
 
@@ -106,707 +91,293 @@ fun ProgressDashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .readableContentWidth()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = VaagmiTokens.Space4),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = VaagmiTokens.Space4),
+            verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space4)
         ) {
+            item { MostImportantCard(state, onOpenPlan, onOpenBaseline) }
             item {
-                com.assistant.ui.components.SegmentedTabs(
-                    options = listOf(
-                        stringResource(R.string.progress_tab_overview),
-                        stringResource(R.string.progress_tab_speech),
-                        stringResource(R.string.progress_tab_skills)
-                    ),
-                    selectedIndex = uiState.selectedTab.ordinal,
-                    onSelect = { viewModel.selectTab(ProgressTab.entries[it]) }
-                )
-            }
-
-            when (uiState.selectedTab) {
-                ProgressTab.OVERVIEW -> {
-            // =========================================================================
-            // OVERVIEW (SPEC.md S1): overall rating and its 7-day change, activity, focus areas, improvement
-            // =========================================================================
-            item { OverviewHeader(uiState) }
-            uiState.weaknessPlan?.let { plan -> item { BaselineToNowCard(plan, uiState.nativeLanguageHint) } }
-            item { AreaBars(uiState, onOpenArea) }
-            item { RecentImprovement(uiState) }
-            item {
-                androidx.compose.material3.OutlinedButton(onClick = onOpenPlan, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.progress_open_plan))
-                }
-            }
-            item {
-                androidx.compose.material3.OutlinedButton(onClick = onOpenHowItsGoing, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.how_open))
-                }
-            }
-            insightsItems(uiState.insights)
-
-            // =========================================================================
-            // PART 0: PRACTICE ACTIVITY (decision 29): what was done, not a skill measure
-            // =========================================================================
-            item {
-                SectionHeader(
-                    title = stringResource(com.assistant.R.string.progress_activity_title),
-                    tag = stringResource(com.assistant.R.string.progress_activity_tag),
-                    tagColor = MaterialTheme.colorScheme.secondary,
-                    description = stringResource(com.assistant.R.string.progress_activity_desc)
-                )
-            }
-            item {
-                com.assistant.ui.components.PracticeStatsRow(uiState.practiceStats)
-            }
-
-            // =========================================================================
-            // PART 4: EXERCISE COMPLETION
-            // =========================================================================
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.progress_exercise_practice_completion),
-                    tag = "PRACTICE STATS",
-                    tagColor = MaterialTheme.colorScheme.primary,
-                    description = stringResource(R.string.progress_completed_drills_and_practice_progress)
-                )
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.progress_total_drills_completed),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${uiState.totalExercisesCompleted}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth >= EXPANDED_WIDTH) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space5)) {
+                            SkillOverview(state, onOpenArea, Modifier.weight(0.4f))
+                            Trends(state, viewModel::selectPeriod, Modifier.weight(0.6f))
                         }
-
-                        if (uiState.totalExercisesCompleted >= 2) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.progress_current_period_drills_previous_period, uiState.thisPeriodExercisesCount, uiState.previousPeriodExercisesCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        if (uiState.exerciseAttemptsByTitle.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.progress_breakdown_by_exercise),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            uiState.exerciseAttemptsByTitle.forEach { (title, count) ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(text = title, style = MaterialTheme.typography.bodySmall)
-                                    Text(text = pluralStringResource(R.plurals.progress_times, count, count), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space4)) {
+                            SkillOverview(state, onOpenArea)
+                            Trends(state, viewModel::selectPeriod)
                         }
                     }
                 }
             }
-
-                }
-                ProgressTab.SPEECH -> {
-            // =========================================================================
-            // PART 1: MEASURED SPEECH METRICS (Hard Rule 5: Plain, Objective)
-            // =========================================================================
             item {
-                SectionHeader(
-                    title = stringResource(R.string.progress_measured_speech_metrics),
-                    tag = "OBJECTIVE METRICS",
-                    tagColor = MaterialTheme.colorScheme.primary,
-                    description = stringResource(R.string.progress_acoustically_computed_directly_from_your)
+                ExpandableSection(title = stringResource(R.string.progress_scoring_title)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space2)) {
+                        listOf(
+                            R.string.progress_scoring_thresholds,
+                            R.string.progress_scoring_one_answer,
+                            R.string.progress_scoring_sources
+                        ).forEach { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+                    }
+                }
+            }
+            state.weaknessPlan?.let { plan ->
+                item {
+                    ExpandableSection(title = stringResource(R.string.prog_base_title)) {
+                        BaselineToNowCard(plan, state.nativeLanguageHint)
+                    }
+                }
+            }
+            item {
+                ExpandableSection(title = stringResource(R.string.progress_metric_pauses_title)) {
+                    state.measuredPauseTrend?.let { MeasuredMetricCard(it) } ?: EmptyMetricCard(
+                        stringResource(R.string.progress_metric_pauses_title),
+                        stringResource(R.string.progress_track_record_speaking_practice_to_track)
+                    )
+                }
+            }
+            item {
+                ExpandableSection(title = stringResource(R.string.progress_skill_ratings_title)) {
+                    AiSkillsSection(stringResource(R.string.progress_communication_skills_rubric_bands), state.skills)
+                }
+            }
+            item {
+                ExpandableSection(title = stringResource(R.string.progress_activity_title)) { PracticeActivity(state) }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space2)) {
+                    SecondaryButton(stringResource(R.string.progress_open_plan), onOpenPlan, Modifier.fillMaxWidth())
+                    SecondaryButton(stringResource(R.string.how_open), onOpenHowItsGoing, Modifier.fillMaxWidth())
+                }
+            }
+            recurringMistakeItems(state.recurringMistakes)
+            insightsItems(state.insights)
+        }
+    }
+}
+
+/** Before the first finished baseline, with nothing recorded: what will appear and the one way to start. */
+@Composable
+private fun EmptyProgress(state: ProgressUiState, onOpenBaseline: () -> Unit, modifier: Modifier = Modifier) {
+    EmptyStatePanel(
+        title = stringResource(R.string.progress_empty_title),
+        body = stringResource(R.string.progress_empty_body),
+        modifier = modifier,
+        whatYouWillSee = listOf(
+            stringResource(R.string.progress_empty_see_important),
+            stringResource(R.string.progress_empty_see_areas),
+            stringResource(R.string.progress_empty_see_trends)
+        ),
+        actionLabel = stringResource(
+            if (state.baseline.isInProgress) R.string.progress_continue_baseline else R.string.progress_start_baseline
+        ),
+        onAction = onOpenBaseline
+    )
+}
+
+/** Item 1: the first open weakness of the plan, labelled with where it comes from. */
+@Composable
+private fun MostImportantCard(state: ProgressUiState, onOpenPlan: () -> Unit, onOpenBaseline: () -> Unit) {
+    val item: WeaknessItem? = state.weaknessPlan?.open?.firstOrNull()
+    VCard(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.progress_most_important).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        when {
+            item != null -> {
+                SourceLabel(item.measured)
+                Text(
+                    planItemTitle(item.key),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() }
                 )
-            }
-
-            // Pace Trend Card
-            item {
-                if (uiState.measuredPaceTrend != null) {
-                    MeasuredMetricCard(trend = uiState.measuredPaceTrend!!)
-                } else {
-                    EmptyMetricCard(title = stringResource(R.string.progress_metric_pace_title), description = stringResource(R.string.progress_track_record_speaking_practice_to_measure))
-                }
-            }
-
-            // Pause Trend Card
-            item {
-                if (uiState.measuredPauseTrend != null) {
-                    MeasuredMetricCard(trend = uiState.measuredPauseTrend!!)
-                } else {
-                    EmptyMetricCard(title = stringResource(R.string.progress_metric_pauses_title), description = stringResource(R.string.progress_track_record_speaking_practice_to_track))
-                }
-            }
-
-            // Filler Trend Card
-            item {
-                if (uiState.measuredFillerTrend != null) {
-                    MeasuredMetricCard(trend = uiState.measuredFillerTrend!!)
-                } else {
-                    EmptyMetricCard(title = stringResource(R.string.progress_metric_fillers_title), description = stringResource(R.string.progress_track_record_speaking_practice_to_track_2))
-                }
-            }
-
-                }
-                ProgressTab.SKILLS -> {
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.track_ai_title),
-                    tag = "AI MODEL OPINIONS",
-                    tagColor = MaterialTheme.colorScheme.tertiary,
-                    description = stringResource(R.string.progress_evaluated_by_local_llm_against)
+                val baseline = valueText(item.kind, item.baselineValue)
+                Text(
+                    item.current?.let { stringResource(R.string.prog_base_row, baseline, valueText(item.kind, it), targetText(item)) }
+                        ?: stringResource(R.string.prog_base_row_nodata, baseline, targetText(item)),
+                    style = MaterialTheme.typography.bodyMedium
                 )
+                PrimaryButton(stringResource(R.string.progress_open_plan), onOpenPlan)
             }
-            item {
-                AiSkillsSection(
-                    title = stringResource(R.string.progress_communication_skills_rubric_bands),
-                    skills = uiState.skills
+            state.weaknessPlan != null -> Text(stringResource(R.string.progress_nothing_open), style = MaterialTheme.typography.bodyLarge)
+            else -> {
+                Text(stringResource(R.string.progress_needs_baseline), style = MaterialTheme.typography.bodyLarge)
+                PrimaryButton(
+                    stringResource(if (state.baseline.isInProgress) R.string.progress_continue_baseline else R.string.progress_start_baseline),
+                    onOpenBaseline
                 )
-            }
-            recurringMistakeItems(uiState.recurringMistakes)
-                }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
 }
 
+/** Item 2: the four areas (AI ratings) and the measured delivery figures, each labelled. */
 @Composable
-internal fun SectionHeader(
-    title: String,
-    tag: String,
-    tagColor: Color,
-    description: String
-) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // The title wraps; the tag keeps its one line (it broke mid-word on a phone, 2026-12-06).
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Surface(
-                color = tagColor.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(4.dp)
-            ) {
-                Text(
-                    text = tag,
-                    color = tagColor,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(2.dp))
+private fun SkillOverview(state: ProgressUiState, onOpenArea: (FocusArea) -> Unit, modifier: Modifier = Modifier) {
+    VCard(modifier.fillMaxWidth()) {
         Text(
-            text = description,
+            stringResource(R.string.progress_by_area),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+        (state.overview?.combined as? CombinedProgress.Shown)?.let { combined ->
+            SourceLabel(measured = false)
+            val change = state.changes?.combined
+            Text(
+                stringResource(R.string.progress_overall_value, formatBand(combined.level)) +
+                    (change?.let { " · " + stringResource(R.string.progress_change_week, formatBandChange(it)) } ?: ""),
+                style = MaterialTheme.typography.titleSmall
+            )
+        }
+        state.overview?.areas?.forEach { area ->
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AreaRow(area, state, onOpenArea)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        MeasuredRow(R.string.progress_track_speaking_pace, state.periodPace) {
+            stringResource(R.string.wp_value_pace, it.roundToInt())
+        }
+        MeasuredRow(R.string.progress_track_filler_words, state.periodFillers) {
+            stringResource(R.string.wp_value_fillers, "%.1f".format(it))
+        }
+        if (state.recentImprovements.isNotEmpty()) {
+            Text(
+                stringResource(R.string.progress_improving_list, state.recentImprovements.joinToString { it.name }),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun AreaRow(area: AreaProgress, state: ProgressUiState, onOpenArea: (FocusArea) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val sessions = state.reviewedSessionsInPeriod[area.area] ?: 0
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = VaagmiTokens.MinTouchTarget)
+            .clickable(role = Role.Button) { onOpenArea(area.area) }
+            .padding(vertical = VaagmiTokens.Space1)
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space1)
+    ) {
+        Text(stringResource(area.area.titleRes), style = MaterialTheme.typography.titleSmall)
+        val level = area.level
+        if (level != null) {
+            SourceLabel(measured = false)
+            val change = state.changes?.byArea?.get(area.area)
+            Text(
+                stringResource(R.string.progress_area_value, formatBand(level)) + " · " +
+                    (change?.let { stringResource(R.string.progress_change_week, formatBandChange(it)) }
+                        ?: stringResource(R.string.progress_no_change)),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        } else {
+            // Absence is explained: what a rating needs, and what there is so far (Hard Rule 6).
+            Text(stringResource(R.string.progress_area_needs_reviews, area.sessionsAssessed), style = MaterialTheme.typography.bodyMedium, color = muted)
+        }
+        Text(
+            pluralStringResource(R.plurals.progress_reviewed_in_period, sessions, sessions),
+            style = MaterialTheme.typography.bodySmall,
+            color = muted
+        )
+        if (!area.enabled) Text(stringResource(R.string.progress_area_off), style = MaterialTheme.typography.bodySmall, color = muted)
+    }
+}
+
+/** The middle value of the period's recordings, so one unusual take does not stand for the period. */
+@Composable
+private fun MeasuredRow(titleRes: Int, values: List<Double>, format: @Composable (Double) -> String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space1)) {
+        Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall)
+        if (values.isEmpty()) {
+            Text(
+                stringResource(R.string.progress_no_recordings_in_period),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            SourceLabel(measured = true)
+            val sorted = values.sorted()
+            val median = (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+            Text(
+                format(median) + " · " + pluralStringResource(R.plurals.progress_median_of, values.size, values.size),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
+/** Item 3: measured values over the chosen period. AI ratings are not charted as lines. */
+@Composable
+private fun Trends(state: ProgressUiState, onSelect: (com.assistant.ui.components.Period) -> Unit, modifier: Modifier = Modifier) {
+    VCard(modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.progress_trends_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+        PeriodSelector(state.period, onSelect)
+        TrendBlock(
+            R.string.progress_track_speaking_pace,
+            state.periodPace,
+            state.targets.paceMinWpm..state.targets.paceMaxWpm,
+            decimals = 0
+        )
+        TrendBlock(
+            R.string.progress_track_filler_words,
+            state.periodFillers,
+            0.0..state.targets.fillersMaxPer100Words,
+            decimals = 1
+        )
+    }
+}
+
+@Composable
+private fun TrendBlock(titleRes: Int, values: List<Double>, target: ClosedFloatingPointRange<Double>, decimals: Int) {
+    Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall)
+    SourceLabel(measured = true)
+    if (values.isEmpty()) {
+        Text(
+            stringResource(R.string.progress_no_recordings_in_period),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        TrendChart(values, chartDescription(values.map { it.toFloat() }), target = target, decimals = decimals)
+    }
+}
+
+/** What was done, not a measure of skill (decision 29). */
+@Composable
+private fun PracticeActivity(state: ProgressUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space2)) {
+        Text(
+            stringResource(R.string.progress_activity_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-@Composable
-internal fun MeasuredMetricCard(trend: MeasuredTrend) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = stringResource(trend.metric.titleRes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.insights_label_measured),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Plain Line Chart (Objective Measured Metric)
-            LineChart(
-                points = trend.points,
-                lineColor = MaterialTheme.colorScheme.primary,
-                isDashed = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
+        PracticeStatsRow(state.practiceStats)
+        Row(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.progress_total_drills_completed), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("${state.totalExercisesCompleted}", style = MaterialTheme.typography.titleSmall)
+        }
+        if (state.totalExercisesCompleted >= 2) {
+            Text(
+                stringResource(R.string.progress_current_period_drills_previous_period, state.thisPeriodExercisesCount, state.previousPeriodExercisesCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Period Comparison: this period vs previous period
-            trend.comparison?.let { comp ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.progress_this_period_value, String.format("%.1f", comp.thisPeriodAvg), stringResource(trend.metric.unitRes)),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.progress_previous_period_value, String.format("%.1f", comp.previousPeriodAvg), stringResource(trend.metric.unitRes)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    val changeText = if (comp.percentChange >= 0) "+${String.format("%.1f", comp.percentChange)}%" else "${String.format("%.1f", comp.percentChange)}%"
-                    val changeColor = if (comp.isImproving) statusColors().good else MaterialTheme.colorScheme.error
-                    Text(
-                        text = changeText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = changeColor
-                    )
-                }
-            }
-
-            // Baseline if available
-            val baseline = trend.currentBaseline
-            if (baseline != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                val p90Part = if (baseline.p90 != null) stringResource(R.string.progress_baseline_p90, String.format("%.1f", baseline.p90)) else ""
-                Text(
-                    text = stringResource(R.string.progress_baseline_summary, String.format("%.1f", baseline.median), String.format("%.1f", baseline.iqr), p90Part),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
-    }
-}
-
-@Composable
-internal fun EmptyMetricCard(title: String, description: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-internal fun AiSkillsSection(
-    title: String,
-    skills: List<AiSkillHistory>
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.25f)
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        Icons.Default.Psychology,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.progress_ai_opinion_1_0_5),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (skills.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.progress_no_assessments_recorded_yet),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                skills.forEach { item ->
-                    val skill = item.skill
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = skill.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            if (skill.isProvisional || skill.level == null) {
-                                SuggestionChip(
-                                    onClick = {},
-                                    label = { Text(stringResource(R.string.progress_not_enough_data_obs, skill.observationCount), style = MaterialTheme.typography.labelSmall) },
-                                    colors = SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                    )
-                                )
-                            } else {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "${String.format("%.1f", skill.level)} / 5.0 (±${String.format("%.1f", skill.spread)})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    TrendIcon(skill.trend)
-                                }
-                            }
-                        }
-
-                        // Observation trend line for this skill if multiple observations exist
-                        if (item.points.size >= 2) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            LineChart(
-                                points = item.points,
-                                lineColor = MaterialTheme.colorScheme.tertiary,
-                                isDashed = true, // Dashed to visually distinguish AI opinions from measured lines
-                                minVal = 1.0f,
-                                maxVal = 5.0f,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(60.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrendIcon(trend: SkillTrend) {
-    when (trend) {
-        SkillTrend.IMPROVING -> Icon(
-            Icons.Default.TrendingUp,
-            contentDescription = stringResource(R.string.progress_improving),
-            tint = statusColors().good,
-            modifier = Modifier.size(16.dp)
-        )
-        SkillTrend.REGRESSING -> Icon(
-            Icons.Default.TrendingDown,
-            contentDescription = stringResource(R.string.profile_regressing),
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(16.dp)
-        )
-        SkillTrend.STABLE -> Icon(
-            Icons.Default.TrendingFlat,
-            contentDescription = stringResource(R.string.profile_stable),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
-        )
-        SkillTrend.INSUFFICIENT_DATA -> Unit
-    }
-}
-
-@Composable
-fun LineChart(
-    points: List<MetricPoint>,
-    lineColor: Color,
-    isDashed: Boolean = false,
-    minVal: Float? = null,
-    maxVal: Float? = null,
-    modifier: Modifier = Modifier
-) {
-    if (points.isEmpty()) return
-
-    val actualMin = minVal ?: (points.minOf { it.value } * 0.9f)
-    val actualMax = maxVal ?: (points.maxOf { it.value } * 1.1f).coerceAtLeast(actualMin + 0.1f)
-    val range = (actualMax - actualMin).coerceAtLeast(0.001f)
-
-    val summary = ChartSummary.of(points.map { it.value })
-    val description = summary?.let {
-        val direction = stringResource(
-            when (it.direction) {
-                ChartSummary.Direction.UP -> R.string.chart_direction_up
-                ChartSummary.Direction.DOWN -> R.string.chart_direction_down
-                ChartSummary.Direction.LEVEL -> R.string.chart_direction_level
-            }
-        )
-        stringResource(R.string.chart_summary, it.count, direction, "%.1f".format(it.first), "%.1f".format(it.last), "%.1f".format(it.lowest), "%.1f".format(it.highest))
-    }.orEmpty()
-
-    Box(modifier = modifier.semantics { contentDescription = description }) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val width = size.width
-            val height = size.height
-            val padding = 16f
-            val chartW = width - padding * 2
-            val chartH = height - padding * 2
-
-            // Background horizontal grid lines (top, mid, bottom)
-            val gridColor = Color.LightGray.copy(alpha = 0.5f)
-            val gridEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-            drawLine(gridColor, Offset(padding, padding), Offset(width - padding, padding), pathEffect = gridEffect)
-            drawLine(gridColor, Offset(padding, padding + chartH / 2), Offset(width - padding, padding + chartH / 2), pathEffect = gridEffect)
-            drawLine(gridColor, Offset(padding, height - padding), Offset(width - padding, height - padding), pathEffect = gridEffect)
-
-            if (points.size == 1) {
-                // Single point
-                val cx = padding + chartW / 2
-                val cy = padding + chartH * (1f - (points[0].value - actualMin) / range)
-                drawCircle(lineColor, radius = 6f, center = Offset(cx, cy))
-                return@Canvas
-            }
-
-            // Draw line
-            val path = Path()
-            val stepX = chartW / (points.size - 1)
-
-            val pointOffsets = mutableListOf<Offset>()
-
-            for (i in points.indices) {
-                val x = padding + i * stepX
-                val normalizedY = ((points[i].value - actualMin) / range).coerceIn(0f, 1f)
-                val y = padding + chartH * (1f - normalizedY)
-                val off = Offset(x, y)
-                pointOffsets.add(off)
-
-                if (i == 0) {
-                    path.moveTo(x, y)
-                } else {
-                    path.lineTo(x, y)
-                }
-            }
-
-            val stroke = if (isDashed) {
-                Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f))
-            } else {
-                Stroke(width = 3f)
-            }
-
-            drawPath(path, color = lineColor, style = stroke)
-
-            // Draw dots at points
-            for (off in pointOffsets) {
-                drawCircle(Color.White, radius = 5f, center = off)
-                drawCircle(lineColor, radius = 4f, center = off)
-            }
-        }
-    }
-}
-
-internal fun androidx.compose.foundation.lazy.LazyListScope.recurringMistakeItems(
-    mistakes: List<com.assistant.domain.learning.MemoryItem>
-) {
-    // =========================================================================
-    // PART 3: RECURRING WEAKNESSES
-    // =========================================================================
-    item {
-        SectionHeader(
-            title = stringResource(R.string.progress_recurring_weaknesses),
-            tag = "PATTERN RECOGNITION",
-            tagColor = MaterialTheme.colorScheme.secondary,
-            description = stringResource(R.string.progress_mistakes_confirmed_across_multiple_sessions)
-        )
-    }
-
-    if (mistakes.isEmpty()) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            ) {
-                Text(
-                    text = stringResource(R.string.progress_no_recurring_weaknesses_detected_or),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-        }
-    } else {
-        items(mistakes, key = { it.id }) { mistake ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = mistake.content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        mistake.skillId?.let {
-                            Text(
-                                text = stringResource(R.string.progress_target_skill, it.replace('_', ' ')),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-}
-
-@Composable
-private fun OverviewHeader(state: ProgressUiState) {
-    val combined = state.overview?.combined as? com.assistant.domain.learning.CombinedProgress.Shown
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.progress_overall_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.assistant.ui.components.BandRing(
-                label = stringResource(R.string.home_progress_overall),
-                level = combined?.level,
-                modifier = Modifier.width(150.dp),
-                size = 96.dp
-            )
-            Spacer(Modifier.width(16.dp))
-            Column {
-                val change = state.changes?.combined
-                Text(
-                    text = change?.let { stringResource(R.string.progress_change_week, com.assistant.ui.components.formatBandChange(it)) }
-                        ?: stringResource(R.string.progress_no_change),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (combined?.isProvisional == true) {
-                    Text(stringResource(R.string.home_progress_provisional), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(stringResource(R.string.progress_ai_rule), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AreaBars(state: ProgressUiState, onOpenArea: (com.assistant.domain.common.FocusArea) -> Unit) {
-    val overview = state.overview ?: return
-    Column {
-        Text(stringResource(R.string.progress_by_area), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        for (area in overview.areas) {
-            Column(Modifier.fillMaxWidth().clickable { onOpenArea(area.area) }) {
-                com.assistant.ui.components.BandBar(
-                    label = stringResource(area.area.titleRes),
-                    level = area.level,
-                    sessionCount = area.sessionsAssessed.takeIf { area.hasData },
-                    change = state.changes?.byArea?.get(area.area)
-                )
-                if (!area.enabled) {
-                    Text(stringResource(R.string.progress_area_off), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentImprovement(state: ProgressUiState) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.progress_recent_improvement), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (state.recentImprovements.isEmpty()) {
-            Text(stringResource(R.string.progress_recent_none), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        for (skill in state.recentImprovements) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = state.changes?.bySkill?.get(skill.id)?.let { com.assistant.ui.components.formatBandChange(it) }
-                        ?: stringResource(R.string.progress_improving),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = statusColors().good,
-                    modifier = Modifier.width(110.dp)
-                )
-                Text(skill.name, style = MaterialTheme.typography.bodyMedium)
+        state.exerciseAttemptsByTitle.forEach { (title, count) ->
+            Row(Modifier.fillMaxWidth()) {
+                Text(title, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text(pluralStringResource(R.plurals.progress_times, count, count), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

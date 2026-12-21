@@ -1,5 +1,6 @@
 package com.assistant.feature.recordings
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.components.formatBytes
 import com.assistant.ui.components.formatClock
 import com.assistant.ui.components.formatListDateTime
@@ -31,9 +32,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -106,7 +105,7 @@ fun RecordingStorageContent(
 
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.recordings_title),
                 onBack = onNavigateBack,
             )
@@ -120,7 +119,7 @@ fun RecordingStorageContent(
                 .readableContentWidth()
         ) {
             // Storage overview header
-            ElevatedCard(
+            FlatCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
@@ -281,7 +280,7 @@ fun RecordingCard(
     hasFeedback: Boolean = false,
     onOpenFeedback: () -> Unit = {}
 ) {
-    Card(
+    FlatCard(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {

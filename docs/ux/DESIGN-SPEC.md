@@ -1,6 +1,6 @@
 # Vaagmi design system and screen specification
 
-**Status:** the owner approved this direction on 2026-12-19, with refinements. Those refinements are part of this document. Nothing here is built yet: the app still uses the plum theme in `ui/theme/Theme.kt`.
+**Status:** the owner approved this direction on 2026-12-19, with refinements. Those refinements are part of this document. Built 2026-12-20 (PLAN.md Phase 5) and not yet seen on a device; the gaps against this text are under Known issues in PROGRESS.md.
 **Visual source of truth:** [mockups/2026-12-19-redesign-mockups.pdf](mockups/2026-12-19-redesign-mockups.pdf). It is an export of the design canvas, and every value in it is a sample.
 **Relationship to other documents:**
 - [UX-REDESIGN.md](UX-REDESIGN.md) gives the product behaviour per screen.

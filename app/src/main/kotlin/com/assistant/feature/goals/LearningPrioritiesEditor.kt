@@ -1,5 +1,6 @@
 package com.assistant.feature.goals
 
+import com.assistant.ui.components.FlatCard
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -142,7 +142,7 @@ fun LearningPrioritiesEditor(
 
 @Composable
 private fun AreaCard(area: FocusArea, enabled: Boolean, locked: Boolean, onToggle: () -> Unit) {
-    Card(
+    FlatCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !locked, role = Role.Checkbox, onClick = onToggle),

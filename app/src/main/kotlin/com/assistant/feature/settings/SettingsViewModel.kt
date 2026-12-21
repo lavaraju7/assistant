@@ -16,9 +16,8 @@ import com.assistant.domain.speech.SpeechSettingsRepository
 import com.assistant.domain.speech.metrics.FillerLexicon
 import com.assistant.domain.profile.SpeakingTargets
 import com.assistant.domain.profile.UsualSpeaking
-import com.assistant.domain.profile.UsualSpeakingRule
+import com.assistant.domain.profile.usualSpeaking
 import com.assistant.domain.speech.RecordingRepository
-import com.assistant.domain.speech.metrics.MetricConfidence
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +37,8 @@ data class SettingsUiState(
     val liveCoachLevel: LiveCoachLevel = LiveCoachLevel.GENTLE,
     val liveCoachVibration: Boolean = false,
     val themeChoice: ThemeChoice = ThemeChoice.SYSTEM,
+    /** Recording's focus mode, also switchable on the recording screen (DESIGN-SPEC.md 6.3). */
+    val focusMode: Boolean = false,
     /** The user's pace and filler targets (decision 119). */
     val speakingTargets: SpeakingTargets = SpeakingTargets.DEFAULT,
     /** The user's usual pace and filler rate, shown beside the targets; null until 5 recordings are measured. */
@@ -71,6 +72,7 @@ class SettingsViewModel @Inject constructor(
                         temperature = settings.temperature,
                         contextLength = settings.contextLength,
                         themeChoice = ProfilePreferences.themeChoice(profile.preferencesJson),
+                        focusMode = ProfilePreferences.focusMode(profile.preferencesJson),
                         speakingTargets = ProfilePreferences.speakingTargets(profile.preferencesJson)
                     )
                 }
@@ -173,6 +175,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onFocusModeChosen(on: Boolean) {
+        _uiState.update { it.copy(focusMode = on) }
+        viewModelScope.launch {
+            profileRepository.updateProfile { current ->
+                current.copy(
+                    preferencesJson = ProfilePreferences.withFocusMode(current.preferencesJson, on),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
     /** While a slider moves: shown at once, kept by [saveSpeakingTargets] when the slider is let go. */
     fun onSpeakingTargetsChanged(paceMin: Double, paceMax: Double, fillersMax: Double) {
         _uiState.update { it.copy(speakingTargets = SpeakingTargets.coerced(paceMin, paceMax, fillersMax)) }
@@ -199,12 +213,7 @@ class SettingsViewModel @Inject constructor(
         val recordings = recordingRepository ?: return
         viewModelScope.launch {
             val usual = try {
-                val measured = recordings.getAllRecordings().sortedBy { it.createdAt }.mapNotNull { item ->
-                    recordings.getSpeechReport(item.id)
-                        ?.takeIf { it.pace.confidence != MetricConfidence.LOW }
-                        ?.let { it.pace.value.overallWpm to it.fluency.value.fillersPer100Words }
-                }
-                UsualSpeakingRule.of(measured)
+                recordings.usualSpeaking()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

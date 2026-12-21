@@ -26,6 +26,10 @@ import com.assistant.domain.evaluation.SpeechFactsContext
 import com.assistant.domain.session.SessionRepository
 import com.assistant.domain.speech.RecordingRepository
 import com.assistant.domain.speech.metrics.MetricConfidence
+import com.assistant.domain.speech.metrics.SpeechReport
+import com.assistant.domain.profile.ProfilePreferences
+import com.assistant.domain.profile.SpeakingTargets
+import com.assistant.domain.profile.UserProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +60,14 @@ data class EvaluationUiState(
     val measured: SpeechFactsContext? = null,
     /** This attempt beside the last one at the same exercise (PLAN.md U3e); null until loaded or for chat. */
     val comparison: AttemptComparison? = null,
-    val feedbackQuality: EvidenceQuality = EvidenceQuality.UNRATED
+    val feedbackQuality: EvidenceQuality = EvidenceQuality.UNRATED,
+    /** The recording's full measured report, for the Measured column (DESIGN-SPEC.md 6.4); null for chat. */
+    val speechReport: SpeechReport? = null,
+    /** The user's own pace and filler targets (decision 119): only against these is a change called better or worse. */
+    val targets: SpeakingTargets = SpeakingTargets.DEFAULT,
+    /** When the recording was made and how long it is, for the header; null for chat. */
+    val recordedAtMs: Long? = null,
+    val durationMs: Long? = null
 )
 
 @HiltViewModel
@@ -68,7 +79,8 @@ class EvaluationViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val learningRepository: LearningRepository? = null,
     private val sessionRepository: SessionRepository? = null,
-    private val loadAttemptComparison: LoadAttemptComparisonUseCase? = null
+    private val loadAttemptComparison: LoadAttemptComparisonUseCase? = null,
+    private val profileRepository: UserProfileRepository? = null
 ) : ViewModel() {
 
     val recordingId: String? = savedStateHandle["recordingId"]
@@ -92,10 +104,21 @@ class EvaluationViewModel @Inject constructor(
         viewModelScope.launch {
             val activePack = coachingPackRepository.getActivePack().first()
             val packName = activePack?.name ?: "Communication Mastery"
-            val measured = recordingId?.takeIf { it.isNotBlank() }
-                ?.let { recordingRepository.getSpeechReport(it) }
-                ?.let(SpeechFactsContext::from)
-            _uiState.update { it.copy(activePackName = packName, measured = measured) }
+            val id = recordingId?.takeIf { it.isNotBlank() }
+            val report = id?.let { recordingRepository.getSpeechReport(it) }
+            val recording = id?.let { recordingRepository.getRecording(it) }
+            val targets = profileRepository?.getProfile()?.preferencesJson
+                ?.let(ProfilePreferences::speakingTargets) ?: SpeakingTargets.DEFAULT
+            _uiState.update {
+                it.copy(
+                    activePackName = packName,
+                    measured = report?.let(SpeechFactsContext::from),
+                    speechReport = report,
+                    targets = targets,
+                    recordedAtMs = recording?.createdAt,
+                    durationMs = recording?.durationMs
+                )
+            }
 
             // 1. Load the answer from storage: the route carries ids only, never the text (S9).
             // It is also the transcript shown with the feedback (PLAN.md U3d).

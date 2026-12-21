@@ -1,5 +1,8 @@
 package com.assistant.domain.profile
 
+import com.assistant.domain.speech.RecordingRepository
+import com.assistant.domain.speech.metrics.MetricConfidence
+
 /**
  * The user's own aims for pace and filler words (decision 119). The defaults are starting
  * hypotheses, not a definition of good speaking (decision 102): many clear speakers sit outside
@@ -61,3 +64,12 @@ object UsualSpeakingRule {
         return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
     }
 }
+
+/** [UsualSpeakingRule] over the stored recordings, oldest first; a low-confidence pace is left out. */
+suspend fun RecordingRepository.usualSpeaking(): UsualSpeaking? = UsualSpeakingRule.of(
+    getAllRecordings().sortedBy { it.createdAt }.mapNotNull { item ->
+        getSpeechReport(item.id)
+            ?.takeIf { it.pace.confidence != MetricConfidence.LOW }
+            ?.let { it.pace.value.overallWpm to it.fluency.value.fillersPer100Words }
+    }
+)

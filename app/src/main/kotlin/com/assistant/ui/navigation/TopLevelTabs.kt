@@ -15,12 +15,14 @@ object TopLevelTabs {
         Destinations.PROGRESS
     )
 
-    private val HOME_SCREENS = setOf(Destinations.HOME, Destinations.PLAN, Destinations.RECOMMENDATIONS)
+    private val HOME_SCREENS = setOf(Destinations.HOME, Destinations.PLAN)
     private val LEARN_SCREENS = setOf(Destinations.KNOWLEDGE, Destinations.PACKS)
     private val PRACTICE_SCREENS = setOf(
         Destinations.PRACTICE_HUB, Destinations.PRACTICE, Destinations.CHAT, Destinations.BASELINE,
         Destinations.STORIES, Destinations.STORY, Destinations.HISTORY, Destinations.RECORDINGS,
-        Destinations.REPLAY, Destinations.ANALYTICS, Destinations.EVALUATION
+        Destinations.REPLAY, Destinations.ANALYTICS, Destinations.EVALUATION,
+        // The drills list (spec 3.1); Home links to it but it belongs to Practice.
+        Destinations.RECOMMENDATIONS
     )
     private val IMPROVE_SCREENS = setOf(
         Destinations.PROGRESS, Destinations.AREA_PROGRESS, Destinations.HOW_IT_GOING,

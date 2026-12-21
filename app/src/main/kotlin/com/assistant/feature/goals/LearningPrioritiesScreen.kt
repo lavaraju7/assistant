@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.assistant.R
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 
 /** Learning priorities, opened from Profile (M10 Task 8). Closes itself once saved. */
@@ -36,7 +36,7 @@ fun LearningPrioritiesScreen(
     }
 
     Scaffold(
-        topBar = { GradientTopBar(title = stringResource(R.string.priorities_title), onBack = onNavigateBack) }
+        topBar = { ScreenTopBar(title = stringResource(R.string.priorities_title), onBack = onNavigateBack) }
     ) { innerPadding ->
         Column(
             modifier = Modifier

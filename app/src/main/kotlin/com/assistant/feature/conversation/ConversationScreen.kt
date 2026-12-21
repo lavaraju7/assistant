@@ -1,5 +1,6 @@
 package com.assistant.feature.conversation
 
+import com.assistant.ui.components.FlatCard
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +33,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +69,9 @@ import com.assistant.BuildConfig
 import com.assistant.R
 import com.assistant.domain.session.Turn
 import com.assistant.domain.session.TurnRole
+import com.assistant.ui.components.PrimaryButton
+import com.assistant.ui.components.SourceLabel
+import com.assistant.ui.components.VCard
 import com.assistant.ui.components.readableContentWidth
 
 @Composable
@@ -78,6 +80,7 @@ fun ConversationScreen(
     onNavigateBack: () -> Unit,
     onNavigateToModels: () -> Unit,
     onNavigateToEvaluation: (turnId: String) -> Unit = {},
+    onPractise: (exerciseId: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -92,6 +95,9 @@ fun ConversationScreen(
         onNavigateBack = onNavigateBack,
         onNavigateToModels = onNavigateToModels,
         onNavigateToEvaluation = onNavigateToEvaluation,
+        onShowSummary = viewModel::showSummary,
+        onHideSummary = viewModel::hideSummary,
+        onPractise = onPractise,
         modifier = modifier
     )
 }
@@ -109,6 +115,9 @@ fun ConversationContent(
     onNavigateBack: () -> Unit,
     onNavigateToModels: () -> Unit,
     onNavigateToEvaluation: (turnId: String) -> Unit = {},
+    onShowSummary: () -> Unit = {},
+    onHideSummary: () -> Unit = {},
+    onPractise: (exerciseId: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var inputText by remember { mutableStateOf("") }
@@ -122,14 +131,34 @@ fun ConversationContent(
         }
     }
 
+    uiState.summary?.let { summary ->
+        ChatSummaryDialog(
+            summary = summary,
+            onDismiss = onHideSummary,
+            onNewChat = {
+                inputText = ""
+                onHideSummary()
+                onNewChat()
+            },
+            onPractise = { exerciseId ->
+                onHideSummary()
+                onPractise(exerciseId)
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.chat_title),
                 subtitle = uiState.activeModelName,
-                brush = com.assistant.ui.theme.AssistantGradients.accent,
                 onBack = onNavigateBack,
                 actions = {
+                    if (uiState.turns.any { it.role == TurnRole.USER } && !uiState.isGenerating) {
+                        androidx.compose.material3.TextButton(onClick = onShowSummary) {
+                            Text(stringResource(R.string.chat_summary_action))
+                        }
+                    }
                     // New Chat Button
                     IconButton(
                         onClick = {
@@ -137,13 +166,13 @@ fun ConversationContent(
                             onNewChat()
                         }
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.chat_btn_new), tint = androidx.compose.ui.graphics.Color.White)
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.chat_btn_new))
                     }
 
                     // Debug-build-only Prompt Viewer (M3 Task 6)
                     if (BuildConfig.DEBUG) {
                         IconButton(onClick = onShowDebugPrompt) {
-                            Icon(Icons.Default.BugReport, contentDescription = stringResource(R.string.chat_debug_prompt), tint = androidx.compose.ui.graphics.Color.White)
+                            Icon(Icons.Default.BugReport, contentDescription = stringResource(R.string.chat_debug_prompt))
                         }
                     }
                 },
@@ -151,7 +180,7 @@ fun ConversationContent(
         },
         bottomBar = {
             if (uiState.isReadOnly) {
-                Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = stringResource(R.string.conversation_read_only),
                         style = MaterialTheme.typography.bodyMedium,
@@ -181,53 +210,26 @@ fun ConversationContent(
                 .padding(innerPadding)
                 .readableContentWidth()
         ) {
-            // Error State: No Model Installed (M3 Task 5)
+            // The situation, said once above the turns (DESIGN-SPEC.md 6.6).
+            Text(
+                text = stringResource(R.string.chat_situation),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+
+            // Without a chat model nothing can be said here, so the one action is to set it up.
             if (!uiState.hasChatModel) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.chat_no_model_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.chat_no_model_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = onNavigateToModels,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Text(stringResource(R.string.chat_btn_manage_models))
-                        }
-                    }
+                VCard(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(stringResource(R.string.chat_no_model_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.chat_no_model_desc), style = MaterialTheme.typography.bodyMedium)
+                    PrimaryButton(stringResource(R.string.ds_models_set_up), onNavigateToModels)
                 }
             }
 
             // Error Banner during generation (M3 Task 5)
             uiState.error?.let { errorMsg ->
-                Card(
+                FlatCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -388,36 +390,29 @@ fun TurnBubble(
                 bottomStart = if (isUser) 16.dp else 4.dp,
                 bottomEnd = if (isUser) 4.dp else 16.dp
             ),
-            color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            color = if (isUser) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+            border = if (isUser) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Text(
                 // Model replies are formatted (bold, bullets, maths symbols); the user's text is shown as typed.
                 text = if (isUser) androidx.compose.ui.text.AnnotatedString(turn.text) else com.assistant.ui.text.ChatMarkdown.format(turn.text),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
 
         // User turn communication evaluation action (M5 Task 3)
         if (isUser) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.widthIn(max = 300.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(
-                    onClick = onEvaluate,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                    modifier = Modifier.height(24.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.conversation_action_evaluate),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+            // What a rating would be is said before asking for one (hard rule 5).
+            TextButton(onClick = onEvaluate) {
+                Text(
+                    text = stringResource(R.string.conversation_action_evaluate),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                SourceLabel(measured = false)
             }
         }
 
@@ -562,7 +557,7 @@ fun ConversationInputBar(
     hasModel: Boolean
 ) {
     Surface(
-        tonalElevation = 3.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
         // The surface runs behind the gesture bar; the controls sit above it.

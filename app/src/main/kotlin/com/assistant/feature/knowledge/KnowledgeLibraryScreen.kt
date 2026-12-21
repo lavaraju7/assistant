@@ -1,5 +1,7 @@
 package com.assistant.feature.knowledge
 
+import com.assistant.ui.components.FlatCard
+import com.assistant.ui.components.EmptyStatePanel
 import com.assistant.ui.asString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -31,7 +33,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,7 +41,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import com.assistant.domain.speech.DictationFit
 import com.assistant.ui.components.DictationMic
@@ -84,7 +84,9 @@ private fun queryFileName(context: Context, uri: Uri): String {
 @Composable
 fun KnowledgeLibraryScreen(
     viewModel: KnowledgeLibraryViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPacks: () -> Unit = {},
+    onPractise: (topic: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -144,20 +146,25 @@ fun KnowledgeLibraryScreen(
     if (uiState.openedDocumentId != null) {
         PassageViewerDialog(
             chunks = uiState.openedDocumentChunks,
+            documentTitle = uiState.documents.firstOrNull { it.id == uiState.openedDocumentId }?.title.orEmpty(),
+            onPractise = onPractise,
             onDismiss = { viewModel.closeDocument() }
         )
     }
 
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 // A bottom-bar tab: no back arrow (found on device, M11 Task 11).
                 title = androidx.compose.ui.res.stringResource(com.assistant.R.string.library_title),
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { filePickerLauncher.launch(arrayOf("*/*")) }) {
-                Icon(Icons.Default.FileOpen, contentDescription = stringResource(R.string.library_import_a_document))
+            // The empty state has its own Import button, so the floating one waits for a first document.
+            if (uiState.documents.isNotEmpty()) {
+                FloatingActionButton(onClick = { filePickerLauncher.launch(arrayOf("*/*")) }) {
+                    Icon(Icons.Default.FileOpen, contentDescription = stringResource(R.string.library_import_a_document))
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -180,15 +187,20 @@ fun KnowledgeLibraryScreen(
                 viewModel.closeFolder()
             }
             if (uiState.showFolders) {
-                if (uiState.documents.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.library_no_documents_imported_yet_tap),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (uiState.documents.isEmpty()) {
+                        item {
+                            EmptyStatePanel(
+                                title = stringResource(R.string.library_empty_title),
+                                body = stringResource(R.string.library_empty_body),
+                                actionLabel = stringResource(R.string.library_import_2),
+                                onAction = { filePickerLauncher.launch(arrayOf("*/*")) }
+                            )
+                            TextButton(onClick = onOpenPacks, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.library_see_packs))
+                            }
+                        }
+                    }
                     items(uiState.folders, key = { it.category }) { folder ->
                         FolderRow(folder = folder, onOpen = { viewModel.openFolder(folder.category) })
                     }
@@ -244,7 +256,7 @@ private fun DocumentCard(
     onReindex: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(document.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(4.dp))
@@ -325,7 +337,7 @@ private fun CategoryPickerDialog(
                 Text(stringResource(R.string.library_category), style = MaterialTheme.typography.labelMedium)
                 Spacer(modifier = Modifier.height(4.dp))
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedCard(modifier = Modifier.fillMaxWidth().clickable { expanded = true }) {
+                    FlatCard(modifier = Modifier.fillMaxWidth().clickable { expanded = true }) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -356,7 +368,12 @@ private fun CategoryPickerDialog(
 }
 
 @Composable
-private fun PassageViewerDialog(chunks: List<com.assistant.domain.knowledge.DocumentChunk>, onDismiss: () -> Unit) {
+private fun PassageViewerDialog(
+    chunks: List<com.assistant.domain.knowledge.DocumentChunk>,
+    documentTitle: String,
+    onPractise: (topic: String) -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.library_indexed_passages)) },
@@ -373,6 +390,9 @@ private fun PassageViewerDialog(chunks: List<com.assistant.domain.knowledge.Docu
                             ).joinToString(" · ").ifBlank { "Passage ${chunk.index + 1}" }
                             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             Text(chunk.text, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { onPractise(chunk.sectionTitle?.takeIf(String::isNotBlank) ?: documentTitle) }) {
+                                Text(stringResource(R.string.library_practise_with_this))
+                            }
                         }
                     }
                 }
@@ -390,7 +410,7 @@ private fun folderTitle(category: String): String =
 
 @Composable
 private fun FolderRow(folder: LibraryFolder, onOpen: () -> Unit) {
-    Card(
+    FlatCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen)
@@ -402,7 +422,7 @@ private fun FolderRow(folder: LibraryFolder, onOpen: () -> Unit) {
             Icon(
                 Icons.Default.Folder,
                 contentDescription = null,
-                tint = androidx.compose.ui.graphics.Color(0xFFF08A6B)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {

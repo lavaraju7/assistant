@@ -1,5 +1,6 @@
 package com.assistant.feature.analytics
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.components.formatClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -135,7 +135,7 @@ private fun DetailCard(
     modifier: Modifier,
     content: @Composable () -> Unit
 ) {
-    ElevatedCard(modifier = modifier.fillMaxWidth()) {
+    FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

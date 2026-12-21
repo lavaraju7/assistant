@@ -356,7 +356,7 @@ class ProgressViewModelTest {
         assertEquals(3, stats.sessionsThisWeek)
     }
 
-    // --- M11 Task 4: tabs, overview, changes ---
+    // --- M11 Task 4: overview, changes ---
 
     @Test
     fun testEmptyStateShowsOverviewWithNothingMeasured() = runTest(testDispatcher) {
@@ -364,7 +364,7 @@ class ProgressViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals(ProgressTab.OVERVIEW, state.selectedTab)
+        assertTrue(state.isEmpty)
         assertEquals(com.assistant.domain.learning.CombinedProgress.Hidden, state.overview!!.combined)
         assertNull(state.overview!!.forArea(com.assistant.domain.common.FocusArea.CLARITY_STRUCTURE).level)
         assertNull(state.changes!!.combined)
@@ -409,29 +409,26 @@ class ProgressViewModelTest {
     }
 
     @Test
-    fun testSelectingATabKeepsItAcrossRecomputes() = runTest(testDispatcher) {
+    fun testSelectingAPeriodKeepsItAcrossRecomputes() = runTest(testDispatcher) {
         viewModel = ProgressViewModel(recordingRepository, learningRepository)
         advanceUntilIdle()
-        viewModel.selectTab(ProgressTab.SKILLS)
+        viewModel.selectPeriod(com.assistant.ui.components.Period.WEEK)
         learningRepository.attemptsState.value = listOf(ExerciseAttempt("a", "explain_60s", completedAt = 1))
         advanceUntilIdle()
-        assertEquals(ProgressTab.SKILLS, viewModel.uiState.value.selectedTab)
+        assertEquals(com.assistant.ui.components.Period.WEEK, viewModel.uiState.value.period)
     }
 
     // --- M11 Task 5: area screen ---
 
     @Test
-    fun testAreaTabIsIndependentOfTheDashboardTabAndSurvivesRecomputes() = runTest(testDispatcher) {
+    fun testAreaTabSurvivesRecomputes() = runTest(testDispatcher) {
         viewModel = ProgressViewModel(recordingRepository, learningRepository)
         advanceUntilIdle()
-        viewModel.selectTab(ProgressTab.SPEECH)
         viewModel.selectAreaTab(AreaTab.SKILLS)
         learningRepository.attemptsState.value = listOf(ExerciseAttempt("a", "explain_60s", completedAt = 1))
         advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(AreaTab.SKILLS, state.selectedAreaTab)
-        assertEquals(ProgressTab.SPEECH, state.selectedTab)
+        assertEquals(AreaTab.SKILLS, viewModel.uiState.value.selectedAreaTab)
     }
 
     @Test

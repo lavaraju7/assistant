@@ -62,6 +62,9 @@ interface RecordingRepository {
      */
     suspend fun getAllSpeechReports(): List<SpeechReport> = emptyList()
 
+    /** Every speech report with the time it was made, oldest first, for trends over a period. */
+    suspend fun getDatedSpeechReports(): List<DatedSpeechReport> = emptyList()
+
     /**
      * Observe speech report for a recording.
      */
@@ -83,3 +86,6 @@ interface RecordingRepository {
      */
     suspend fun enforceRetentionPolicy(currentTimeMs: Long = System.currentTimeMillis()): Int
 }
+
+/** A speech report and when it was made (epoch ms). */
+data class DatedSpeechReport(val createdAt: Long, val report: SpeechReport)

@@ -1,5 +1,6 @@
 package com.assistant.feature.practice
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.asString
 import com.assistant.ui.components.formatClock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,17 +57,14 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -97,6 +95,39 @@ import com.assistant.domain.practice.PracticeExercise
 import com.assistant.domain.speech.PlaybackState
 import com.assistant.domain.speech.PlaybackStatus
 import com.assistant.ui.components.readableContentWidth
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.CenterFocusWeak
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.assistant.ui.components.CardTint
+import com.assistant.ui.components.Evidence
+import com.assistant.ui.components.EvidenceLabel
+import com.assistant.ui.components.MicActivityDot
+import com.assistant.ui.components.Overline
+import com.assistant.ui.components.PrimaryButton
+import com.assistant.ui.components.RecState
+import com.assistant.ui.components.RecordingControls
+import com.assistant.ui.components.SecondaryButton
+import com.assistant.ui.components.VCard
+import com.assistant.ui.components.Waveform
+import com.assistant.ui.components.formatClock
+import com.assistant.ui.components.rememberAnimationsEnabled
+import com.assistant.ui.theme.MetricTextStyle
+import com.assistant.ui.theme.VaagmiTokens
+import androidx.compose.foundation.layout.fillMaxHeight
 
 @Composable
 fun PracticeScreen(
@@ -188,6 +219,7 @@ fun PracticeScreen(
         onSeekAudio = { viewModel.seekAudio(it) },
         onStopAudio = { viewModel.stopAudio() },
         onAnalyzeRecording = { viewModel.analyzeRecording(onNavigateToAnalytics) },
+        onFocusModeChange = { viewModel.setFocusMode(it) },
         modifier = modifier
     )
 }
@@ -196,7 +228,7 @@ fun PracticeScreen(
 @Composable
 fun PracticeContent(
     uiState: PracticeUiState,
-    /** Read lazily, inside [LiveAudioMeter] only (O7). */
+    /** Read lazily, inside [LiveWaveform] only (O7). */
     levelMeter: () -> LevelMeterState = { LevelMeterState() },
     onNavigateBack: () -> Unit,
     onRecord: () -> Unit,
@@ -218,6 +250,7 @@ fun PracticeContent(
     onConfirmRetake: () -> Unit = {},
     onCancelRetake: () -> Unit = {},
     onLeave: () -> Unit = {},
+    onFocusModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Leaving mid-recording, or with a take not yet analysed, asks first (PLAN.md U2e-2).
@@ -258,333 +291,120 @@ fun PracticeContent(
         )
     }
     var showExercisePicker by remember { mutableStateOf(false) }
+    var showNextInfo by remember { mutableStateOf(false) }
+
+    // Window width decides the layout (DESIGN-SPEC.md 2.5): a side panel from 600 dp, unless focus mode hides it.
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val expanded = configuration.screenWidthDp >= 600
+    val landscapePhone = !expanded && configuration.screenHeightDp < 480
+    val showSidePanel = expanded && !uiState.focusMode
+    val recState = uiState.recState
 
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
-                title = stringResource(R.string.practice_title),
-                onBack = { if (needsLeaveGuard) showLeaveDialog = true else onNavigateBack() },
+            TopAppBar(
+                title = { Text(stringResource(R.string.practice_title), style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = { if (needsLeaveGuard) showLeaveDialog = true else onNavigateBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.components_back))
+                    }
+                },
                 actions = {
-                    com.assistant.ui.components.PillChip(
-                        text = stringResource(R.string.offline_badge),
-                        containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
-                        contentColor = androidx.compose.ui.graphics.Color.White,
-                    )
-                }
+                    // The side panel's text is behind an "i" whenever the panel itself is not shown.
+                    if (!showSidePanel) {
+                        IconButton(onClick = { showNextInfo = true }) {
+                            Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.rec_next_title))
+                        }
+                    }
+                    FocusModeToggle(on = uiState.focusMode, onChange = onFocusModeChange)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .readableContentWidth()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = VaagmiTokens.Space4),
+            horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space6)
         ) {
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Before recording, say plainly that there will be no transcript (U0 finding 2).
-            if (uiState.speechModelMissing && uiState.recordingState == RecordingState.IDLE) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.practice_no_speech_model),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(16.dp)
+            Column(Modifier.weight(if (showSidePanel) 0.65f else 1f).fillMaxHeight()) {
+                val controls: @Composable (Boolean) -> Unit = { vertical ->
+                    // Stopped shows only its "Saved" label: no control, the take is handled above.
+                    if (recState != null) {
+                        RecordingControls(
+                            state = recState,
+                            onStart = onRecord,
+                            onStop = onStop,
+                            onPause = onPause,
+                            onResume = onResume,
+                            vertical = vertical,
+                            modifier = Modifier.padding(vertical = VaagmiTokens.Space4)
+                        )
+                    }
+                }
+                if (landscapePhone) {
+                    // A landscape phone keeps the controls in a column on the right (DESIGN-SPEC.md 6.3).
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        RecordingMain(
+                            uiState = uiState,
+                            levelMeter = levelMeter,
+                            collapsiblePrompt = true,
+                            onShowExercisePicker = { showExercisePicker = true },
+                            onGrantPermission = onGrantPermission,
+                            onOpenSettings = onOpenSettings,
+                            onDismissError = onDismissError,
+                            onPlayAudio = onPlayAudio,
+                            onPauseAudio = onPauseAudio,
+                            onSeekAudio = onSeekAudio,
+                            onStopAudio = onStopAudio,
+                            onAnalyzeRecording = onAnalyzeRecording,
+                            onReset = onReset,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        controls(true)
+                    }
+                } else {
+                    RecordingMain(
+                        uiState = uiState,
+                        levelMeter = levelMeter,
+                        collapsiblePrompt = !expanded,
+                        onShowExercisePicker = { showExercisePicker = true },
+                        onGrantPermission = onGrantPermission,
+                        onOpenSettings = onOpenSettings,
+                        onDismissError = onDismissError,
+                        onPlayAudio = onPlayAudio,
+                        onPauseAudio = onPauseAudio,
+                        onSeekAudio = onSeekAudio,
+                        onStopAudio = onStopAudio,
+                        onAnalyzeRecording = onAnalyzeRecording,
+                        onReset = onReset,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
+                    // Pinned below the scrolling part, centred, within reach of a thumb; a nudge never covers them.
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { controls(false) }
                 }
             }
-
-            // Error Banner
-            if (uiState.errorMessage != null) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = uiState.errorMessage?.asString().orEmpty(),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onDismissError) {
-                            Text(stringResource(R.string.btn_dismiss), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            }
-
-            // Permission Rationale Card
-            if (uiState.showPermissionRationale && !uiState.hasAudioPermission) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Mic,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.practice_permission_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.practice_permission_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onGrantPermission) {
-                                Text(stringResource(R.string.practice_permission_grant))
-                            }
-                            OutlinedButton(onClick = onOpenSettings) {
-                                Text(stringResource(R.string.practice_permission_settings))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Exercise chip and question card (M11 Task 8, SPEC.md S3). One prompt per drill (decision 33).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                com.assistant.ui.components.PillChip(
-                    text = uiState.selectedExercise.title,
-                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                    contentColor = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                // A baseline task or a story telling is fixed: changing it would break its link.
-                if (uiState.canChangeExercise) {
-                    TextButton(onClick = { showExercisePicker = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.practice_change_exercise))
-                    }
-                }
-            }
-
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
+            if (showSidePanel) {
+                WhatHappensNextPanel(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    uiState.storyTitle?.let { title ->
-                        Text(
-                            text = stringResource(R.string.practice_story_label, title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-                    Text(
-                        text = uiState.selectedExercise.prompt,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = uiState.selectedExercise.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-            }
-
-            // Main Active Recording Display (Timer & Visualizer)
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                        .weight(0.35f)
+                        .padding(top = VaagmiTokens.Space4)
                 )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Status Pill
-                    RecordingStatusPill(state = uiState.recordingState)
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Large Timer Display
-                    val formattedElapsed = formatClock(uiState.elapsedSeconds * 1000L)
-                    val targetSec = uiState.selectedExercise.targetDurationSec
-                    val timerDisplay = if (targetSec != null) {
-                        "$formattedElapsed / ${formatClock(targetSec * 1000L)}"
-                    } else {
-                        formattedElapsed
-                    }
-
-                    Text(
-                        text = timerDisplay,
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    // Target progress bar
-                    if (targetSec != null && targetSec > 0) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val progress = (uiState.elapsedSeconds.toFloat() / targetSec.toFloat()).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth(0.7f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                            color = if (progress >= 1f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Live Level Meter & Waveform
-                    LiveAudioMeter(
-                        recordingState = uiState.recordingState,
-                        level = levelMeter
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Live coach nudge (P2.3)
-                    LiveNudgeArea(
-                        isRecording = uiState.recordingState == RecordingState.RECORDING ||
-                            uiState.recordingState == RecordingState.PAUSED,
-                        nudge = uiState.activeNudge,
-                        vibrate = uiState.vibrateOnNudge,
-                        needsVadModel = uiState.liveCoachNeedsVadModel
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Controls
-                    RecordingControls(
-                        state = uiState.recordingState,
-                        onRecord = onRecord,
-                        onPause = onPause,
-                        onResume = onResume,
-                        onStop = onStop,
-                        onReset = onReset
-                    )
-
-                    // Stopped / Result info
-                    if (uiState.recordingState == RecordingState.STOPPED) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.practice_recorded_summary,
-                                    uiState.lastRecordingDurationMs / 1000L
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        PlaybackCard(
-                            playbackState = uiState.playbackState,
-                            onPlay = onPlayAudio,
-                            onPause = onPauseAudio,
-                            onSeek = onSeekAudio,
-                            onStop = onStopAudio
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onAnalyzeRecording,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !uiState.isAnalyzing
-                        ) {
-                            if (uiState.isAnalyzing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.practice_analyzing))
-                            } else {
-                                Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.analytics_btn_view_analytics))
-                            }
-                        }
-
-                        // Each step while it runs, and which one failed afterwards (PLAN.md U2b).
-                        val stages = uiState.analysisStages
-                        if (stages != null && (uiState.isAnalyzing || stages.failedStage != null)) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            com.assistant.ui.components.ProcessingStagesCard(
-                                title = stringResource(R.string.stage_speech_title),
-                                progress = stages
-                            )
-                        }
-                    }
-                }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showNextInfo) {
+        AlertDialog(
+            onDismissRequest = { showNextInfo = false },
+            title = { Text(stringResource(R.string.rec_next_title)) },
+            text = { WhatHappensNextText() },
+            confirmButton = { TextButton(onClick = { showNextInfo = false }) { Text(stringResource(R.string.rec_close)) } }
+        )
     }
 
     // Consent Dialog
@@ -609,273 +429,330 @@ fun PracticeContent(
     }
 }
 
+/** Test tag of the focus-mode switch in the header. */
+const val FOCUS_MODE_TOGGLE_TAG = "focus_mode_toggle"
+
+/** The header switch for focus mode (DESIGN-SPEC.md 6.3), announced as a switch with its state. */
 @Composable
-fun RecordingStatusPill(state: RecordingState) {
-    // Only the recording dot pulses; an idle screen must not redraw every frame.
-    val pulseAlpha = if (state == RecordingState.RECORDING) {
-        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-        val animated by infiniteTransition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulseAlpha"
-        )
-        animated
-    } else {
-        1f
-    }
-
-    val (bg, textColor, label, dotColor) = when (state) {
-        RecordingState.RECORDING -> Quad(
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer,
-            stringResource(R.string.practice_status_recording),
-            Color.Red.copy(alpha = pulseAlpha)
-        )
-        RecordingState.PAUSED -> Quad(
-            MaterialTheme.colorScheme.tertiaryContainer,
-            MaterialTheme.colorScheme.onTertiaryContainer,
-            stringResource(R.string.practice_status_paused),
-            MaterialTheme.colorScheme.tertiary
-        )
-        RecordingState.STOPPED -> Quad(
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.onSecondaryContainer,
-            stringResource(R.string.practice_status_stopped),
-            MaterialTheme.colorScheme.secondary
-        )
-        RecordingState.IDLE, RecordingState.ERROR -> Quad(
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            stringResource(R.string.practice_status_ready),
-            MaterialTheme.colorScheme.outline
-        )
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+private fun FocusModeToggle(on: Boolean, onChange: (Boolean) -> Unit) {
+    val label = stringResource(R.string.rec_focus_mode)
+    val stateText = stringResource(if (on) R.string.rec_focus_on else R.string.rec_focus_off)
+    IconToggleButton(
+        checked = on,
+        onCheckedChange = onChange,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag(FOCUS_MODE_TOGGLE_TAG)
+            .semantics { stateDescription = stateText }
     ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(dotColor)
+        Icon(
+            if (on) Icons.Filled.CenterFocusStrong else Icons.Outlined.CenterFocusWeak,
+            contentDescription = label,
+            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = textColor
-        )
-    }
-}
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
-
-@Composable
-fun LiveAudioMeter(
-    recordingState: RecordingState,
-    level: () -> LevelMeterState
-) {
-    val (liveRmsDbfs, normalizedLevel, recentAmplitudes) = level()
-    val isActive = recordingState == RecordingState.RECORDING || recordingState == RecordingState.PAUSED
-    val animatedLevel by animateFloatAsState(
-        targetValue = if (isActive) normalizedLevel else 0f,
-        animationSpec = tween(durationMillis = 80),
-        label = "levelAnim"
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // dBFS Text Readout
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.practice_input_level),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = if (isActive && liveRmsDbfs > -90.0) {
-                    String.format("%.1f dBFS", liveRmsDbfs)
-                } else {
-                    "-- dBFS"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = if (liveRmsDbfs > -3.0) Color.Red else MaterialTheme.colorScheme.primary
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Level Meter Bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            val barColor = when {
-                liveRmsDbfs > -3.0 -> Color.Red
-                liveRmsDbfs > -12.0 -> Color(0xFFF57F17) // Amber/Yellow
-                else -> MaterialTheme.colorScheme.primary
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedLevel.coerceIn(0f, 1f))
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(barColor)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Live Waveform visualizer (30 bars)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val totalBars = 30
-            val paddedAmplitudes = if (recentAmplitudes.size < totalBars) {
-                List(totalBars - recentAmplitudes.size) { 0.05f } + recentAmplitudes
-            } else {
-                recentAmplitudes.takeLast(totalBars)
-            }
-
-            paddedAmplitudes.forEach { amp ->
-                val barHeight = if (isActive) {
-                    (44.dp * amp.coerceIn(0.05f, 1f)).coerceAtLeast(4.dp)
-                } else {
-                    4.dp
-                }
-
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height(barHeight)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        )
-                )
-            }
-        }
     }
 }
 
 /**
- * Restart, record and done as round buttons (M11 Task 8, SPEC.md S3). Each keeps a short label
- * underneath for clarity and accessibility. The mockup's notes button has no existing feature, so
- * the right slot is Done (stop); no new feature is added.
+ * Everything above the controls, in the order of DESIGN-SPEC.md 6.3: prompt and focus, timer and
+ * mic indicator, waveform, the coaching slot; after a stop, the saved take and what to do with it.
  */
 @Composable
-fun RecordingControls(
-    state: RecordingState,
-    onRecord: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onStop: () -> Unit,
-    onReset: () -> Unit
+private fun RecordingMain(
+    uiState: PracticeUiState,
+    levelMeter: () -> LevelMeterState,
+    collapsiblePrompt: Boolean,
+    onShowExercisePicker: () -> Unit,
+    onGrantPermission: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onDismissError: () -> Unit,
+    onPlayAudio: () -> Unit,
+    onPauseAudio: () -> Unit,
+    onSeekAudio: (Long) -> Unit,
+    onStopAudio: () -> Unit,
+    onAnalyzeRecording: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val canRestart = state == RecordingState.STOPPED || state == RecordingState.ERROR
-    val canStop = state == RecordingState.RECORDING || state == RecordingState.PAUSED
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+    val recState = uiState.recState
+    val takeUnderWay = recState == RecState.RECORDING || recState == RecState.PAUSED || recState == RecState.STOPPING
+    Column(
+        modifier = modifier
+            .readableContentWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = VaagmiTokens.Space2, bottom = VaagmiTokens.Space4),
+        verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space4)
     ) {
-        RoundControl(
-            icon = Icons.Default.Refresh,
-            label = stringResource(R.string.practice_btn_reset),
-            enabled = canRestart,
-            onClick = onReset,
-            size = 56.dp
-        )
-        when (state) {
-            RecordingState.RECORDING -> RoundControl(Icons.Default.Pause, stringResource(R.string.practice_btn_pause), true, onPause, 84.dp, primary = true)
-            RecordingState.PAUSED -> RoundControl(Icons.Default.PlayArrow, stringResource(R.string.practice_btn_resume), true, onResume, 84.dp, primary = true)
-            RecordingState.IDLE -> RoundControl(Icons.Default.Mic, stringResource(R.string.practice_btn_record), true, onRecord, 84.dp, primary = true)
-            // After a recording, start again from the restart button so the take is not lost by accident.
-            RecordingState.STOPPED, RecordingState.ERROR ->
-                RoundControl(Icons.Default.Mic, stringResource(R.string.practice_btn_record), false, onRecord, 84.dp, primary = true)
+        // Before recording, say plainly that there will be no transcript (U0 finding 2).
+        if (uiState.speechModelMissing && uiState.recordingState == RecordingState.IDLE) {
+            VCard(Modifier.fillMaxWidth(), compact = true) {
+                Text(stringResource(R.string.practice_no_speech_model), style = MaterialTheme.typography.bodyMedium)
+            }
         }
-        RoundControl(
-            icon = Icons.Default.Stop,
-            label = stringResource(R.string.practice_btn_stop),
-            enabled = canStop,
-            onClick = onStop,
-            size = 56.dp
+
+        // Errors keep the status palette (DESIGN-SPEC.md section 8).
+        if (uiState.errorMessage != null) {
+            FlatCard(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(VaagmiTokens.Space4),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.width(VaagmiTokens.Space3))
+                    Text(
+                        text = uiState.errorMessage.asString(),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismissError) {
+                        Text(stringResource(R.string.btn_dismiss), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        if (uiState.showPermissionRationale && !uiState.hasAudioPermission) {
+            VCard(Modifier.fillMaxWidth(), tint = CardTint.TEAL) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Mic, contentDescription = null)
+                    Spacer(modifier = Modifier.width(VaagmiTokens.Space2))
+                    Text(stringResource(R.string.practice_permission_title), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(stringResource(R.string.practice_permission_desc), style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space2)) {
+                    PrimaryButton(stringResource(R.string.practice_permission_grant), onGrantPermission)
+                    SecondaryButton(stringResource(R.string.practice_permission_settings), onOpenSettings)
+                }
+            }
+        }
+
+        // 1. Prompt and focus. One prompt per drill (decision 33).
+        PromptCard(
+            uiState = uiState,
+            collapsible = collapsiblePrompt && takeUnderWay,
+            onShowExercisePicker = onShowExercisePicker
         )
+
+        if (recState != null && recState != RecState.STOPPED) {
+            // 2. Timer and mic indicator.
+            RecordingTimer(uiState = uiState, recState = recState)
+            // 3. Waveform. Read at frame rate inside its own composable only (O7).
+            LiveWaveform(recState = recState, level = levelMeter)
+            // 4. The coaching slot, quieter than the controls; none in focus mode.
+            if (!uiState.focusMode) {
+                LiveNudgeArea(
+                    isRecording = recState == RecState.RECORDING || recState == RecState.PAUSED,
+                    nudge = uiState.activeNudge,
+                    vibrate = uiState.vibrateOnNudge,
+                    needsVadModel = uiState.liveCoachNeedsVadModel
+                )
+            }
+        }
+
+        if (uiState.recordingState == RecordingState.STOPPED) {
+            VCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(VaagmiTokens.IconInline)
+                    )
+                    Spacer(modifier = Modifier.width(VaagmiTokens.Space2))
+                    Text(
+                        text = stringResource(R.string.practice_recorded_summary, uiState.lastRecordingDurationMs / 1000L),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+                PlaybackCard(
+                    playbackState = uiState.playbackState,
+                    onPlay = onPlayAudio,
+                    onPause = onPauseAudio,
+                    onSeek = onSeekAudio,
+                    onStop = onStopAudio
+                )
+                PrimaryButton(
+                    text = stringResource(if (uiState.isAnalyzing) R.string.practice_analyzing else R.string.analytics_btn_view_analytics),
+                    onClick = onAnalyzeRecording,
+                    icon = Icons.Default.Speed,
+                    busy = uiState.isAnalyzing,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.practice_btn_reset),
+                    onClick = onReset,
+                    icon = Icons.Default.Refresh,
+                    enabled = !uiState.isAnalyzing,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // Each step while it runs, and which one failed afterwards (PLAN.md U2b).
+                val stages = uiState.analysisStages
+                if (stages != null && (uiState.isAnalyzing || stages.failedStage != null)) {
+                    com.assistant.ui.components.ProcessingStagesCard(
+                        title = stringResource(R.string.stage_speech_title),
+                        progress = stages
+                    )
+                }
+            }
+        }
+
+        // After an error there is no take: start again from here.
+        if (uiState.recordingState == RecordingState.ERROR) {
+            SecondaryButton(
+                text = stringResource(R.string.practice_btn_reset),
+                onClick = onReset,
+                icon = Icons.Default.Refresh,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** The exercise, its prompt and its focus line. Once a take is under way on a phone, the prompt folds to one line. */
+@Composable
+private fun PromptCard(
+    uiState: PracticeUiState,
+    collapsible: Boolean,
+    onShowExercisePicker: () -> Unit
+) {
+    var expandedPrompt by rememberSaveable { mutableStateOf(false) }
+    val folded = collapsible && !expandedPrompt
+    VCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Overline(
+                text = uiState.storyTitle?.let { stringResource(R.string.practice_story_label, it) }
+                    ?: uiState.topic?.let { stringResource(R.string.practice_topic_label, it) }
+                    ?: uiState.selectedExercise.title,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            // A baseline task or a story telling is fixed: changing it would break its link.
+            if (uiState.canChangeExercise) {
+                TextButton(onClick = onShowExercisePicker) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(VaagmiTokens.IconSmall))
+                    Spacer(modifier = Modifier.width(VaagmiTokens.Space1))
+                    Text(stringResource(R.string.practice_change_exercise), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                text = uiState.selectedExercise.prompt,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = if (folded) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (collapsible) {
+                IconButton(onClick = { expandedPrompt = !expandedPrompt }) {
+                    Icon(
+                        if (folded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                        contentDescription = stringResource(if (folded) R.string.rec_prompt_more else R.string.rec_prompt_less)
+                    )
+                }
+            }
+        }
+        if (!folded) {
+            Text(
+                text = uiState.selectedExercise.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** The timer, with the mic dot while the microphone is open. Paused: Stone, and blinking when animations are on. */
+@Composable
+private fun RecordingTimer(uiState: PracticeUiState, recState: RecState) {
+    val formattedElapsed = formatClock(uiState.elapsedSeconds * 1000L)
+    val targetSec = uiState.selectedExercise.targetDurationSec
+    val timerDisplay = if (targetSec != null) "$formattedElapsed / ${formatClock(targetSec * 1000L)}" else formattedElapsed
+    val paused = recState == RecState.PAUSED
+    val animations = rememberAnimationsEnabled()
+    val alpha = if (paused && animations) {
+        val blink = rememberInfiniteTransition(label = "pausedBlink")
+        val value by blink.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+            label = "pausedAlpha"
+        )
+        value
+    } else {
+        1f
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space2)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
+            MicActivityDot(active = recState == RecState.RECORDING)
+            Text(
+                text = timerDisplay,
+                style = MetricTextStyle.copy(fontSize = 40.sp, lineHeight = 48.sp),
+                color = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.alpha(alpha)
+            )
+        }
+        if (targetSec != null && targetSec > 0) {
+            val progress = (uiState.elapsedSeconds.toFloat() / targetSec.toFloat()).coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .height(VaagmiTokens.StepTrack)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = MaterialTheme.colorScheme.secondary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        }
+    }
+}
+
+private const val WAVEFORM_BARS = 30
+
+/**
+ * The waveform: a flat line when ready, live bars while recording, frozen with "Paused" over it
+ * when paused. With animations off it stays still while recording, and the mic dot shows the
+ * microphone is open.
+ */
+@Composable
+private fun LiveWaveform(recState: RecState, level: () -> LevelMeterState) {
+    val animations = rememberAnimationsEnabled()
+    val levels = when {
+        recState == RecState.READY -> List(WAVEFORM_BARS) { 0f }
+        recState == RecState.RECORDING && !animations -> List(WAVEFORM_BARS) { 0.3f }
+        else -> {
+            val recent = level().recentAmplitudes
+            if (recent.size < WAVEFORM_BARS) List(WAVEFORM_BARS - recent.size) { 0f } + recent else recent.takeLast(WAVEFORM_BARS)
+        }
+    }
+    Waveform(levels = levels, paused = recState == RecState.PAUSED)
+}
+
+/** The side panel on a tablet (DESIGN-SPEC.md 6.3): what happens after the recording. */
+@Composable
+private fun WhatHappensNextPanel(modifier: Modifier = Modifier) {
+    VCard(modifier, tint = CardTint.TEAL) {
+        Text(
+            stringResource(R.string.rec_next_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+        WhatHappensNextText()
     }
 }
 
 @Composable
-private fun RoundControl(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    size: androidx.compose.ui.unit.Dp,
-    primary: Boolean = false
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        val container = when {
-            !enabled -> MaterialTheme.colorScheme.surfaceVariant
-            primary -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.secondaryContainer
-        }
-        val content = when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            primary -> MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.colorScheme.onSecondaryContainer
-        }
-        FilledIconButton(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier.size(size),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = container,
-                contentColor = content,
-                disabledContainerColor = container,
-                disabledContentColor = content
-            )
-        ) {
-            // The button is named by its label, and the visible label is not read a second time.
-            Icon(icon, contentDescription = label, modifier = Modifier.size(size * 0.45f))
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            modifier = Modifier.clearAndSetSemantics {},
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun WhatHappensNextText() {
+    Column(verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
+        EvidenceLabel(Evidence.Measured(com.assistant.domain.speech.metrics.MetricConfidence.HIGH))
+        Text(stringResource(R.string.rec_next_measured), style = MaterialTheme.typography.bodyMedium)
+        EvidenceLabel(Evidence.AiOpinion())
+        Text(stringResource(R.string.rec_next_ai), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.rec_next_kept), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -944,7 +821,7 @@ fun ExercisePickerDialog(
             ) {
                 items(exercises) { exercise ->
                     val isSelected = exercise.id == selectedExercise.id
-                    OutlinedCard(
+                    FlatCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(exercise) },
@@ -1017,7 +894,7 @@ fun PlaybackCard(
     val totalDuration = playbackState.durationMs.coerceAtLeast(1L)
     val sliderValue = currentPosition.toFloat().coerceIn(0f, totalDuration.toFloat())
 
-    OutlinedCard(
+    FlatCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.outlinedCardColors(

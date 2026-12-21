@@ -2,7 +2,10 @@ package com.assistant.feature.story
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.assistant.domain.learning.ExerciseAttempt
 import com.assistant.domain.learning.LearningRepository
+import com.assistant.domain.story.LoadStoryTellingsUseCase
+import kotlinx.coroutines.CancellationException
 import com.assistant.domain.story.Story
 import com.assistant.domain.story.StoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,16 +25,22 @@ data class StoryBankUiState(
     val archived: List<Story> = emptyList(),
     /** How many tellings each story has, by story id. */
     val tellingCounts: Map<String, Int> = emptyMap(),
+    /** When each story was last told and, when measured, how fast; by story id. */
+    val history: Map<String, StoryHistory> = emptyMap(),
     val showArchived: Boolean = false,
     /** The add dialog, null when closed. */
     val editor: StoryEditorState? = null
 )
 
+/** A story's past in the list (DESIGN-SPEC.md 6.6). [latestWpm] is measured, or null when no telling was. */
+data class StoryHistory(val lastPractisedAt: Long, val latestWpm: Double?)
+
 /** The story bank list (P3.2, SPEC.md CC6): the user's own stories, kept on the device. */
 @HiltViewModel
 class StoryBankViewModel @Inject constructor(
     private val storyRepository: StoryRepository,
-    private val learningRepository: LearningRepository
+    private val learningRepository: LearningRepository,
+    private val loadTellings: LoadStoryTellingsUseCase
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -44,19 +53,35 @@ class StoryBankViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(storyRepository.observeStories(), learningRepository.getExerciseAttemptsFlow()) { stories, attempts ->
-                stories to attempts.mapNotNull { it.storyId }.groupingBy { it }.eachCount()
-            }.collect { (stories, counts) ->
+                stories to attempts
+            }.collect { (stories, attempts) ->
+                val counts = attempts.mapNotNull { it.storyId }.groupingBy { it }.eachCount()
+                val history = historyOf(counts.keys, attempts)
                 _uiState.update { state ->
                     state.copy(
                         isLoading = false,
                         stories = stories.filterNot { it.archived },
                         archived = stories.filter { it.archived },
-                        tellingCounts = counts
+                        tellingCounts = counts,
+                        history = history
                     )
                 }
             }
         }
     }
+
+    /** A story whose recordings cannot be read still shows when it was last told. */
+    private suspend fun historyOf(storyIds: Set<String>, attempts: List<ExerciseAttempt>): Map<String, StoryHistory> =
+        storyIds.associateWith { id ->
+            val wpm = try {
+                loadTellings.load(id, attempts).sortedBy { it.completedAt }.lastOrNull { it.facts != null }?.facts?.wordsPerMinute
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            StoryHistory(attempts.filter { it.storyId == id }.maxOf { it.completedAt }, wpm)
+        }
 
     fun toggleArchived() = _uiState.update { it.copy(showArchived = !it.showArchived) }
 

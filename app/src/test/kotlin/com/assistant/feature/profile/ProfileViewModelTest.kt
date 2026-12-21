@@ -112,6 +112,7 @@ class ProfileViewModelTest {
 
         override suspend fun dismissSkill(skillId: String, nowMs: Long) { skillsState.value = skillsState.value.map { if (it.id == skillId) it.copy(isDismissed = true) else it } }
         override suspend fun restoreSkill(skillId: String) { skillsState.value = skillsState.value.map { if (it.id == skillId) it.copy(isDismissed = false) else it } }
+        override suspend fun deleteSkill(skillId: String) { skillsState.value = skillsState.value.filterNot { it.id == skillId } }
         override suspend fun clearAll() {
             skillsState.value = emptyList()
             memoryItemsState.value = emptyList()

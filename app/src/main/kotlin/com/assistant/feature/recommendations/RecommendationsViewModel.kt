@@ -39,7 +39,10 @@ data class DrillRow(
     val recommendation: ActivityRecommendation,
     val missingRoles: Set<ModelRole>,
     /** New, due for revision or done, and when it was last done (PLAN.md U4b). */
-    val progress: ActivityProgress = ActivityProgress(ActivityStatus.NEW, null)
+    val progress: ActivityProgress = ActivityProgress(ActivityStatus.NEW, null),
+    /** Why it is offered, as its tag shows it (DESIGN-SPEC.md 6.2). */
+    val kind: com.assistant.ui.components.PracticeKind =
+        com.assistant.ui.components.PracticeKind.of(progress.status, recommendation.reason)
 ) {
     val canStart: Boolean get() = missingRoles.isEmpty()
 }
@@ -82,45 +85,10 @@ class RecommendationsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val learning = combine(
-                learningRepository.getSkillsFlow(),
-                learningRepository.getReviewCardsFlow(),
-                learningRepository.getExerciseAttemptsFlow()
-            ) { skills, cards, attempts -> Triple(skills, cards, attempts) }
-
-            combine(
-                learning,
-                sessionRepository?.getAllSessions() ?: flowOf(emptyList()),
-                modelRepository?.getInstalledModels() ?: flowOf(emptyList()),
-                learningPreferencesRepository?.observe() ?: flowOf(null)
-            ) { (skills, cards, attempts), sessions, models, preferences ->
-                val installed = models.filter { it.status == ModelStatus.INSTALLED }.map { it.role }.toSet()
-                val input = RankingInput(
-                    preferences = preferences ?: LearningPreferences.DEFAULT,
-                    activities = PracticeActivityCatalog.ALL,
-                    skills = skills,
-                    reviewCards = cards,
-                    exerciseAttempts = attempts,
-                    sessions = sessions,
-                    installedRoles = installed,
-                    nowMs = clock(),
-                    contextWeaknesses = ContextWeaknesses.from(skills, learningRepository.getAllObservations(), sessions)
-                )
-                // Home's pick first (it applies starting points and model availability), then the rest.
-                val top = (ActivityRanker.recommend(input) as? RecommendationResult.Recommended)?.recommendation
-                val ordered = listOfNotNull(top) + ActivityRanker.rank(input).filter { it.activity.id != top?.activity?.id }
-                _uiState.value.copy(
-                    allRows = ordered.map {
-                        DrillRow(
-                            it,
-                            it.activity.missingRoles(installed),
-                            ActivityProgressRules.of(it.activity, attempts, cards, sessions, input.nowMs)
-                        )
-                    },
-                    nowMs = input.nowMs,
-                    isLoading = false
-                )
-            }.collect { loaded -> _uiState.update { loaded.copy(filter = it.filter) } }
+            DrillRows.observe(learningRepository, sessionRepository, modelRepository, learningPreferencesRepository) { clock() }
+                .collect { list ->
+                    _uiState.update { it.copy(allRows = list.rows, nowMs = list.nowMs, isLoading = false) }
+                }
         }
     }
 

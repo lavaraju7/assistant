@@ -167,7 +167,7 @@ Why this order: steps 1 to 9 finish recovery and then make feedback, the screen 
 | X5 | Product measures | Computed and shown on the phone only; nothing leaves it; no analytics library |
 | X6 | Engagement | Weekly summary and milestones after U6; reminders only if you ask for them |
 
-### Engagement proposal (X6, step 31: proposed 2026-12-19, awaiting the owner's yes before any code)
+### Engagement proposal (X6, step 31: proposed 2026-12-19, items 1 and 2 accepted and built 2026-12-20; reminders not asked for)
 
 Principle: engagement here means the person can see that practising works, never pressure to come back. Everything is computed on the device from data that already exists; nothing is sent anywhere (Hard Rule 1), and nothing is invented to make a week look good (Hard Rule 6).
 
@@ -196,9 +196,9 @@ Source: the redesign mockups the owner approved with refinements ([docs/ux/mocku
 |------|------|-----------|
 | V0 | Design: refresh the mockups with the owner's refinements, phone layouts for the five core screens, mockups for the screens in spec 6.6, a dark-theme sheet (spec section 9) | Owner has reviewed them. Drawn 2026-12-19 (phone versions of the 6.6 screens still to draw) |
 | V1 | Foundation: tokens in `ui/theme` (light and dark), bundled heading font within 200 KB, the section 4 components with previews, navigation as Home, Learn, Practice, Improve with a profile control | Spec phase 1 checks: `ContrastTest` covers every spec 2.2 pair, route-to-tab test, APK size difference recorded. Done 2026-12-19 (APK +76,456 bytes) |
-| V2 | Core: Home (states A, B, C), Practice, Recording, Feedback | Spec 6.1 to 6.4 acceptance lists |
-| V3 | Learning intelligence: Progress, recommendations, baseline screens, story bank, plan | Spec 6.5 and its 6.6 rows |
-| V4 | Supporting: Learn and library, profile and learning memory, settings and model management, onboarding | The remaining 6.6 rows |
+| V2 | Core: Home (states A, B, C), Practice, Recording, Feedback | Spec 6.1 to 6.4 acceptance lists. Built 2026-12-20; screen tests not yet run on a device |
+| V3 | Learning intelligence: Progress, recommendations, baseline screens, story bank, plan | Spec 6.5 and its 6.6 rows. Built 2026-12-20; layout pending device verification |
+| V4 | Supporting: Learn and library, profile and learning memory, settings and model management, onboarding | The remaining 6.6 rows. Built 2026-12-20; layout pending device verification |
 
 V1 may start once the owner accepts DESIGN-SPEC.md; V2 waits for V0. Domain rules a screen needs (for example the "not comparable" condition in spec 6.4) ship first in `:core:domain` with JVM tests.
 

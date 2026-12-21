@@ -101,11 +101,21 @@ data class PracticeUiState(
     val liveCoachNeedsVadModel: Boolean = false,
     /** The story-bank story being told (P3.2), saved with the attempt; null for ordinary practice. */
     val storyId: String? = null,
+    /** A library section being explained; shown above the prompt only. */
+    val topic: String? = null,
     /** That story's title, shown above the prompt. */
     val storyTitle: String? = null,
     /** "Record again" was tapped with a take on hand: ask before throwing it away (PLAN.md U2e-1). */
-    val confirmRetake: Boolean = false
+    val confirmRetake: Boolean = false,
+    /** Focus mode (DESIGN-SPEC.md 6.3): no side panel and no nudges on screen. Remembered per user. */
+    val focusMode: Boolean = false,
+    /** Stop was tapped and the take is being saved. */
+    val isStopping: Boolean = false
 ) {
+    /** The design-system recording state; null after an error, when no recording is under way. */
+    val recState: com.assistant.ui.components.RecState?
+        get() = recStateOf(recordingState, isStopping)
+
     /** A baseline task, a story telling or a read-aloud check is fixed: changing it would break its link. */
     val canChangeExercise: Boolean
         get() = storyId == null && !com.assistant.domain.baseline.BaselineTasks.isBaselineId(selectedExercise.id) &&
@@ -127,6 +137,19 @@ data class LevelMeterState(
         const val SILENT_DBFS = InputLevel.SILENT_DBFS
         const val METER_HISTORY = 30
     }
+}
+
+/**
+ * How a [RecordingState] is shown (DESIGN-SPEC.md 6.3): saving shows as stopping whatever the state
+ * before it; an error has no recording state of its own.
+ */
+fun recStateOf(state: RecordingState, isStopping: Boolean): com.assistant.ui.components.RecState? = when {
+    isStopping && (state == RecordingState.RECORDING || state == RecordingState.PAUSED) -> com.assistant.ui.components.RecState.STOPPING
+    state == RecordingState.IDLE -> com.assistant.ui.components.RecState.READY
+    state == RecordingState.RECORDING -> com.assistant.ui.components.RecState.RECORDING
+    state == RecordingState.PAUSED -> com.assistant.ui.components.RecState.PAUSED
+    state == RecordingState.STOPPED -> com.assistant.ui.components.RecState.STOPPED
+    else -> null
 }
 
 @HiltViewModel
@@ -205,7 +228,8 @@ class PracticeViewModel @Inject constructor(
         viewModelScope.launch {
             val profile = profileRepository.getProfile()
             val hasConsent = profile != null && ProfilePreferences.hasRecordingConsent(profile.preferencesJson)
-            _uiState.update { it.copy(hasConsent = hasConsent) }
+            val focusMode = profile != null && ProfilePreferences.focusMode(profile.preferencesJson)
+            _uiState.update { it.copy(hasConsent = hasConsent, focusMode = focusMode) }
         }
     }
 
@@ -219,7 +243,7 @@ class PracticeViewModel @Inject constructor(
 
     fun selectExercise(exercise: PracticeExercise) {
         if (_uiState.value.recordingState == RecordingState.IDLE || _uiState.value.recordingState == RecordingState.STOPPED) {
-            _uiState.update { it.copy(selectedExercise = exercise) }
+            _uiState.update { it.copy(selectedExercise = exercise, topic = null) }
         }
     }
 
@@ -228,12 +252,12 @@ class PracticeViewModel @Inject constructor(
      * baseline tasks (P3.1), the story tellings and the read-aloud checks (P3.3) run through this
      * screen but are not in the exercise list. An unknown story id is ignored, so the recording is ordinary practice.
      */
-    fun selectExerciseById(exerciseId: String, storyId: String? = null) {
+    fun selectExerciseById(exerciseId: String, storyId: String? = null, topic: String? = null) {
         val match = (_uiState.value.exercises + com.assistant.domain.baseline.BaselineTasks.EXERCISES + StoryExercises.TELLINGS +
             ReadAloudExercises.ALL.map { it.asExercise() })
             .find { it.id == exerciseId }
         if (match == null || !(_uiState.value.recordingState == RecordingState.IDLE || _uiState.value.recordingState == RecordingState.STOPPED)) return
-        _uiState.update { it.copy(selectedExercise = match, storyId = null, storyTitle = null) }
+        _uiState.update { it.copy(selectedExercise = match, storyId = null, storyTitle = null, topic = topic?.takeIf(String::isNotBlank)) }
         if (storyId.isNullOrBlank()) return
         viewModelScope.launch {
             val story = storyRepository?.getStory(storyId) ?: return@launch
@@ -270,6 +294,19 @@ class PracticeViewModel @Inject constructor(
                 } else {
                     startRecording()
                 }
+            }
+        }
+    }
+
+    /** Turns focus mode on or off and remembers the choice for this user. */
+    fun setFocusMode(on: Boolean) {
+        _uiState.update { it.copy(focusMode = on) }
+        viewModelScope.launch {
+            profileRepository.updateProfile { current ->
+                current.copy(
+                    preferencesJson = ProfilePreferences.withFocusMode(current.preferencesJson, on),
+                    updatedAt = System.currentTimeMillis()
+                )
             }
         }
     }
@@ -432,6 +469,8 @@ class PracticeViewModel @Inject constructor(
     private fun stopRecordingIn(scope: CoroutineScope) {
         if (_uiState.value.recordingState != RecordingState.RECORDING &&
             _uiState.value.recordingState != RecordingState.PAUSED) return
+        if (_uiState.value.isStopping) return
+        _uiState.update { it.copy(isStopping = true) }
 
         scope.launch {
             try {
@@ -446,6 +485,7 @@ class PracticeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.STOPPED,
+                        isStopping = false,
                         lastRecordingUri = info.uri,
                         lastRecordingDurationMs = info.durationMs,
                         activeNudge = null,
@@ -466,6 +506,7 @@ class PracticeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         recordingState = RecordingState.ERROR,
+                        isStopping = false,
                         errorMessage = e.message?.let(UiText::Plain) ?: UiText.of(R.string.practice_error_stop)
                     )
                 }

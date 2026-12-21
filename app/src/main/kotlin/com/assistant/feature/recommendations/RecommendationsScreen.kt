@@ -25,12 +25,13 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,27 +55,34 @@ import com.assistant.domain.learning.RecommendationReason
 import com.assistant.domain.practice.ActivityType
 import com.assistant.domain.practice.PracticeActivity
 import com.assistant.feature.home.reasonText
-import com.assistant.ui.components.GradientTopBar
-import com.assistant.ui.components.PillChip
 import com.assistant.ui.components.readableContentWidth
-
-private val PinkAccent = Color(0xFFE0569B)
 
 /**
  * Recommended drills (M11 Task 6, SPEC.md S5): filters, then every eligible activity in the same
  * order Home uses. Each row shows focus area, minutes, a reason tag and its full reason; activities that
  * need a missing model are shown but cannot start.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun RecommendationsScreen(
     viewModel: RecommendationsViewModel,
     onNavigateBack: () -> Unit,
-    onStartActivity: (PracticeActivity) -> Unit
+    onStartActivity: (PracticeActivity) -> Unit,
+    onOpenModels: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
-        topBar = { GradientTopBar(title = stringResource(R.string.resource_drills), onBack = onNavigateBack) }
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.resource_drills), style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.components_back))
+                    }
+                }
+            )
+        }
     ) { innerPadding ->
         if (state.isLoading) {
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -105,9 +113,9 @@ fun RecommendationsScreen(
             items(state.rows, key = { it.recommendation.activity.id }) { row ->
                 DrillCard(
                     row = row,
-                    isTopPick = row === state.allRows.firstOrNull(),
                     nowMs = state.nowMs,
-                    onStart = { onStartActivity(row.recommendation.activity) }
+                    onStart = { onStartActivity(row.recommendation.activity) },
+                    onSetUp = onOpenModels
                 )
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -115,26 +123,22 @@ fun RecommendationsScreen(
     }
 }
 
+/** One drill with its single tag (DESIGN-SPEC.md 6.2) and the full reason it is offered. */
 @Composable
-private fun DrillCard(row: DrillRow, isTopPick: Boolean, nowMs: Long, onStart: () -> Unit) {
+private fun DrillCard(row: DrillRow, nowMs: Long, onStart: () -> Unit, onSetUp: () -> Unit) {
     val rec = row.recommendation
     com.assistant.ui.components.ExerciseCard(
         activity = rec.activity,
+        kind = row.kind,
         area = rec.area,
         minutes = rec.estimatedMinutes,
         progress = row.progress,
         nowMs = nowMs,
-        canStart = row.canStart,
-        onStart = onStart
+        missingRoles = row.missingRoles,
+        onStart = onStart,
+        onSetUp = onSetUp
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (isTopPick) PillChip(stringResource(R.string.drills_top_pick), containerColor = PinkAccent.copy(alpha = 0.2f), contentColor = PinkAccent)
-            PillChip(stringResource(rec.reason.tagRes()))
-        }
         Text(reasonText(rec.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!row.canStart) {
-            Text(stringResource(R.string.drills_needs_model), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-        }
     }
 }
 
@@ -203,22 +207,4 @@ private fun DurationBand.labelRes(): Int = when (this) {
     DurationBand.SHORT -> R.string.drills_length_short
     DurationBand.MEDIUM -> R.string.drills_length_medium
     DurationBand.LONG -> R.string.drills_length_long
-}
-
-private fun RecommendationReason.tagRes(): Int = when (this) {
-    is RecommendationReason.ReviewDue -> R.string.drills_tag_review
-    is RecommendationReason.WeakSkill -> R.string.drills_tag_weak
-    is RecommendationReason.RecentSlip -> R.string.drills_tag_slip
-    is RecommendationReason.WeakInContext -> R.string.drills_tag_context
-    is RecommendationReason.FocusObjective -> R.string.drills_tag_focus
-    is RecommendationReason.AreaPriority -> R.string.drills_tag_priority
-    is RecommendationReason.NotPractisedRecently -> R.string.drills_tag_recent
-    RecommendationReason.NewActivity -> R.string.drills_tag_new
-    is RecommendationReason.StartingPoint -> R.string.drills_tag_start
-    is RecommendationReason.PlanItem -> R.string.drills_tag_plan
-}
-
-private fun PracticeActivity.icon(): ImageVector = when (type) {
-    ActivityType.DRILL -> Icons.Default.Mic
-    ActivityType.CONVERSATION -> Icons.Default.Chat
 }

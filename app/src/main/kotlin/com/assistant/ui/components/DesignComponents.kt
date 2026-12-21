@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -106,6 +107,9 @@ fun VCard(
     }
 }
 
+/** Test tag on every [PrimaryButton], so a test can count them (spec 6.1: one primary per screen). */
+const val PRIMARY_BUTTON_TAG = "primary_button"
+
 /** The one filled coral action of a screen. While [busy] it shows a spinner and keeps its width. */
 @Composable
 fun PrimaryButton(
@@ -119,7 +123,7 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !busy,
-        modifier = modifier.heightIn(min = VaagmiTokens.ButtonHeight),
+        modifier = modifier.heightIn(min = VaagmiTokens.ButtonHeight).testTag(PRIMARY_BUTTON_TAG),
         shape = RoundedCornerShape(VaagmiTokens.ControlRadius),
         colors = ButtonDefaults.buttonColors(
             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -214,6 +218,20 @@ fun EvidenceLabel(evidence: Evidence, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * A short "Measured" or "AI opinion" label for a value whose measurement confidence is not at hand
+ * (a plan item, a summary row). Same look as [EvidenceLabel], so the two sources never look alike.
+ */
+@Composable
+fun SourceLabel(measured: Boolean, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    if (measured) {
+        Pill(stringResource(R.string.wp_kind_measured), scheme.secondaryContainer, scheme.onSecondaryContainer, modifier)
+    } else {
+        Pill(stringResource(R.string.wp_kind_ai), Color.Transparent, scheme.onPrimaryContainer, modifier, border = scheme.primary)
+    }
+}
+
 @Composable
 private fun Pill(text: String, container: Color, content: Color, modifier: Modifier = Modifier, border: Color? = null) {
     Text(
@@ -235,8 +253,9 @@ private fun Pill(text: String, container: Color, content: Color, modifier: Modif
 fun ChangeIndicator(change: Change, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val (icon, color, text) = when (change) {
-        is Change.Better -> Triple(Icons.Outlined.ArrowDownward, scheme.onSecondaryContainer, change.text.asString())
-        is Change.Worse -> Triple(Icons.Outlined.ArrowUpward, scheme.onSurfaceVariant, change.text.asString())
+        is Change.Better -> Triple(arrow(change.up), scheme.onSecondaryContainer, change.text.asString())
+        is Change.Worse -> Triple(arrow(change.up), scheme.onSurfaceVariant, change.text.asString())
+        is Change.Moved -> Triple(arrow(change.up), scheme.onSurfaceVariant, change.text.asString())
         is Change.Same -> Triple(Icons.Outlined.Remove, scheme.onSurfaceVariant, change.text.asString())
         is Change.NotComparable -> Triple(Icons.Outlined.Info, scheme.onSurfaceVariant, stringResource(R.string.ds_change_not_comparable, change.reason.asString()))
     }
@@ -246,6 +265,8 @@ fun ChangeIndicator(change: Change, modifier: Modifier = Modifier) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = color)
     }
 }
+
+private fun arrow(up: Boolean) = if (up) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward
 
 /** The tag that says why an exercise is offered. */
 @Composable
@@ -270,11 +291,15 @@ fun KindTag(kind: PracticeKind, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelSmall,
         color = color,
         modifier = modifier
+            .testTag(KIND_TAG)
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .padding(horizontal = if (padded) VaagmiTokens.Space2 else 0.dp, vertical = if (padded) 2.dp else 0.dp)
     )
 }
+
+/** Test tag on every [KindTag], so a test can check each exercise has exactly one. */
+const val KIND_TAG = "kind_tag"
 
 /** The compact model status pill for a header: dots, a few words and "Set up" when something is missing. */
 @Composable

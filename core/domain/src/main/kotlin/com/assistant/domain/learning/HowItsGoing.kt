@@ -27,6 +27,14 @@ object HowItsGoing {
     /** A suggestion counts as finished if its practice was done within this long of starting it. */
     const val FINISH_WITHIN_MS = DAY_MS
 
+    /** The days with any practice: a finished or open conversation, or a recorded exercise. */
+    fun practiceDates(sessions: List<Session>, attempts: List<ExerciseAttempt>, zone: ZoneId): Set<LocalDate> {
+        val counted = sessions.filter { it.status != SessionStatus.CANCELLED && it.type != SessionType.PRACTICE }
+        return (counted.map { it.endedAt ?: it.startedAt } + attempts.map { it.completedAt })
+            .map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+            .toSet()
+    }
+
     /** The last [WEEKS] stretches of 7 days, oldest first, the last ending today. */
     fun practiceWeeks(
         sessions: List<Session>,
@@ -34,10 +42,7 @@ object HowItsGoing {
         nowMs: Long,
         zone: ZoneId
     ): List<PracticeWeek> {
-        val counted = sessions.filter { it.status != SessionStatus.CANCELLED && it.type != SessionType.PRACTICE }
-        val days = (counted.map { it.endedAt ?: it.startedAt } + attempts.map { it.completedAt })
-            .map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-            .toSet()
+        val days = practiceDates(sessions, attempts, zone)
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         return (WEEKS - 1 downTo 0).map { back ->
             val start = today.minusDays(6L + 7L * back)
@@ -54,9 +59,10 @@ object HowItsGoing {
         activities: List<PracticeActivity>,
         attempts: List<ExerciseAttempt>,
         sessions: List<Session>,
-        nowMs: Long
+        nowMs: Long,
+        withinDays: Int = WEEKS * 7
     ): RecommendationOutcomes {
-        val since = nowMs - WEEKS * 7 * DAY_MS
+        val since = nowMs - withinDays * DAY_MS
         val byId = activities.associateBy { it.id }
         val started = choices.filter { it.kind == ChoiceKind.STARTED && it.at > since }
         val finished = started.count { choice ->

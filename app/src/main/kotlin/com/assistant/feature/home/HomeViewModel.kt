@@ -32,6 +32,7 @@ import com.assistant.domain.model.ModelAvailabilityRule
 import com.assistant.domain.model.ModelRepository
 import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
+import com.assistant.domain.model.isSatisfiedBy
 import com.assistant.domain.practice.PracticeActivityCatalog
 import com.assistant.domain.profile.UserProfile
 import com.assistant.domain.profile.UserProfileRepository
@@ -83,8 +84,17 @@ data class HomeUiState(
     /** The user said "Not today": no suggestion until tomorrow (PLAN.md U6a). */
     val restDay: Boolean = false,
     /** Reviews that are due but not in today's plan, waiting their turn (PLAN.md U6d). */
-    val reviewsWaiting: Int = 0
+    val reviewsWaiting: Int = 0,
+    /** Tomorrow in the same plan, for Home's upcoming cards and "what next" (DESIGN-SPEC.md 6.1). */
+    val tomorrowPlan: com.assistant.domain.learning.adaptive.PlanDay? = null,
+    /** Speech recognition and the AI model as the header chip shows them (installed or not). */
+    val speechModel: com.assistant.ui.components.ModelState = com.assistant.ui.components.ModelState.MISSING,
+    val aiModel: com.assistant.ui.components.ModelState = com.assistant.ui.components.ModelState.MISSING,
+    /** Today's planned practice once it is all done (state C); null otherwise. */
+    val completion: TodayCompletion? = null
 ) {
+    val stage: HomeStage get() = HomeStages.of(this)
+
     /** Progress is shown once there is something to show: practice done or a level measured. */
     val showProgress: Boolean
         get() = !isFirstTime && stats.totalSessions > 0
@@ -114,7 +124,9 @@ class HomeViewModel @Inject constructor(
     private val loadWeaknessPlan: com.assistant.domain.plan.LoadWeaknessPlanUseCase? = null,
     private val dispatchers: AppDispatchers,
     private val pendingAnalyses: com.assistant.speech.PendingAnalysisStore? = null,
-    private val choiceRepository: RecommendationChoiceRepository? = null
+    private val choiceRepository: RecommendationChoiceRepository? = null,
+    private val recentAttempts: com.assistant.domain.attempt.LoadRecentAttemptsUseCase? = null,
+    private val attemptComparison: com.assistant.domain.attempt.LoadAttemptComparisonUseCase? = null
 ) : ViewModel() {
 
     /** Replaced in tests. */
@@ -156,7 +168,8 @@ class HomeViewModel @Inject constructor(
                     } catch (e: Exception) {
                         null
                     }
-                    build(base, learning, observations, weakness, choices)
+                    val built = build(base, learning, observations, weakness, choices)
+                    built.copy(completion = completionOf(built.todayPlan, base.profile))
                 }
                 .flowOn(dispatchers.default) // where Home is rebuilt (O8)
                 // The interrupted takes are loaded separately and kept across rebuilds.
@@ -224,6 +237,7 @@ class HomeViewModel @Inject constructor(
             com.assistant.domain.learning.adaptive.LearningPlanner.plan(rankingInput, zone), choices, now, zone
         )
         val todayPlan = fullPlan.days.first().takeIf { it.items.isNotEmpty() }
+        val tomorrowPlan = fullPlan.days.getOrNull(1)?.takeIf { it.items.isNotEmpty() }
         val requiredRoles = (recommendation as? RecommendationResult.Recommended)
             ?.recommendation?.requiredModelRoles.orEmpty()
 
@@ -251,7 +265,51 @@ class HomeViewModel @Inject constructor(
             todayPlan = todayPlan,
             weaknessPlan = weakness,
             restDay = restDay,
-            reviewsWaiting = fullPlan.reviewsWaiting
+            reviewsWaiting = fullPlan.reviewsWaiting,
+            tomorrowPlan = tomorrowPlan,
+            speechModel = modelState(ModelRole.ASR, installedRoles),
+            aiModel = modelState(ModelRole.CHAT, installedRoles)
+        )
+    }
+
+    private fun modelState(role: ModelRole, installed: Set<ModelRole>) =
+        if (role.isSatisfiedBy(installed)) com.assistant.ui.components.ModelState.READY else com.assistant.ui.components.ModelState.MISSING
+
+    /**
+     * State C's completion row (DESIGN-SPEC.md 6.1): the last item of a finished day, with today's
+     * measured pace and how it moved since the last comparable attempt. Reads only; a failure
+     * leaves out the measured part, never the completion.
+     */
+    private suspend fun completionOf(
+        day: com.assistant.domain.learning.adaptive.PlanDay?,
+        profile: UserProfile?
+    ): TodayCompletion? {
+        val done = day?.takeIf { it.isComplete }?.lastDone ?: return null
+        val exerciseId = done.activity.exerciseId
+        val attempt = try {
+            exerciseId?.let { id ->
+                val startOfToday = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+                recentAttempts?.load(startOfToday)?.filter { it.exerciseId == id }?.maxByOrNull { it.completedAt }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val comparison = try {
+            attempt?.let { attemptComparison?.load(it.recordingId) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        val targets = profile?.preferencesJson?.let(com.assistant.domain.profile.ProfilePreferences::speakingTargets)
+            ?: com.assistant.domain.profile.SpeakingTargets.DEFAULT
+        return TodayCompletion(
+            activity = done.activity,
+            recordingId = attempt?.recordingId,
+            paceWpm = attempt?.facts?.wordsPerMinute,
+            paceChange = com.assistant.feature.evaluation.FeedbackChanges.of(comparison, com.assistant.domain.attempt.Measure.PACE, targets)
         )
     }
 

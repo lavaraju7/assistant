@@ -21,6 +21,12 @@ interface LearningRepository {
     suspend fun dismissSkill(skillId: String, nowMs: Long)
     suspend fun restoreSkill(skillId: String)
 
+    /**
+     * Removes the rating with its observations and review cards, for good. Recordings and their
+     * measurements stay, and a later evaluation can notice the skill again.
+     */
+    suspend fun deleteSkill(skillId: String): Unit = throw UnsupportedOperationException("deleteSkill")
+
     // --- Personal Memory Items & Evidence ---
     fun getMemoryItemsFlow(): Flow<List<MemoryItem>>
     suspend fun getConfirmedMemoryItems(): List<MemoryItem>

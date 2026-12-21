@@ -76,6 +76,23 @@ class ConversationViewModelTest {
     }
 
     @Test
+    fun theSummaryCountsWhatWasSaidAndClosesAgain() = runTest(dispatcher) {
+        sessions.saveSession(Session("s1", SessionType.CHAT, "general_chat"))
+        sessions.saveTurn(com.assistant.domain.session.Turn("t1", "s1", 0, TurnRole.USER, "Earlier question"))
+        val vm = viewModel("s1").also { advanceUntilIdle() }
+
+        vm.showSummary()
+        advanceUntilIdle()
+        val summary = vm.uiState.value.summary!!
+        assertEquals(1, summary.messages)
+        assertEquals(2, summary.words)
+        assertEquals(0, summary.ratedMessages)
+
+        vm.hideSummary()
+        assertNull(vm.uiState.value.summary)
+    }
+
+    @Test
     fun reportsWhetherAChatModelIsInstalled() = runTest(dispatcher) {
         models.models.value = emptyList()
         val vm = viewModel().also { advanceUntilIdle() }

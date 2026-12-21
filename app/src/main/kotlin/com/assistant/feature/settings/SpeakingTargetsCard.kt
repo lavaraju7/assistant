@@ -1,10 +1,10 @@
 package com.assistant.feature.settings
 
+import com.assistant.ui.components.FlatCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
@@ -39,7 +39,7 @@ internal fun SpeakingTargetsCard(
 ) {
     val paceLabel = stringResource(R.string.settings_targets_pace, targets.paceMinWpm.roundToInt(), targets.paceMaxWpm.roundToInt())
     val fillerLabel = stringResource(R.string.settings_targets_fillers, oneDecimal(targets.fillersMaxPer100Words))
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.settings_targets_label), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(

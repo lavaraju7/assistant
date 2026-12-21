@@ -320,6 +320,39 @@ class HomeViewModelTest {
         assertTrue(vm.uiState.value.todayPlan!!.items.isNotEmpty())
     }
 
+    @Test
+    fun doingTodaysPlanTurnsHomeToDoneWithoutARestart() = runTest(dispatcher) {
+        val learning = com.assistant.feature.plan.InMemoryLearningRepository()
+        // A finished baseline a week ago, so Home is past state A.
+        com.assistant.domain.baseline.BaselineTasks.ALL.forEachIndexed { i, task ->
+            learning.recordExerciseAttempt(com.assistant.domain.learning.ExerciseAttempt("b$i", task.id, completedAt = now - 7 * 86_400_000L + i))
+        }
+        val sessions = FakeSessions(emptyList())
+        val vm = HomeViewModel(
+            FakeProfiles(), FakeModels(listOf(chatModel, speechModel)), sessions,
+            learningRepository = learning,
+            learningPreferencesRepository = FakeLearningPreferencesRepository(LearningPreferences.DEFAULT),
+            dispatchers = testAppDispatchers(dispatcher)
+        ).apply { clock = { now }; zone = this@HomeViewModelTest.zone }
+        advanceUntilIdle()
+        assertEquals(HomeStage.PLAN, vm.uiState.value.stage)
+        assertEquals(com.assistant.ui.components.ModelState.READY, vm.uiState.value.speechModel)
+        assertEquals(com.assistant.ui.components.ModelState.READY, vm.uiState.value.aiModel)
+
+        // Practise every item of today's plan; the stored data changes and Home follows.
+        vm.uiState.value.todayPlan!!.items.forEachIndexed { i, item ->
+            val exercise = item.activity.exerciseId
+            if (exercise != null) {
+                learning.recordExerciseAttempt(com.assistant.domain.learning.ExerciseAttempt("t$i", exercise, completedAt = now - 60_000L))
+            } else {
+                sessions.all.value = sessions.all.value + Session("c$i", SessionType.CHAT, "free_chat", startedAt = now - 60_000L)
+            }
+        }
+        advanceUntilIdle()
+        assertEquals(HomeStage.DONE, vm.uiState.value.stage)
+        assertEquals(vm.uiState.value.todayPlan!!.lastDone!!.activity, vm.uiState.value.completion!!.activity)
+    }
+
     @get:org.junit.Rule val folder = org.junit.rules.TemporaryFolder()
 
     @Test

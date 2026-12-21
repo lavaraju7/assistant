@@ -78,7 +78,7 @@ object Destinations {
     const val SETUP = "setup"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
-    const val PRACTICE = "practice?exerciseId={exerciseId}&storyId={storyId}&interruptedTake={interruptedTake}"
+    const val PRACTICE = "practice?exerciseId={exerciseId}&storyId={storyId}&interruptedTake={interruptedTake}&topic={topic}"
     const val RECOMMENDATIONS = "recommendations"
     const val PLAN = "plan"
     const val RECORDINGS = "recordings"
@@ -124,6 +124,10 @@ object Destinations {
     /** With [storyId] the recording is a telling of that story (P3.2). */
     /** Practice with a recording whose analysis the app being killed cut short (PLAN.md U2d). */
     fun interruptedTakeRoute(audioFileName: String): String = "practice?interruptedTake=${android.net.Uri.encode(audioFileName)}"
+
+    /** Explaining something from the library (DESIGN-SPEC.md 6.6): [topic] is only shown, never sent to a model. */
+    fun practiceTopicRoute(topic: String): String =
+        "practice?exerciseId=explain_60s&topic=${android.net.Uri.encode(topic)}"
 
     fun practiceRoute(exerciseId: String? = null, storyId: String? = null): String = when {
         exerciseId.isNullOrBlank() -> "practice"
@@ -216,6 +220,10 @@ fun AppNavHost(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = { if (showBar && !useRail) AppBottomBar(currentRoute) { navController.navigateToTab(it) } }
     ) { innerPadding ->
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.assistant.ui.components.LocalOpenProfile provides
+            if (useRail) null else ({ navController.open(Destinations.PROFILE) })
+    ) {
     NavHost(
         navController = navController,
         startDestination = Destinations.HOME,
@@ -251,6 +259,7 @@ fun AppNavHost(
             } else {
                 HomeScreen(
                     viewModel = homeViewModel,
+                    engagement = { com.assistant.feature.home.EngagementCards(hiltViewModel()) },
                     // The missing-model line opens setup, which installs what is missing (PLAN.md U1e).
                     onNavigateToModels = { navController.open(Destinations.SETUP) },
                     onNavigateToSettings = { navController.open(Destinations.SETTINGS) },
@@ -262,7 +271,8 @@ fun AppNavHost(
                     onOpenStories = { navController.open(Destinations.STORIES) },
                     onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) },
                     onContinueSession = { session -> navController.open(Destinations.sessionRoute(session)) },
-                    onAnalyseInterruptedTake = { name -> navController.open(Destinations.interruptedTakeRoute(name)) }
+                    onAnalyseInterruptedTake = { name -> navController.open(Destinations.interruptedTakeRoute(name)) },
+                    onOpenFeedback = { recordingId -> navController.open(Destinations.evaluationRoute(recordingId = recordingId)) }
                 )
             }
         }
@@ -280,6 +290,11 @@ fun AppNavHost(
                     nullable = true
                     defaultValue = null
                 },
+                navArgument("topic") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
                 navArgument("interruptedTake") {
                     type = NavType.StringType
                     nullable = true
@@ -290,10 +305,11 @@ fun AppNavHost(
             val exerciseId = backStackEntry.arguments?.getString("exerciseId")
             val storyId = backStackEntry.arguments?.getString("storyId")
             val interruptedTake = backStackEntry.arguments?.getString("interruptedTake")
+            val topic = backStackEntry.arguments?.getString("topic")
             val viewModel: PracticeViewModel = hiltViewModel()
             androidx.compose.runtime.LaunchedEffect(exerciseId, storyId, interruptedTake) {
                 if (!exerciseId.isNullOrBlank()) {
-                    viewModel.selectExerciseById(exerciseId, storyId)
+                    viewModel.selectExerciseById(exerciseId, storyId, topic)
                 }
                 if (!interruptedTake.isNullOrBlank()) {
                     viewModel.restoreInterruptedTake(interruptedTake)
@@ -323,7 +339,9 @@ fun AppNavHost(
             RecommendationsScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) }
+                onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) },
+                // "Set up" opens setup, which installs what is missing (PLAN.md U1e).
+                onOpenModels = { navController.open(Destinations.SETUP) }
             )
         }
 
@@ -341,10 +359,11 @@ fun AppNavHost(
             ConversationScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToModels = { navController.open(Destinations.MODELS) },
+                onNavigateToModels = { navController.open(Destinations.SETUP) },
                 onNavigateToEvaluation = { turnId ->
                     navController.open(Destinations.evaluationRoute(turnId = turnId))
-                }
+                },
+                onPractise = { exerciseId -> navController.open(Destinations.practiceRoute(exerciseId)) }
             )
         }
 
@@ -438,13 +457,18 @@ fun AppNavHost(
             EvaluationScreen(
                 viewModel = viewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onPractise = { exerciseId -> navController.open(Destinations.practiceRoute(exerciseId)) }
+                onPractise = { exerciseId -> navController.open(Destinations.practiceRoute(exerciseId)) },
+                onReplay = { recordingId -> navController.open(Destinations.replayRoute(recordingId)) }
             )
         }
 
         composable(Destinations.KNOWLEDGE) {
             val viewModel: KnowledgeLibraryViewModel = hiltViewModel()
-            KnowledgeLibraryScreen(viewModel = viewModel)
+            KnowledgeLibraryScreen(
+                viewModel = viewModel,
+                onOpenPacks = { navController.open(Destinations.PACKS) },
+                onPractise = { topic -> navController.open(Destinations.practiceTopicRoute(topic)) }
+            )
         }
 
         composable(Destinations.PACKS) {
@@ -465,6 +489,7 @@ fun AppNavHost(
                 onUpdateItemStatus = viewModel::updateItemStatus,
                 onDismissSkill = viewModel::dismissSkill,
                 onRestoreSkill = viewModel::restoreSkill,
+                onDeleteSkill = viewModel::deleteSkill,
                 onAddMemoryItem = viewModel::addMemoryItem,
                 onEditMemoryItem = viewModel::editMemoryItem,
                 onDeleteMemoryItem = viewModel::deleteMemoryItem,
@@ -527,6 +552,7 @@ fun AppNavHost(
             val viewModel: ProgressViewModel = hiltViewModel()
             ProgressDashboardScreen(
                 viewModel = viewModel,
+                onOpenBaseline = { navController.open(Destinations.BASELINE) },
                 onOpenHowItsGoing = { navController.open(Destinations.HOW_IT_GOING) },
                 onOpenArea = { area -> navController.open(Destinations.areaProgressRoute(area)) },
                 onOpenPlan = { navController.open(Destinations.PLAN) }
@@ -590,7 +616,9 @@ fun AppNavHost(
                 onOpenBaseline = { navController.open(Destinations.BASELINE) },
                 onOpenStories = { navController.open(Destinations.STORIES) },
                 onOpenLens = { navController.open(Destinations.LENS) },
-                onOpenHistory = { navController.open(Destinations.HISTORY) }
+                onOpenHistory = { navController.open(Destinations.HISTORY) },
+                onStartActivity = { activity -> navController.open(Destinations.activityRoute(activity)) },
+                onOpenModels = { navController.open(Destinations.SETUP) }
             )
         }
 
@@ -607,6 +635,7 @@ fun AppNavHost(
                 }
             )
         }
+    }
     }
     }
     }

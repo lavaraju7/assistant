@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -28,6 +27,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,9 +90,14 @@ fun Waveform(levels: List<Float>, paused: Boolean, modifier: Modifier = Modifier
     }
 }
 
+/** Test tag of the main (72 dp coral) recording control. */
+const val RECORD_MAIN_CONTROL_TAG = "record_main_control"
+
 /**
- * The record row: a 72 dp coral round button (start, stop) with a 56 dp pause or resume button
- * beside it while recording. The state is spoken as it changes.
+ * The record controls (DESIGN-SPEC.md 6.3): a 72 dp coral main control and, while a take is under
+ * way, a 56 dp outlined one beside it. Ready: Record. Recording: Stop, with Pause beside it.
+ * Paused: Resume (mic icon), with Stop beside it. Stopping: a spinner in place of Stop. Stopped:
+ * no control. [vertical] stacks them, for a landscape phone. The state is spoken as it changes.
  */
 @Composable
 fun RecordingControls(
@@ -99,7 +106,8 @@ fun RecordingControls(
     onStop: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     val status = stringResource(
@@ -111,38 +119,66 @@ fun RecordingControls(
             RecState.STOPPED -> R.string.ds_rec_stopped
         }
     )
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space6)) {
-            if (state == RecState.RECORDING || state == RecState.PAUSED) {
-                val paused = state == RecState.PAUSED
-                OutlinedIconButton(
-                    onClick = if (paused) onResume else onPause,
-                    modifier = Modifier.size(VaagmiTokens.SecondaryRoundButton),
-                    border = BorderStroke(VaagmiTokens.BorderWidth, VaagmiTokens.colors.buttonOutline)
-                ) {
-                    Icon(
-                        if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                        contentDescription = stringResource(if (paused) R.string.ds_rec_resume else R.string.ds_rec_pause)
-                    )
-                }
-            }
-            val live = state == RecState.RECORDING || state == RecState.PAUSED
-            FilledIconButton(
-                onClick = if (live) onStop else onStart,
-                enabled = state == RecState.READY || live,
-                modifier = Modifier.size(VaagmiTokens.RecordButton),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary)
+    val buttons: @Composable () -> Unit = {
+        // The outlined control: Pause while recording, Stop while paused.
+        if (state == RecState.RECORDING || state == RecState.PAUSED) {
+            val paused = state == RecState.PAUSED
+            OutlinedIconButton(
+                onClick = if (paused) onStop else onPause,
+                modifier = Modifier.size(VaagmiTokens.SecondaryRoundButton),
+                border = BorderStroke(VaagmiTokens.BorderWidth, VaagmiTokens.colors.buttonOutline)
             ) {
-                if (state == RecState.STOPPING) {
+                Icon(
+                    if (paused) Icons.Outlined.Stop else Icons.Outlined.Pause,
+                    contentDescription = stringResource(if (paused) R.string.ds_rec_stop else R.string.ds_rec_pause)
+                )
+            }
+        }
+        if (state != RecState.STOPPED) {
+            val stopping = state == RecState.STOPPING
+            val saving = stringResource(R.string.ds_rec_stopping)
+            FilledIconButton(
+                onClick = when (state) {
+                    RecState.RECORDING -> onStop
+                    RecState.PAUSED -> onResume
+                    else -> onStart
+                },
+                enabled = !stopping,
+                modifier = Modifier
+                    .size(VaagmiTokens.RecordButton)
+                    .testTag(RECORD_MAIN_CONTROL_TAG)
+                    .then(if (stopping) Modifier.semantics { contentDescription = saving } else Modifier),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = scheme.primary,
+                    contentColor = scheme.onPrimary,
+                    disabledContainerColor = scheme.primary,
+                    disabledContentColor = scheme.onPrimary
+                )
+            ) {
+                if (stopping) {
                     CircularProgressIndicator(Modifier.size(VaagmiTokens.IconNav), color = scheme.onPrimary, strokeWidth = 2.dp)
                 } else {
+                    val recording = state == RecState.RECORDING
                     Icon(
-                        if (live) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                        contentDescription = stringResource(if (live) R.string.ds_rec_stop else R.string.ds_rec_start),
+                        if (recording) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                        contentDescription = stringResource(
+                            when (state) {
+                                RecState.RECORDING -> R.string.ds_rec_stop
+                                RecState.PAUSED -> R.string.ds_rec_resume
+                                else -> R.string.ds_rec_start
+                            }
+                        ),
                         modifier = Modifier.size(32.dp)
                     )
                 }
             }
+        }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space3)) {
+        if (vertical) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(VaagmiTokens.Space4)) { buttons() }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaagmiTokens.Space6)) { buttons() }
         }
         Text(
             status,
@@ -150,6 +186,18 @@ fun RecordingControls(
             color = scheme.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
+    }
+}
+
+/**
+ * False when the user turned animations off (Settings > Accessibility, or developer options set
+ * the animator duration scale to 0). Moving decorations then stay still (DESIGN-SPEC.md 2.6, 6.3).
+ */
+@Composable
+fun rememberAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
     }
 }
 

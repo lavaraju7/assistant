@@ -1,5 +1,6 @@
 package com.assistant.feature.lens
 
+import com.assistant.ui.components.FlatCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -38,7 +38,7 @@ import com.assistant.domain.lens.TendencyCheck
 import com.assistant.domain.lens.TendencyStatus
 import com.assistant.domain.speech.metrics.MetricConfidence
 import com.assistant.ui.asString
-import com.assistant.ui.components.GradientTopBar
+import com.assistant.ui.components.ScreenTopBar
 import com.assistant.ui.components.readableContentWidth
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -57,7 +57,7 @@ fun LensScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Scaffold(
         topBar = {
-            GradientTopBar(
+            ScreenTopBar(
                 title = state.languageName?.let { stringResource(R.string.lens_title, it) } ?: stringResource(R.string.lens_title_fallback),
                 onBack = onNavigateBack
             )
@@ -85,7 +85,7 @@ fun LensScreen(
                 if (state.errorMessage == null) Text(stringResource(R.string.lens_off), style = MaterialTheme.typography.bodyMedium)
                 return@Column
             }
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            FlatCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(report.profile.about, style = MaterialTheme.typography.bodyMedium)
                     Text(
@@ -111,7 +111,7 @@ private fun TendencyCard(finding: LensFinding, onPractise: (String) -> Unit) {
     val item = finding.item
     val tendency = item.tendency
     var showSources by rememberSaveable(tendency.id) { mutableStateOf(false) }
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    FlatCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tendency.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(stringResource(kindLabel(item)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

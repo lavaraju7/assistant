@@ -1,5 +1,6 @@
 package com.assistant.feature.modelmanager
 
+import com.assistant.ui.components.FlatCard
 import com.assistant.ui.components.formatBytes
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
@@ -33,11 +34,8 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +64,7 @@ import com.assistant.domain.model.ModelRole
 import com.assistant.domain.model.ModelStatus
 import com.assistant.ui.components.IconBadge
 import com.assistant.ui.components.PillChip
+import com.assistant.ui.components.SecondaryButton
 import com.assistant.ui.components.readableContentWidth
 
 fun queryFileName(context: Context, uri: Uri): String {
@@ -107,7 +106,7 @@ fun ModelManagerScreen(
 
     Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.models_title),
                 onBack = onNavigateBack,
             )
@@ -234,10 +233,7 @@ fun StorageSummaryCard(
     freeStorage: Long,
     totalStorage: Long
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBadge(icon = Icons.Default.Storage)
             Spacer(modifier = Modifier.width(16.dp))
@@ -272,10 +268,7 @@ private fun CatalogModelCard(
     onDismissFailure: () -> Unit
 ) {
     val model = entry.model
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(icon = Icons.Default.Memory, size = 40.dp)
@@ -323,15 +316,14 @@ private fun CatalogModelCard(
                         )
                     }
                 } else {
-                    FilledTonalButton(
+                    // Outlined: a model list has no single primary action (DESIGN-SPEC.md 1, rule 1).
+                    SecondaryButton(
+                        text = stringResource(R.string.btn_download),
                         onClick = onDownload,
+                        icon = Icons.Default.Download,
                         enabled = model.downloadFiles.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.btn_download))
-                    }
+                    )
                 }
             }
         }
@@ -417,7 +409,7 @@ private fun FailedSection(message: String, onRetry: () -> Unit, onDismiss: () ->
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_dismiss)) }
         Spacer(modifier = Modifier.width(8.dp))
-        Button(onClick = onRetry) { Text(stringResource(R.string.btn_retry)) }
+        SecondaryButton(text = stringResource(R.string.btn_retry), onClick = onRetry)
     }
 }
 
@@ -428,10 +420,7 @@ private fun InstalledModelCard(
     onDelete: () -> Unit
 ) {
     var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -456,8 +445,8 @@ private fun InstalledModelCard(
                     if (isActive) {
                         PillChip(
                             text = stringResource(R.string.model_active),
-                            containerColor = androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.25f),
-                            contentColor = androidx.compose.ui.graphics.Color(0xFF81C784)
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }
@@ -495,19 +484,14 @@ private fun InstalledModelCard(
 @Composable
 private fun StatusBanner(readiness: com.assistant.domain.model.ModelReadiness, modelCount: Int) {
     val ready = readiness != com.assistant.domain.model.ModelReadiness.MISSING
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (ready) androidx.compose.ui.graphics.Color(0xFF2E7D32).copy(alpha = 0.18f)
-            else MaterialTheme.colorScheme.errorContainer
-        )
-    ) {
+    // A plain card: the state is told by the icon and the words, not by a solid red or teal fill.
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (ready) androidx.compose.material.icons.Icons.Default.CheckCircle
                 else androidx.compose.material.icons.Icons.Default.Warning,
                 contentDescription = null,
-                tint = if (ready) androidx.compose.ui.graphics.Color(0xFF81C784) else MaterialTheme.colorScheme.error,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(32.dp)
             )
             Spacer(modifier = Modifier.width(14.dp))
@@ -599,6 +583,8 @@ fun DownloadConfirmDialog(
                 Text(stringResource(R.string.download_host_label, host))
                 Text(stringResource(R.string.download_size_label, formatBytes(model.sizeBytes)))
                 Text(stringResource(R.string.download_license_label, model.license))
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(stringResource(R.string.download_network_note), style = MaterialTheme.typography.bodyMedium)
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Checkbox(checked = wifiOnly, onCheckedChange = onToggleWifi)

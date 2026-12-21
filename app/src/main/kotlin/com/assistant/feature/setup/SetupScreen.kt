@@ -1,5 +1,6 @@
 package com.assistant.feature.setup
 
+import com.assistant.ui.components.FlatCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +39,12 @@ import com.assistant.ui.components.formatBytes
  * and for each model its steps, retry and cancel. Nothing starts until Install is tapped.
  */
 @Composable
-fun SetupPanel(modifier: Modifier = Modifier, viewModel: SetupViewModel = hiltViewModel()) {
+fun SetupPanel(
+    modifier: Modifier = Modifier,
+    /** False where another button on the screen is the primary one (onboarding's last step). */
+    installIsPrimary: Boolean = true,
+    viewModel: SetupViewModel = hiltViewModel()
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.isLoading) {
@@ -80,12 +85,16 @@ fun SetupPanel(modifier: Modifier = Modifier, viewModel: SetupViewModel = hiltVi
                 Switch(checked = state.wifiOnly, onCheckedChange = viewModel::setWifiOnly, enabled = !state.isBusy)
                 Text(stringResource(R.string.setup_wifi_only), style = MaterialTheme.typography.bodyMedium)
             }
-            Button(
-                onClick = viewModel::install,
-                enabled = space == null && state.startable.isNotEmpty() && !state.isBusy,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.setup_install, formatBytes(check?.downloadBytes ?: 0L)))
+            val installText = stringResource(R.string.setup_install, formatBytes(check?.downloadBytes ?: 0L))
+            val installEnabled = space == null && state.startable.isNotEmpty() && !state.isBusy
+            if (installIsPrimary) {
+                Button(onClick = viewModel::install, enabled = installEnabled, modifier = Modifier.fillMaxWidth()) {
+                    Text(installText)
+                }
+            } else {
+                OutlinedButton(onClick = viewModel::install, enabled = installEnabled, modifier = Modifier.fillMaxWidth()) {
+                    Text(installText)
+                }
             }
         }
         MicTestCard(canTest = state.canTestMicrophone)
@@ -123,7 +132,7 @@ private fun SetupRowCard(row: SetupRow, onRetry: () -> Unit, onCancel: () -> Uni
         }
         return
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -187,7 +196,7 @@ private fun waitText(reason: DownloadWaitReason): Int = when (reason) {
 @Composable
 private fun MicTestCard(canTest: Boolean) {
     var heard by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.mic_test_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             if (!canTest) {
@@ -231,9 +240,8 @@ private fun MicTestCard(canTest: Boolean) {
 fun SetupScreen(onNavigateBack: () -> Unit, onOpenModelManager: () -> Unit) {
     androidx.compose.material3.Scaffold(
         topBar = {
-            com.assistant.ui.components.GradientTopBar(
+            com.assistant.ui.components.ScreenTopBar(
                 title = stringResource(R.string.setup_screen_title),
-                brush = com.assistant.ui.theme.AssistantGradients.brand,
                 onBack = onNavigateBack
             )
         }

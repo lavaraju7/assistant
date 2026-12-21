@@ -14,6 +14,9 @@ import com.assistant.domain.learning.Skill
 import com.assistant.domain.learning.SkillObservation
 import com.assistant.domain.profile.ProfilePreferences
 import com.assistant.domain.profile.UserProfileRepository
+import com.assistant.domain.profile.UsualSpeaking
+import com.assistant.domain.profile.usualSpeaking
+import com.assistant.domain.speech.RecordingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,13 +48,16 @@ data class ProfileUiState(
     val showClearAllDialog: Boolean = false,
     val errorMessage: UiText? = null,
     /** The first language's name when it has a lens profile (P3.3); null hides the lens card. */
-    val lensLanguage: String? = null
+    val lensLanguage: String? = null,
+    /** Part B, measured and read-only: null until enough recordings are measured. */
+    val usualSpeaking: UsualSpeaking? = null
 )
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val profileRepository: UserProfileRepository,
-    private val learningRepository: LearningRepository
+    private val learningRepository: LearningRepository,
+    private val recordingRepository: RecordingRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState(isLoading = true))
@@ -59,6 +65,21 @@ class ProfileViewModel @Inject constructor(
 
     init {
         loadData()
+        loadUsualSpeaking()
+    }
+
+    private fun loadUsualSpeaking() {
+        val recordings = recordingRepository ?: return
+        viewModelScope.launch {
+            val usual = try {
+                recordings.usualSpeaking()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            _uiState.update { it.copy(usualSpeaking = usual) }
+        }
     }
 
     private fun loadData() {
@@ -97,6 +118,10 @@ class ProfileViewModel @Inject constructor(
     /** Marks a skill as not steering recommendations or the plan; its measurements stay (PLAN.md U5c). */
     fun dismissSkill(skillId: String) {
         viewModelScope.launch { learningRepository.dismissSkill(skillId, System.currentTimeMillis()) }
+    }
+
+    fun deleteSkill(skillId: String) {
+        viewModelScope.launch { learningRepository.deleteSkill(skillId) }
     }
 
     fun restoreSkill(skillId: String) {
