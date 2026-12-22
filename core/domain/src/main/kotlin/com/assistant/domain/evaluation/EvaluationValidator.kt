@@ -64,7 +64,8 @@ object EvaluationValidator {
         // Decision 37: a quote that is not in the answer costs only what rests on it, not the
         // whole report. If the pruned report still fails, or nothing scored is left, the original's
         // full error list is returned so the corrective retry prompt names every bad quote.
-        val pruned = dropUnverifiedQuotes(report, userAnswer)
+        // Decision 138: the same for an improved passage that breaks its own rules.
+        val pruned = dropUnusableImprovedExample(dropUnverifiedQuotes(report, userAnswer), userAnswer)
         val prunedResult = validate(pruned, userAnswer, allowedDimensionKeys, allowedExerciseIds)
         val lostAllScores = pruned.dimensions.isEmpty() && report.dimensions.isNotEmpty()
         return if (prunedResult is EvaluationValidationResult.Valid && !lostAllScores) {
@@ -110,6 +111,14 @@ object EvaluationValidator {
         )
     }
 
+    /** The rewrite is an extra: one that fails its rules is removed, never a reason to lose the scores. */
+    private fun dropUnusableImprovedExample(report: EvaluationReport, userAnswer: String): EvaluationReport {
+        val answerText = AnswerText(normalizeForEvidenceMatching(userAnswer))
+        return report.copy(
+            improvedExample = report.improvedExample?.takeIf { improvedExampleErrors(it, answerText).isEmpty() }
+        )
+    }
+
     fun validate(
         report: EvaluationReport,
         userAnswer: String,
@@ -119,8 +128,6 @@ object EvaluationValidator {
         val errors = mutableListOf<EvaluationValidationError>()
         val normalizedAnswer = normalizeForEvidenceMatching(userAnswer)
         val answerText = AnswerText(normalizedAnswer)
-        val answerWords = tokenizeWords(normalizedAnswer)
-        val answerWordCount = answerWords.size
 
         // 1. Dimensions check
         val seenDimensions = mutableSetOf<String>()
@@ -213,48 +220,55 @@ object EvaluationValidator {
         }
 
         // 6. Improved Example single passage rewrite check (F4.3)
-        report.improvedExample?.let { example ->
-            if (example.original.isBlank()) {
-                errors.add(EvaluationValidationError("improved_example.original", "Original passage cannot be blank"))
-            } else {
-                validateEvidenceQuote("improved_example.original", example.original, answerText, errors)
-
-                val normalizedOriginal = normalizeForEvidenceMatching(example.original)
-                val originalWords = tokenizeWords(normalizedOriginal)
-                val originalWordCount = originalWords.size
-
-                // Check whole-answer rewrite:
-                // If answer has >= 15 words and original covers all or >= 85% of words, or equals normalized answer
-                if (answerWordCount >= 15 && (normalizedOriginal == normalizedAnswer || originalWordCount >= 0.85 * answerWordCount)) {
-                    errors.add(
-                        EvaluationValidationError(
-                            "improved_example",
-                            "Improved example rewrites the entire answer ($originalWordCount/$answerWordCount words) rather than a single passage (F4.3)"
-                        )
-                    )
-                } else if (normalizedOriginal == normalizedAnswer && answerWordCount > 5) {
-                    errors.add(
-                        EvaluationValidationError(
-                            "improved_example",
-                            "Improved example rewrites the entire answer rather than a single passage (F4.3)"
-                        )
-                    )
-                }
-            }
-
-            if (example.improved.isBlank()) {
-                errors.add(EvaluationValidationError("improved_example.improved", "Improved passage cannot be blank"))
-            } else if (normalizeForEvidenceMatching(example.improved) == normalizeForEvidenceMatching(example.original)) {
-                errors.add(EvaluationValidationError("improved_example.improved", "Improved passage must differ from original"))
-            }
-            checkForbiddenPsychologicalTerms("improved_example.improved", example.improved, errors)
-        }
+        report.improvedExample?.let { errors.addAll(improvedExampleErrors(it, answerText)) }
 
         return if (errors.isEmpty()) {
             EvaluationValidationResult.Valid(report)
         } else {
             EvaluationValidationResult.Invalid(errors)
         }
+    }
+
+    private fun improvedExampleErrors(example: ImprovedExample, answerText: AnswerText): List<EvaluationValidationError> {
+        val errors = mutableListOf<EvaluationValidationError>()
+        val normalizedAnswer = answerText.normalized
+        val answerWordCount = tokenizeWords(normalizedAnswer).size
+
+        if (example.original.isBlank()) {
+            errors.add(EvaluationValidationError("improved_example.original", "Original passage cannot be blank"))
+        } else {
+            validateEvidenceQuote("improved_example.original", example.original, answerText, errors)
+
+            val normalizedOriginal = normalizeForEvidenceMatching(example.original)
+            val originalWords = tokenizeWords(normalizedOriginal)
+            val originalWordCount = originalWords.size
+
+            // Check whole-answer rewrite:
+            // If answer has >= 15 words and original covers all or >= 85% of words, or equals normalized answer
+            if (answerWordCount >= 15 && (normalizedOriginal == normalizedAnswer || originalWordCount >= 0.85 * answerWordCount)) {
+                errors.add(
+                    EvaluationValidationError(
+                        "improved_example",
+                        "Improved example rewrites the entire answer ($originalWordCount/$answerWordCount words) rather than a single passage (F4.3)"
+                    )
+                )
+            } else if (normalizedOriginal == normalizedAnswer && answerWordCount > 5) {
+                errors.add(
+                    EvaluationValidationError(
+                        "improved_example",
+                        "Improved example rewrites the entire answer rather than a single passage (F4.3)"
+                    )
+                )
+            }
+        }
+
+        if (example.improved.isBlank()) {
+            errors.add(EvaluationValidationError("improved_example.improved", "Improved passage cannot be blank"))
+        } else if (normalizeForEvidenceMatching(example.improved) == normalizeForEvidenceMatching(example.original)) {
+            errors.add(EvaluationValidationError("improved_example.improved", "Improved passage must differ from original"))
+        }
+        checkForbiddenPsychologicalTerms("improved_example.improved", example.improved, errors)
+        return errors
     }
 
     /**

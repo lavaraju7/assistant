@@ -233,7 +233,7 @@ class EvaluationValidatorTest {
     }
 
     @Test
-    fun testWholeAnswerRewriteRejected() {
+    fun testWholeAnswerRewriteIsDroppedAndTheScoresKept() {
         // Improved example replaces the entire answer rather than a single passage (violates F4.3)
         val wholeAnswerRewriteJson = """
             {
@@ -252,7 +252,7 @@ class EvaluationValidatorTest {
                 "improved": "We hit ASR memory limits on mobile, so we built a residency manager ensuring only one model is loaded at once, keeping available RAM above 3 GB."
               },
               "exercise_id": "ex-concise-summary",
-              "not_assessable": []
+              "not_assessable": ["articulation", "logical_structure", "clarity", "storytelling", "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality"]
             }
         """.trimIndent()
 
@@ -263,9 +263,9 @@ class EvaluationValidatorTest {
             allowedExerciseIds = allowedExercises
         )
 
-        assertTrue(result is EvaluationValidationResult.Invalid)
-        val errors = (result as EvaluationValidationResult.Invalid).errors
-        assertTrue(errors.any { it.message.contains("Improved example rewrites the entire answer") })
+        val report = (result as EvaluationValidationResult.Valid).report
+        assertEquals(null, report.improvedExample)
+        assertEquals(listOf(2), report.dimensions.map { it.band })
     }
 
     @Test
@@ -477,6 +477,40 @@ class EvaluationValidatorTest {
     }
 
     // Decision 37: unverified quotes are dropped, not the whole report.
+
+    private fun reportWithImprovedPassage(original: String, improved: String) = """
+        {
+          "dimensions": [
+            { "key": "clarity", "band": 4, "evidence": ["severe memory pressure"], "rationale": "Precise." }
+          ],
+          "strengths": [ { "point": "Kept.", "evidence": "severe memory pressure" } ],
+          "problems": [],
+          "improved_example": { "original": "$original", "improved": "$improved" },
+          "exercise_id": "ex-concise-summary",
+          "not_assessable": ["logical_structure", "storytelling", "sentence_construction", "vocabulary", "grammar", "transitions", "explanation_quality", "articulation", "conciseness"]
+        }
+    """.trimIndent()
+
+    @Test
+    fun anUnchangedImprovedPassageIsDroppedAndTheRestKept() {
+        // Seen on device (golden-15): the model returned the passage itself, twice, and lost everything.
+        val result = validate(reportWithImprovedPassage("severe memory pressure", "Severe  memory pressure"))
+
+        val report = (result as EvaluationValidationResult.Valid).report
+        assertEquals(null, report.improvedExample)
+        assertEquals(listOf(4), report.dimensions.map { it.band })
+        assertEquals(listOf("Kept."), report.strengths.map { it.point })
+    }
+
+    @Test
+    fun aBlankOrPsychologicalImprovedPassageIsDroppedToo() {
+        listOf(" ", "I was nervous about the memory pressure").forEach { improved ->
+            val result = validate(reportWithImprovedPassage("severe memory pressure", improved))
+
+            assertTrue("$improved: $result", result is EvaluationValidationResult.Valid)
+            assertEquals(null, (result as EvaluationValidationResult.Valid).report.improvedExample)
+        }
+    }
 
     private fun validate(json: String) = EvaluationValidator.parseAndValidate(
         jsonString = json,

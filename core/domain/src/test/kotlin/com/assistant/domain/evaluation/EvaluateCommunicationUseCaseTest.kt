@@ -253,6 +253,23 @@ class EvaluateCommunicationUseCaseTest {
     }
 
     @Test
+    fun testAnUnchangedImprovedPassageCostsNeitherARetryNorTheScores() = runTest {
+        val unchanged = validJson.replace(
+            Regex("(\"improved\":\\s*)\"[^\"]*\""),
+            "$1\"When architecting our offline assistant\""
+        )
+        fakeLlmEngine.outputsQueue.add(unchanged)
+
+        val completed = useCase.execute(EvaluationRequest(userAnswer = sampleAnswer, recordingId = "rec_456")).toList().last()
+
+        assertTrue("Expected Completed but was $completed", completed is EvaluationProgress.Completed)
+        val report = (completed as EvaluationProgress.Completed).record.report
+        assertEquals(null, report.improvedExample)
+        assertEquals(8, report.dimensions.size)
+        assertEquals(1, fakeLlmEngine.receivedRequests.size)
+    }
+
+    @Test
     fun testSavedAssessmentFeedsSkillsWhenTheSessionIsKnown() = runTest {
         val learning = com.assistant.domain.learning.FakeLearningRepository()
         val withIntake = EvaluateCommunicationUseCase(
