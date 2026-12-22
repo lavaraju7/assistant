@@ -854,6 +854,7 @@ private fun AboutCard() {
     FlatCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.settings_about_version, com.assistant.BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodyMedium)
             Text(
                 stringResource(R.string.settings_about_model_licences),
                 style = MaterialTheme.typography.bodySmall,

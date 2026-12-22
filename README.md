@@ -1,5 +1,7 @@
 # Vaagmi: an offline communication coach
 
+![Vaagmi. Find your voice. Shape your ideas.](docs/social/logo-with-tagline.png)
+
 An Android app that coaches one person to speak English clearly, tell stories well and fix their own communication weaknesses — and runs entirely on the phone. It holds conversations, listens to spoken answers, measures pace, pauses and filler words from the audio, gives structured feedback, and tracks progress over time. Interview practice was removed on 2026-12-19; old interview sessions stay readable in History. Where the work is heading (storytelling, a plan that adapts daily, and the effect of your first language) is in [PLAN.md](PLAN.md) Phase 3.
 
 No account and no cloud. The only time the app uses the internet is to download its AI models when you ask it to; after that it works in airplane mode. Recordings, transcripts, assessments and documents never leave the device.

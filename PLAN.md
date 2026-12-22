@@ -24,7 +24,7 @@ An offline Android app that coaches one person to speak English clearly, tell st
 | Language of practice | English speech only; native-language words are not transcribed (A10, Phase 3 D10) |
 | Chat model | Gemma 4 E2B Instruct through LiteRT-LM, CPU backend (the GPU backend ignores the JSON schema) |
 | Speech models | Whisper Base English (recognition), Silero VAD, the English MFA forced aligner (optional word and phone timing) |
-| Brand | Vaagmi, plum colours |
+| Brand | Vaagmi, "Find your voice. Shape your ideas." Coral `#E66B45`, teal `#27786D`, paper `#FAF7F2`, charcoal `#1F1D1B` (logo, 2026-12-22) |
 | Focus areas | Clarity and structure, Storytelling, Delivery, Language; the user ranks them (Phase 3 D3) |
 | Native language | Told by the user, never inferred from the voice; the app never calls an accent wrong, only says which patterns may affect being understood. Profiles for Telugu, Hindi and Tamil, written from cited sources (D6, Hard Rule 7) |
 | Daily adaptation | Today's session is rebuilt each day from evidence; a skill needs several separate sessions to move, so one session cannot declare a weakness fixed (D9, Hard Rule 6) |

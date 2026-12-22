@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Vaagmi</string>
+    <string name="app_tagline">Find your voice. Shape your ideas.</string>
+    <string name="app_promise">A personal communication coach that helps you think clearly, speak confidently, tell better stories and improve continuously.</string>
     <string name="offline_badge">100% Offline</string>
     <string name="network_isolated">Stays on this phone</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome_title">Your private speaking coach</string>
     <string name="onboarding_privacy_promise">Vaagmi coaches your spoken English. Your voice, words and progress stay on this phone: the internet is used only when you choose to download a model. No account, no tracking, no cloud.</string>
     <string name="onboarding_profile_title">Personalize Your Experience</string>
     <string name="onboarding_name_label">Your Name</string>
