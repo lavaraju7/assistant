@@ -23,6 +23,7 @@ import com.assistant.domain.evaluation.EvaluationRepository
 import com.assistant.domain.evaluation.AnswerMode
 import com.assistant.domain.evaluation.EvaluationRequest
 import com.assistant.domain.evaluation.GoldenAnswer
+import com.assistant.domain.evaluation.GoldenScoring
 import com.assistant.domain.evaluation.GoldenSet
 import com.assistant.domain.evaluation.RubricChoice
 import com.assistant.domain.evaluation.StoryGoldenScoring
@@ -49,7 +50,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class DeviceEvaluationBenchmarkTest {
@@ -379,7 +379,7 @@ class DeviceEvaluationBenchmarkTest {
                     )
                 }
 
-                val withinOne = actualBand != null && abs(actualBand - answer.expectedBand) <= 1
+                val withinOne = GoldenScoring.agrees(answer, actualBand)
                 outcomes += Outcome(answer, actualBand, withinOne)
 
                 Log.i(
@@ -390,13 +390,14 @@ class DeviceEvaluationBenchmarkTest {
                 )
             }
 
-            val agreeing = outcomes.count { it.withinOne }
-            val agreementPct = 100.0 * agreeing / outcomes.size
+            val agreement = GoldenScoring.agreement(GoldenSet.ANSWERS, outcomes.associate { it.answer.id to it.actualBand })
+            val agreementPct = agreement.withinOnePercent
 
             Log.i(
                 tag,
-                "=== GOLDEN SET RESULT: $agreeing/${outcomes.size} within one band " +
-                    "(${"%.1f".format(agreementPct)}%) ==="
+                "=== GOLDEN SET RESULT: ${agreement.withinOne}/${agreement.total} within one band " +
+                    "(${"%.1f".format(agreementPct)}%), ${agreement.exact} exact; " +
+                    "one repeated band would score ${agreement.bestConstant} ==="
             )
             outcomes.groupBy { it.answer.category }.forEach { (category, items) ->
                 val catAgree = items.count { it.withinOne }

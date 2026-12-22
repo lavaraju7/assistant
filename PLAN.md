@@ -38,7 +38,7 @@ All of it is covered by unit tests and a passing `./gradlew build`; none of Phas
 | Foundation | Offline guard, encrypted database and audio, model catalog with download, verify and install, residency manager (heavy models never resident together), idle unload |
 | Chat | Offline AI conversation with source labels, Markdown rendering, history |
 | Speech | Recording, VAD, Whisper, speech report (pace, pauses, fillers, pitch, breath groups, rhythm), forced aligner timing, delivery replay, live coach, speech analytics |
-| Evaluation | Ten communication dimensions on the Gemma model, schema-validated output, one retry, typed failure, evidence quotes checked against the transcript, golden set 15/20 within one band |
+| Evaluation | Ten communication dimensions on the Gemma model, schema-validated output, one retry, typed failure, evidence quotes checked against the transcript, golden set 15/20 within one band (on the earlier set; replaced 2026-12-22, decision 137, not yet run) |
 | Coaching packs and library | Three built-in communication packs, imported documents (encrypted) with search and citations |
 | Learning | Skills with provisional/established rule, observations, review cards, regression watch, exercise effectiveness, activity ranker, 7-day planner |
 | Baseline and plan | Profile of the user's English, five-task baseline with a ranked weakness list, weakness plan items with targets and a mastery rule, daily "why today" plan |
