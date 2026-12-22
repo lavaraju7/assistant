@@ -638,7 +638,7 @@ object SpeechMetricsCalculator {
         val sentenceIntonations = computeSentenceIntonations(words, pitchFrames, pitchEstimator.hopDurationMs)
 
         val limitations = mutableListOf<String>()
-        limitations.add("Phone microphones are uncalibrated; loudness is relative within this device.")
+        limitations.add("Microphones are uncalibrated; loudness is relative within this device.")
 
         var confidence = MetricConfidence.HIGH
         if (isShortSpeech) {

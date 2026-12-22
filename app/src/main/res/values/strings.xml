@@ -4,10 +4,10 @@
     <string name="app_tagline">Find your voice. Shape your ideas.</string>
     <string name="app_promise">A personal communication coach that helps you think clearly, speak confidently, tell better stories and improve continuously.</string>
     <string name="offline_badge">100% Offline</string>
-    <string name="network_isolated">Stays on this phone</string>
+    <string name="network_isolated">Stays on this device</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_privacy_promise">Vaagmi coaches your spoken English. Your voice, words and progress stay on this phone: the internet is used only when you choose to download a model. No account, no tracking, no cloud.</string>
+    <string name="onboarding_privacy_promise">Vaagmi coaches your spoken English. Your voice, words and progress stay on this device: the internet is used only when you choose to download a model. No account, no tracking, no cloud.</string>
     <string name="onboarding_profile_title">Personalize Your Experience</string>
     <string name="onboarding_name_label">Your Name</string>
     <string name="onboarding_goals_label">Primary goal (for example, speak with more confidence at work)</string>
@@ -372,7 +372,7 @@
     <!-- Speaking Practice & Recording (M4) -->
     <string name="practice_title">Speaking Practice</string>
     <string name="practice_consent_title">Audio &amp; Voice Privacy</string>
-    <string name="practice_consent_message">Your speech is recorded and analysed entirely on your device using on-device models.\n\n• 100% Offline: No voice data, transcripts, or metrics ever leave your phone.\n• Hardware Encrypted: Audio is encrypted with AES-256-GCM via Android KeyStore.\n• Full Control: Recordings can be deleted at any time from storage settings.\n• While you record, a notification keeps the recording going if you leave the app, and lets you pause or stop it. You can say no to the notification and still record.</string>
+    <string name="practice_consent_message">Your speech is recorded and analysed entirely on your device using on-device models.\n\n• 100% Offline: No voice data, transcripts, or metrics ever leave your device.\n• Hardware Encrypted: Audio is encrypted with AES-256-GCM via Android KeyStore.\n• Full Control: Recordings can be deleted at any time from storage settings.\n• While you record, a notification keeps the recording going if you leave the app, and lets you pause or stop it. You can say no to the notification and still record.</string>
     <string name="practice_consent_agree">I Consent</string>
     <string name="practice_consent_dismiss">Not Now</string>
     <string name="practice_permission_title">Microphone Permission Required</string>
@@ -541,7 +541,7 @@
     <string name="analytics_pitch_median">Median Pitch: %1$.0f Hz</string>
     <string name="analytics_pitch_spread">Pitch Spread: ±%1$.1f st</string>
     <string name="analytics_loudness_mean">Mean Loudness: %1$.1f dBFS</string>
-    <string name="analytics_loudness_disclosure">Phone microphones are uncalibrated; loudness is only comparable within a session and against your own history on this device.</string>
+    <string name="analytics_loudness_disclosure">Microphones are uncalibrated; loudness is only comparable within a session and against your own history on this device.</string>
     <string name="analytics_rhythm_cv">Rhythm variability: %1$.2f CV</string>
     <string name="analytics_card_observations_title">Observations &amp; Feedback</string>
     <string name="analytics_positives_title">Strengths</string>
@@ -747,7 +747,7 @@
     <string name="chat_send">Send</string>
     <string name="practice_input_level">INPUT LEVEL</string>
     <string name="onboarding_you_are_ready">One more step: the models</string>
-    <string name="onboarding_to_preserve_your_complete_privacy">Vaagmi listens, transcribes and gives feedback with models that run on this phone. Install the recommended ones once, over Wi-Fi. After that, nothing you say or type leaves the phone. You can skip this and install them later from Models and storage; recording and sound measures work without them.</string>
+    <string name="onboarding_to_preserve_your_complete_privacy">Vaagmi listens, transcribes and gives feedback with models that run on this device. Install the recommended ones once, over Wi-Fi. After that, nothing you say or type leaves the device. You can skip this and install them later from Models and storage; recording and sound measures work without them.</string>
     <string name="components_back">Back</string>
     <string name="history_delete_session">Delete Session</string>
     <string name="packs_target_skills">Target skills: %1$s</string>
@@ -922,13 +922,13 @@
     <string name="setup_percent">%1$d%%</string>
     <string name="setup_status_installed">Installed</string>
     <string name="setup_status_waiting">Not installed</string>
-    <string name="setup_status_cannot_run">Not for this phone</string>
+    <string name="setup_status_cannot_run">Not for this device</string>
     <string name="setup_no_space_title">Not enough free space</string>
-    <string name="setup_no_space_body">The models need %1$s free, including some room to spare, and this phone has %2$s. Free up %3$s and come back.</string>
+    <string name="setup_no_space_body">The models need %1$s free, including some room to spare, and this device has %2$s. Free up %3$s and come back.</string>
     <string name="setup_works_now">Until then you can still use: %1$s.</string>
     <string name="setup_works_after">You can still use: %1$s.</string>
-    <string name="setup_cannot_run_title">%1$s cannot run on this phone</string>
-    <string name="setup_cannot_run_body">It needs about %1$d MB of memory and this phone has %2$d MB, so it is not downloaded.</string>
+    <string name="setup_cannot_run_title">%1$s cannot run on this device</string>
+    <string name="setup_cannot_run_body">It needs about %1$d MB of memory and this device has %2$d MB, so it is not downloaded.</string>
     <string name="setup_cap_record">recording and sound measures</string>
     <string name="setup_cap_transcript">a transcript of what you say</string>
     <string name="setup_cap_feedback">AI feedback and chat</string>
@@ -950,7 +950,7 @@
     <string name="mic_test_works">That is what I heard, so your microphone works.</string>
     <string name="setup_screen_title">Set up models</string>
     <string name="setup_choose_models">Choose models myself</string>
-    <string name="setup_screen_intro">Vaagmi runs on this phone. Install the recommended models once, over Wi-Fi; after that nothing you say or type leaves the phone.</string>
+    <string name="setup_screen_intro">Vaagmi runs on this device. Install the recommended models once, over Wi-Fi; after that nothing you say or type leaves the device.</string>
     <!-- Exercise labels and card (PLAN.md U4a, U4b) -->
     <string name="situation_presentation">Presentation</string>
     <string name="situation_workplace">Workplace discussion</string>
@@ -992,27 +992,27 @@
     <string name="recording_channel_name">Recording</string>
     <string name="recording_notification_title">Vaagmi is recording</string>
     <string name="recording_notification_paused">Recording paused</string>
-    <string name="recording_notification_text">Tap to return to your practice. Audio stays on this phone.</string>
+    <string name="recording_notification_text">Tap to return to your practice. Audio stays on this device.</string>
     <!-- Leaving Practice (PLAN.md U2e-2) -->
     <string name="practice_leave_recording_title">Stop recording and leave?</string>
-    <string name="practice_leave_recording_body">The recording stops and is kept on this phone. Home will offer to analyse it.</string>
+    <string name="practice_leave_recording_body">The recording stops and is kept on this device. Home will offer to analyse it.</string>
     <string name="practice_leave_take_title">Leave without analysing?</string>
-    <string name="practice_leave_take_body">Your take is kept on this phone. Home will offer to analyse it.</string>
+    <string name="practice_leave_take_body">Your take is kept on this device. Home will offer to analyse it.</string>
     <string name="practice_leave_confirm">Leave</string>
     <string name="practice_leave_stay">Stay</string>
-    <string name="home_not_analysed_body">You recorded this on %1$s and have not analysed it yet. It is safe on this phone; analyse it now or delete it.</string>
+    <string name="home_not_analysed_body">You recorded this on %1$s and have not analysed it yet. It is safe on this device; analyse it now or delete it.</string>
     <!-- Retake (PLAN.md U2e-1) -->
     <string name="practice_retake_title">Record this again?</string>
-    <string name="practice_retake_body">Your current take is deleted from this phone. Keep it if you want to listen to it or analyse it first.</string>
+    <string name="practice_retake_body">Your current take is deleted from this device. Keep it if you want to listen to it or analyse it first.</string>
     <string name="practice_retake_discard">Delete and record again</string>
     <string name="practice_retake_keep">Keep this take</string>
     <!-- Analysis cut short by the app closing (PLAN.md U2d) -->
     <string name="home_interrupted_title">A recording is waiting</string>
-    <string name="home_interrupted_body">The app closed while it was analysing your recording from %1$s. The recording is safe on this phone; analyse it now or delete it.</string>
+    <string name="home_interrupted_body">The app closed while it was analysing your recording from %1$s. The recording is safe on this device; analyse it now or delete it.</string>
     <string name="home_interrupted_analyse">Analyse it</string>
     <string name="home_interrupted_discard">Delete</string>
     <string name="home_interrupted_discard_title">Delete this recording?</string>
-    <string name="home_interrupted_discard_body">The recording is deleted from this phone and cannot be analysed later.</string>
+    <string name="home_interrupted_discard_body">The recording is deleted from this device and cannot be analysed later.</string>
     <!-- AI feedback status of a recording (PLAN.md U2c) -->
     <string name="feedback_status_ready">AI feedback ready</string>
     <string name="feedback_status_missing">No AI feedback yet</string>
