@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window colours show before Compose draws (launch splash), so they use the plum brand. -->
+    <!--
+      Window colours show before Compose draws (the launch splash) and behind a screen while it animates in
+      or out. They are the light theme's paper and coral; AssistantTheme replaces the window background with
+      the chosen theme's own once it is running, so a dark choice does not flash light.
+    -->
     <style name="Theme.Assistant" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">#9C2F6B</item>
-        <item name="android:colorPrimaryDark">#3B1740</item>
-        <item name="android:windowBackground">#3B1740</item>
-        <item name="android:statusBarColor">#3B1740</item>
+        <item name="android:colorPrimary">#B8432C</item>
+        <item name="android:colorPrimaryDark">#FAF7F2</item>
+        <item name="android:windowBackground">#FAF7F2</item>
+        <item name="android:statusBarColor">#FAF7F2</item>
+        <item name="android:navigationBarColor">#FAF7F2</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

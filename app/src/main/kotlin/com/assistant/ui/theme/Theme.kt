@@ -8,8 +8,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -96,22 +98,24 @@ fun AssistantTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkColors else LightColors
-    SystemBarIcons(darkTheme)
+    SystemWindow(darkTheme, colors.background)
     CompositionLocalProvider(LocalVaagmiColors provides if (darkTheme) DarkVaagmiColors else LightVaagmiColors) {
         MaterialTheme(colorScheme = colors, typography = VaagmiTypography, shapes = AssistantShapes, content = content)
     }
 }
 
 /**
- * The status and navigation bar icons follow the app's own theme, not the device's. The app draws
- * edge to edge, so with a light app on a dark device the icons would otherwise stay white on paper.
+ * The window follows the app's own theme, not the device's. The status and navigation bar icons would
+ * otherwise stay white on paper for a light app on a dark device, and the window background, which shows
+ * behind a screen while it animates in or out, would keep the colour the manifest theme gave it.
  */
 @Composable
-private fun SystemBarIcons(darkTheme: Boolean) {
+private fun SystemWindow(darkTheme: Boolean, background: Color) {
     val view = LocalView.current
     if (view.isInEditMode) return
     SideEffect {
         val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        window.setBackgroundDrawable(ColorDrawable(background.toArgb()))
         val controls = WindowCompat.getInsetsController(window, view)
         controls.isAppearanceLightStatusBars = !darkTheme
         controls.isAppearanceLightNavigationBars = !darkTheme
